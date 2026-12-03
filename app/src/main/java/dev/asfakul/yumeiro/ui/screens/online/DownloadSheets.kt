@@ -331,7 +331,7 @@ fun YouTubeDownloadSheet(item: YtItem, onDismiss: () -> Unit) {
                 Icon(Icons.Default.CheckCircle, null, tint = TextTertiary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (toPhone) "Saved to your phone's ${if (audioTab) "Music" else "Movies"}/Yumeiro folder and to Downloads (Home or Library → Videos)."
+                    if (toPhone) "Saved to your phone's ${if (audioTab) "Music" else "Movies"}/CINOVA folder and to Downloads (Home or Library → Videos)."
                     else "Saved in Downloads (Home or Library → Videos), app storage.",
                     color = TextTertiary, fontSize = 11.sp,
                 )

@@ -121,7 +121,7 @@ fun ReminderHost(blocked: Boolean) {
         Reminders.Kind.FOLLOW -> FollowCard(onClose = close)
         Reminders.Kind.STAR -> ReminderCard(
             icon = Icons.Default.Star, tag = "reminder_star",
-            title = "Enjoying Yumeiro?",
+            title = "Enjoying CINOVA?",
             body = SupportMessage.STAR,
             action = "Star on GitHub",
             onAction = { if (Links.open(context, Reminders.GITHUB_URL)) Reminders.recordStar(context); close() },
@@ -129,7 +129,7 @@ fun ReminderHost(blocked: Boolean) {
         )
         Reminders.Kind.SUPPORT -> ReminderCard(
             icon = Icons.Default.Favorite, tag = "reminder_support",
-            title = "Help keep Yumeiro alive",
+            title = "Help keep CINOVA alive",
             body = SupportMessage.SHORT,
             action = "Buy me a coffee",
             onAction = { close(); AppPages.open(AppPages.Page.SUPPORT) },
@@ -241,9 +241,9 @@ internal fun FollowCard(inline: Boolean = false, onClose: () -> Unit) {
                 CircularProgressIndicator(progress = { left / total.toFloat() }, color = if (dev.asfakul.yumeiro.ui.theme.LocalMtPalette.current.isDark) BrandGold else dev.asfakul.yumeiro.ui.theme.LocalMtPalette.current.accent, trackColor = androidx.compose.ui.graphics.Color.Transparent, strokeWidth = 3.dp, modifier = Modifier.size(60.dp))
             }
             Spacer(Modifier.height(12.dp))
-            Text("Join the Yumeiro community", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Text("Join the CINOVA community", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             Spacer(Modifier.height(6.dp))
-            Text("Get Yumeiro news first on Telegram, ask for help and share ideas.", color = TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Text("Get CINOVA news first on Telegram, ask for help and share ideas.", color = TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Reminders.Social.entries.forEach { s ->

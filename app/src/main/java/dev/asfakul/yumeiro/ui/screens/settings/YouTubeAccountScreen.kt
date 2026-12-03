@@ -223,7 +223,7 @@ private fun GoogleSignInPage(onDone: (Boolean) -> Unit) {
     BackHandler { if (web?.canGoBack() == true) web?.goBack() else onDone(false) }
 
     Column(Modifier.fillMaxSize().testTag("yt_login_page")) {
-        SubPageHeader(title = "Sign in with Google", onBack = { onDone(false) }, subtitle = "Google's own page · Yumeiro never sees your password", handleBack = false)
+        SubPageHeader(title = "Sign in with Google", onBack = { onDone(false) }, subtitle = "Google's own page · CINOVA never sees your password", handleBack = false)
         if (progress in 1..99) LinearProgressIndicator(progress = { progress / 100f }, color = SpotifyGreen, trackColor = GlassFill, modifier = Modifier.fillMaxWidth())
         if (gone) {
             Text("The sign-in page stopped responding. Go back and try again.", color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(24.dp))
@@ -315,7 +315,7 @@ private fun PasteCookiePage(onDone: (Boolean) -> Unit) {
                     IconTile(Icons.Default.Lock, YouTubeRed, size = 38)
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "A YouTube cookie works like a password. Paste it only here, never in chats or bug reports. Yumeiro checks it with youtube.com and stores it encrypted on this phone.",
+                        "A YouTube cookie works like a password. Paste it only here, never in chats or bug reports. CINOVA checks it with youtube.com and stores it encrypted on this phone.",
                         color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp,
                     )
                 }

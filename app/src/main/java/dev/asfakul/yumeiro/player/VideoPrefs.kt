@@ -48,8 +48,8 @@ object VideoPrefs {
     }
 
     enum class DefaultPlayer(val label: String, val detail: String) {
-        YUMEIRO("Yumeiro", "Play inside Yumeiro"),
-        ASK("Ask every time", "Choose Yumeiro or another app for each video"),
+        YUMEIRO("CINOVA", "Play inside CINOVA"),
+        ASK("Ask every time", "Choose CINOVA or another app for each video"),
         EXTERNAL("Another app", "Hand videos to an installed player such as VLC or MX Player"),
     }
 

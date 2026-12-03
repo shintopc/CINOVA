@@ -43,7 +43,7 @@ import java.net.URLEncoder
  * never sees the Plex password; a server URL plus an existing X-Plex-Token also works.
  */
 object PlexClient {
-    private const val PRODUCT = "Yumeiro"
+    private const val PRODUCT = "CINOVA"
 
     data class Pin(val id: Long, val code: String, val authUrl: String)
 
@@ -160,7 +160,7 @@ class PlexProvider(val server: HomeServers.Server, displayName: String) : MainAP
         val part = m.arr("Media").firstOrNull()?.arr("Part")?.firstOrNull()
         part?.s("key")?.let { k -> callback(newExtractorLink(name, "Original", "${server.url}$k?X-Plex-Token=$token", ExtractorLinkType.VIDEO) { quality = 0 }) }
         val hls = "${server.url}/video/:/transcode/universal/start.m3u8?path=${URLEncoder.encode("/library/metadata/$rk", "UTF-8")}" +
-            "&protocol=hls&directPlay=0&directStream=1&X-Plex-Token=$token&X-Plex-Client-Identifier=${HomeServers.deviceId(ctx)}&X-Plex-Product=Yumeiro&X-Plex-Platform=Android"
+            "&protocol=hls&directPlay=0&directStream=1&X-Plex-Token=$token&X-Plex-Client-Identifier=${HomeServers.deviceId(ctx)}&X-Plex-Product=CINOVA&X-Plex-Platform=Android"
         callback(newExtractorLink(name, "Transcoded (HLS)", hls, ExtractorLinkType.M3U8) { quality = 0 })
         part?.arr("Stream")?.filter { it.n("streamType") == 3 && it.s("key") != null }?.forEach { s ->
             subtitleCallback(SubtitleFile(s.s("displayTitle") ?: s.s("language") ?: "Subtitle", "${server.url}${s.s("key")}?X-Plex-Token=$token"))

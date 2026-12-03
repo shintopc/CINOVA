@@ -112,7 +112,7 @@ object TgAccounts {
                 language = java.util.Locale.getDefault().language,
                 deviceModel = (Build.MANUFACTURER + " " + Build.MODEL).trim(),
                 systemVersion = "Android " + Build.VERSION.RELEASE,
-                appVersion = "Yumeiro " + BuildConfig.VERSION_NAME,
+                appVersion = "CINOVA " + BuildConfig.VERSION_NAME,
             )
             // Errors only in TDLib's own log (logcat); never message text or numbers.
             runCatching { hub.execute(buildJsonObject { put("@type", "setLogVerbosityLevel"); put("new_verbosity_level", 1) }) }

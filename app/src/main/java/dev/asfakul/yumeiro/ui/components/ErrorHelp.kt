@@ -55,10 +55,10 @@ object ErrorHelp {
         val out = mutableListOf<String>()
         when {
             // G10 ER-21: before "firewall" (browser check) and "refused" (403 tips).
-            has("blocking yumeiro's internet") -> {
-                out += "Open Settings › Apps › Yumeiro › Mobile data & Wi-Fi and allow background and mobile data"
-                out += "Turn off Data Saver, or allow Yumeiro in it"
-                out += "If you use a firewall, ad-block or VPN app, allow Yumeiro there"
+            has("blocking cinova's internet") -> {
+                out += "Open Settings › Apps › CINOVA › Mobile data & Wi-Fi and allow background and mobile data"
+                out += "Turn off Data Saver, or allow CINOVA in it"
+                out += "If you use a firewall, ad-block or VPN app, allow CINOVA there"
             }
             has("on device", "on this phone", "file not found", "filenotfound", "file was moved", "enoent") -> {
                 out += "The file was moved or deleted — rescan your music or videos"
@@ -75,14 +75,14 @@ object ErrorHelp {
             }
             has("451", "geo", "region", "country", "not available in your") -> {
                 out += "This content is limited to some countries — pick another source or server"
-                out += "Yumeiro doesn't bypass region locks"
+                out += "CINOVA doesn't bypass region locks"
             }
             // R17 G10 (ER-1): the shared mapper's own texts (OnlineErrors.friendly) must get the matching
             // tips. "Your network refused the connection" got the 403 header tips, "Secure connection
             // failed" the offline tips, "The server took too long to answer" only the generic ones.
             has("refused the connection") -> {
                 out += "The site may be blocked on this network — turn a VPN on or off, or try another network"
-                out += "Retry — Yumeiro also retries automatically"
+                out += "Retry — CINOVA also retries automatically"
             }
             has("secure connection", "ssl", "certificate verif", "handshake", "tls") && !has("certificate mismatch") -> {
                 out += "Check the phone's date & time are correct"
@@ -110,7 +110,7 @@ object ErrorHelp {
             has("no internet", "offline", "unable to resolve", "unknownhost", "network", "connection", "dns") -> {
                 out += "Check that you're online (Wi-Fi or mobile data)"
                 out += "Turn off a VPN / private DNS, or try another network"
-                out += "Retry — Yumeiro also retries automatically"
+                out += "Retry — CINOVA also retries automatically"
             }
             has("ssl", "certificate", "handshake", "tls") && !has("certificate mismatch") -> {
                 out += "Check the phone's date & time are correct"
@@ -129,7 +129,7 @@ object ErrorHelp {
                 out += "Try another server or another extension"
             }
             has("storage", "space", "disk", "enospc") -> out += "Free some storage space and retry"
-            has("permission") -> out += "Allow the permission in Android settings → Apps → Yumeiro"
+            has("permission") -> out += "Allow the permission in Android settings → Apps → CINOVA"
             has("signature", "certificate mismatch", "install") -> out += "Download the update again from the official GitHub releases page"
             has("empty", "no results", "nothing") -> out += "Try another search, category or source"
         }

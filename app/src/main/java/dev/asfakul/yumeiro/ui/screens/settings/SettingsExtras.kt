@@ -294,12 +294,12 @@ fun DeveloperCard() {
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Yumeiro", color = TextPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("CINOVA", color = TextPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 Text("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 val integrity = remember { dev.asfakul.yumeiro.security.IntegrityGuard.status(context) }
                 if (integrity == dev.asfakul.yumeiro.security.IntegrityGuard.Status.UNOFFICIAL) {
                     Text(
-                        "Unofficial build — not signed by the Yumeiro developer. Download the real app from github.com/siamform/yumeiro",
+                        "Unofficial build — not signed by the CINOVA developer. Download the real app from github.com/siamform/yumeiro",
                         color = dev.asfakul.yumeiro.ui.theme.DangerTone, style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("unofficial_build_notice"),
                     )

@@ -53,8 +53,8 @@ fun DownloadSettingsCard() {
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
         Text("Download with", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            if (installed.isEmpty()) "Yumeiro's own downloader. Install a free download manager such as 1DM or ADM to hand videos to it instead."
-            else "Send \"Download this video\" to another app. Whole-season and YouTube downloads always use Yumeiro.",
+            if (installed.isEmpty()) "CINOVA's own downloader. Install a free download manager such as 1DM or ADM to hand videos to it instead."
+            else "Send \"Download this video\" to another app. Whole-season and YouTube downloads always use CINOVA.",
             color = TextTertiary, fontSize = 12.sp,
         )
         FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +97,7 @@ fun DownloadSettingsCard() {
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
         Text("Where files go", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Episodes and movies: ${appPath ?: "app storage"}/<series folder>, private to Yumeiro and removed if you uninstall. " +
+            "Episodes and movies: ${appPath ?: "app storage"}/<series folder>, private to CINOVA and removed if you uninstall. " +
                 "YouTube: ${if (toPhone) "Movies/Yumeiro and Music/Yumeiro on your phone" else "the same app folder"}.",
             color = TextTertiary, fontSize = 12.sp,
         )

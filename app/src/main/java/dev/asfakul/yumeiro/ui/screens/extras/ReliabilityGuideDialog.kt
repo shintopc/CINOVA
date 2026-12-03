@@ -73,7 +73,7 @@ fun ReliabilityGuideDialog(onClose: () -> Unit, inline: Boolean = false) {
             Text("Keep notifications on time", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Spacer(Modifier.height(6.dp))
             Text(
-                if (status.stalled) "Yumeiro's background checks haven't run for a while, so alerts arrive late. These settings let them run while the app is closed."
+                if (status.stalled) "CINOVA's background checks haven't run for a while, so alerts arrive late. These settings let them run while the app is closed."
                 else "Android and your phone maker can stop apps that are closed. Check each item once.",
                 color = TextSecondary, fontSize = 14.sp,
             )

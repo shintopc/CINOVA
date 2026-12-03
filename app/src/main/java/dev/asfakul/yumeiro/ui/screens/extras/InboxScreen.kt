@@ -149,7 +149,7 @@ fun InboxScreen(onBack: () -> Unit, onAction: (String) -> Unit) {
                     if (items.isEmpty()) item("empty") {
                         StateMessage(
                             Icons.Default.NotificationsNone, "You're all caught up",
-                            "New episodes, extensions, streams and Yumeiro news show up here. Pull down to check now.",
+                            "New episodes, extensions, streams and CINOVA news show up here. Pull down to check now.",
                             tint = TextSecondary, testTag = "inbox_empty",
                         )
                     }

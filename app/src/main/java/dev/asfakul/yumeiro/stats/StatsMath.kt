@@ -88,7 +88,7 @@ object StatsMath {
         val s = streaks(days, today)
         val h = t.totalMs / 3_600_000L
         return buildList {
-            if (t.activeDays >= 1) add(Milestone("first_day", "First day with Yumeiro"))
+            if (t.activeDays >= 1) add(Milestone("first_day", "First day with CINOVA"))
             if (s.longest >= 7) add(Milestone("streak_7", "7 days in a row"))
             if (s.longest >= 30) add(Milestone("streak_30", "30 days in a row"))
             if (h >= 10) add(Milestone("hours_10", "10 hours played"))

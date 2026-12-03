@@ -43,10 +43,10 @@ import java.io.File
 enum class DreamScene { TSUKI, WASHI, AFTERGLOW, MORNING, NOON, AFTERNOON, EVENING, MIDNIGHT, YOU }
 
 enum class BackdropStyle(val label: String, val detail: String) {
-    SCENE("Yumeiro", "The original gradient and glow"),
+    SCENE("CINOVA", "The original gradient and glow"),
     PHOTO("Your photo", "A picture of yours, softly blurred"),
     /** Older saved value; treated as [SCENE]. Not shown in settings. */
-    CALM("Yumeiro", "The original gradient and glow"),
+    CALM("CINOVA", "The original gradient and glow"),
 }
 
 /** Persisted backdrop choice (shares the appearance preferences file). */
@@ -125,7 +125,7 @@ object BackdropSettings {
         }.getOrElse { e ->
             dev.asfakul.yumeiro.diagnostics.CrashLog.nonFatal("Backdrop photo import ($type, $size bytes)", e)
             when (e) {
-                is java.io.FileNotFoundException, is SecurityException -> "Yumeiro couldn't read that picture. If it's only in the cloud, download it to the phone first."
+                is java.io.FileNotFoundException, is SecurityException -> "CINOVA couldn't read that picture. If it's only in the cloud, download it to the phone first."
                 is OutOfMemoryError -> "That picture is too large to open on this phone. Pick a smaller one."
                 is BrokenPicture -> "That picture couldn't be opened: the file is damaged or incomplete. Try another copy."
                 else -> "That picture couldn't be opened (${e.javaClass.simpleName}). Try a JPEG or PNG."

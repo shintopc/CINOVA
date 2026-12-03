@@ -42,7 +42,7 @@ object ExternalDownloader {
     )
     private const val ONE_DM_ACTIVITY = "idm.internet.download.manager.Downloader"
 
-    fun label(pkg: String): String = when (pkg) { IN_APP -> "Yumeiro (built-in)"; CHOOSER -> "Ask each time"; else -> KNOWN.firstOrNull { it.pkg == pkg }?.label ?: pkg }
+    fun label(pkg: String): String = when (pkg) { IN_APP -> "CINOVA (built-in)"; CHOOSER -> "Ask each time"; else -> KNOWN.firstOrNull { it.pkg == pkg }?.label ?: pkg }
 
     fun is1dm(pkg: String) = pkg.startsWith("idm.internet.download.manager")
 

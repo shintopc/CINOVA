@@ -59,12 +59,12 @@ object TeraBoxApi {
     @Volatile var cookieSource: (String) -> String? = { null }
 
     const val SIGN_IN_REASON = "TeraBox only gives the full video to signed-in accounts; without one it plays a 30-second preview, " +
-        "so Yumeiro won't use that. Sign in to your free TeraBox account on this page once, then go back and play the link again."
+        "so CINOVA won't use that. Sign in to your free TeraBox account on this page once, then go back and play the link again."
 
     /** Whether this device has any AV1 video decoder (Android 10+ ships one). Set in MTApplication. */
     /** TB-LOGIN: shown instead of sending a signed-in user back to the sign-in page. */
     const val SIGNED_PREVIEW_REASON = "You're signed in to TeraBox, but it still gives only the 30-second preview of this file, " +
-        "so Yumeiro won't play it. Try the link again in a minute, or play it in the TeraBox app."
+        "so CINOVA won't play it. Try the link again in a minute, or play it in the TeraBox app."
 
     @Volatile var canPlayAv1: () -> Boolean = { true }
 

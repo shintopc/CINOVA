@@ -289,7 +289,7 @@ private fun TachiyomiTab(kind: TachiyomiExtensions.Kind) {
                 HubPart.REPOS -> {
                     item("about") {
                         Text(
-                            if (kind == TachiyomiExtensions.Kind.ANIME) "Aniyomi anime extensions (lib 12–16) run inside Yumeiro. Their titles appear in Videos → Online like any other source."
+                            if (kind == TachiyomiExtensions.Kind.ANIME) "Aniyomi anime extensions (lib 12–16) run inside CINOVA. Their titles appear in Videos → Online like any other source."
                             else "Mihon / Tachiyomi manga extensions (lib 1.2–1.5). Their titles appear in the Manga section.",
                             color = TextSecondary, fontSize = 13.sp,
                         )
@@ -330,7 +330,7 @@ private fun TachiyomiTab(kind: TachiyomiExtensions.Kind) {
             title = { Text("Trust ${e.name}?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Extensions are code from other people. Only trust ones from repositories you know. Yumeiro remembers this signing key; an update signed with a different key is refused.")
+                    Text("Extensions are code from other people. Only trust ones from repositories you know. CINOVA remembers this signing key; an update signed with a different key is refused.")
                     Text("Signing key (SHA-256)", color = TextTertiary, fontSize = 12.sp)
                     Text(e.signature.orEmpty().chunked(2).joinToString(":").uppercase(), fontSize = 11.sp, color = TextSecondary)
                 }
@@ -516,7 +516,7 @@ private fun ServersTab() {
         if (scanning) LinearProgressIndicator(color = SpotifyGreen, trackColor = GlassFill, modifier = Modifier.fillMaxWidth())
         LazyColumn(Modifier.fillMaxSize().testTag("hub_servers"), state = dev.asfakul.yumeiro.ui.components.ScrollMemory.list("hub_servers"), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item("about") {
-                Text("Play your own media from Jellyfin, Emby, Plex, DLNA/UPnP, WebDAV or SMB shares. Yumeiro talks to your server directly; passwords and tokens are encrypted with the Android Keystore.",
+                Text("Play your own media from Jellyfin, Emby, Plex, DLNA/UPnP, WebDAV or SMB shares. CINOVA talks to your server directly; passwords and tokens are encrypted with the Android Keystore.",
                     color = TextSecondary, fontSize = 13.sp)
             }
             item("guide") { dev.asfakul.yumeiro.ui.screens.settings.GuideCard(dev.asfakul.yumeiro.ui.screens.settings.SetupGuides.servers) }
@@ -619,7 +619,7 @@ private fun ServerForm(kind: HomeServers.Kind, onDismiss: () -> Unit, onSaved: (
                     OutlinedTextField(pass, { pass = it }, singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth().testTag("server_pass"))
                 } else {
-                    Text(plexCode?.let { "Waiting for you to approve code $it in the browser…" } ?: "Sign in with your Plex account in the browser. Yumeiro only stores the token Plex gives back.",
+                    Text(plexCode?.let { "Waiting for you to approve code $it in the browser…" } ?: "Sign in with your Plex account in the browser. CINOVA only stores the token Plex gives back.",
                         color = TextSecondary, fontSize = 13.sp)
                 }
                 error?.let { e ->

@@ -157,7 +157,7 @@ object MemoryWatch {
         name.startsWith("coil") || name.startsWith("Coil") -> "Coil"
         name.startsWith("RenderThread") || name.startsWith("hwui") -> "Render"
         name.startsWith("Binder") || name.startsWith("binder") -> "Binder"
-        name.startsWith("yu-") -> "Yumeiro"
+        name.startsWith("yu-") -> "CINOVA"
         name.startsWith("pool-") -> "Executor"
         else -> name.takeWhile { !it.isDigit() && it != '-' && it != ':' }.ifBlank { "other" }.take(16)
     }

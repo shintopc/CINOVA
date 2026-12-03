@@ -88,6 +88,6 @@ class KanaAndCachesTest {
     @Test fun threadFamilies() {
         assertEquals("OkHttp", MemoryWatch.groupOf("OkHttp https://example.com/..."))
         assertEquals("Dispatcher", MemoryWatch.groupOf("DefaultDispatch"))
-        assertEquals("Yumeiro", MemoryWatch.groupOf("yu-memwatch"))
+        assertEquals("CINOVA", MemoryWatch.groupOf("yu-memwatch"))
     }
 }

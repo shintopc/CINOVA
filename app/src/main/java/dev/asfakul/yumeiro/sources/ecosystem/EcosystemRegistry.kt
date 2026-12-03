@@ -196,7 +196,7 @@ object EcosystemRegistry {
             val parsed = inspect(context, url)
             require(parsed.ecosystem in known) { "This is a ${parsed.ecosystem.label} repository; add it from its own section" }
             val adapter = adapters[parsed.ecosystem]
-                ?: error("This is a ${parsed.ecosystem.label} repository. Yumeiro recognises it, but can't run ${parsed.ecosystem.label} plugins in this version yet. Nothing was added.")
+                ?: error("This is a ${parsed.ecosystem.label} repository. CINOVA recognises it, but can't run ${parsed.ecosystem.label} plugins in this version yet. Nothing was added.")
             require(FeatureFlags.on(context, adapter.flag)) { "${parsed.ecosystem.label} sources are switched off in this version" }
             require(parsed.plugins.isNotEmpty()) { "That repository has no ${parsed.ecosystem.label} plugins" }
             change(context) { s ->
@@ -231,7 +231,7 @@ object EcosystemRegistry {
 
     suspend fun install(context: Context, repo: Repo, entry: PluginEntry): Result<Installed> = withContext(Dispatchers.IO) {
         runCatching {
-            val adapter = adapters[repo.ecosystem] ?: error("Yumeiro can't run ${repo.ecosystem.label} plugins in this version")
+            val adapter = adapters[repo.ecosystem] ?: error("CINOVA can't run ${repo.ecosystem.label} plugins in this version")
             val base = Installed(repo.url, repo.ecosystem, RepoFormats.safeId(entry.id), entry.name, entry.version, entry.lang, emptyMap())
             val dir = dirOf(context, base)
             val staging = File(dir.parentFile, dir.name + ".new").apply { deleteRecursively(); mkdirs() }

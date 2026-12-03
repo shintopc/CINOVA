@@ -79,10 +79,10 @@ object AppNotifier {
     /** Why a notification would stay in the inbox instead of reaching the status bar. */
     enum class Block(val title: String, val hint: String) {
         NONE("", ""),
-        PERMISSION("Notifications are not allowed", "Android hasn't given Yumeiro permission yet. Tap Turn on and allow notifications."),
-        APP_OFF("Notifications are off for Yumeiro", "They're turned off in Android settings. Tap Turn on to switch them back on."),
+        PERMISSION("Notifications are not allowed", "Android hasn't given CINOVA permission yet. Tap Turn on and allow notifications."),
+        APP_OFF("Notifications are off for CINOVA", "They're turned off in Android settings. Tap Turn on to switch them back on."),
         MASTER_OFF("Show notifications is off", "Settings → Notifications → Show notifications keeps everything in the inbox only."),
-        CHANNEL_OFF("Some notification types are off", "One or more Yumeiro categories are turned off in Android settings. Tap Turn on to check them."),
+        CHANNEL_OFF("Some notification types are off", "One or more CINOVA categories are turned off in Android settings. Tap Turn on to check them."),
     }
 
     /** True when the user (or the system) turned this channel off in Android settings. */
@@ -163,7 +163,7 @@ object AppNotifier {
         ensureChannels(c)
         val now = System.currentTimeMillis()
         show(c, Inbox.Item("test-$now", Inbox.Kind.NEWS, "Notifications work",
-            "This is how Yumeiro tells you about new episodes, extensions and news.", now), 0x7199)
+            "This is how CINOVA tells you about new episodes, extensions and news.", now), 0x7199)
         return Block.NONE
     }
 
@@ -173,7 +173,7 @@ object AppNotifier {
         ensureChannels(c)
         val now = System.currentTimeMillis()
         NotifyPacer.offer(c, Inbox.Item("summary-$now", Inbox.Kind.NEWS, "$more more updates",
-            "Open your Yumeiro inbox to see everything that's new.", now), 0x7198) { i, n -> show(c, i, n) }
+            "Open your CINOVA inbox to see everything that's new.", now), 0x7198) { i, n -> show(c, i, n) }
     }
 
     private fun show(c: Context, item: Inbox.Item, notificationId: Int) {

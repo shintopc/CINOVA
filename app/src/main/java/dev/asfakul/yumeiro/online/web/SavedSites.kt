@@ -72,7 +72,7 @@ object SavedSites {
 
     /** TG-PAGE-1: private chats and invite links are never opened without the user's own signed-in membership. */
     const val PRIVATE_LINK = "That's a private chat or invite link. Only members can see it, so it opens only in your own " +
-        "signed-in Telegram account (Your Telegram account, above), and only if you have already joined it. Yumeiro never joins chats for you."
+        "signed-in Telegram account (Your Telegram account, above), and only if you have already joined it. CINOVA never joins chats for you."
 
     fun ordered(list: List<Site>): List<Site> = list.filter { it.pinned } + list.filterNot { it.pinned }
 

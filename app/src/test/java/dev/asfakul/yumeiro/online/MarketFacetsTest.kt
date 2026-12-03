@@ -12,7 +12,7 @@ class MarketFacetsTest {
     @Test fun sourcesComeFromTheListing() {
         val o = MarketFacets.origins(items)
         assertEquals(listOf("curated", "community", "discovered"), o.map { it.key })
-        assertEquals(listOf("Checked by Yumeiro", "Community list", "Found on GitHub"), o.map { it.label })
+        assertEquals(listOf("Checked by CINOVA", "Community list", "Found on GitHub"), o.map { it.label })
         o.forEach { f -> assertEquals(items.filter { it.origin == f.key }.distinctBy { it.internalName.lowercase() }.size, f.count) }
         // One source only: nothing to choose, so no Source group.
         assertTrue(MarketFacets.origins(items.filter { it.origin == "discovered" }).isEmpty())

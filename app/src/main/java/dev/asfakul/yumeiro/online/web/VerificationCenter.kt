@@ -228,7 +228,7 @@ object VerificationPolicy {
             else -> "a moment"
         }
         return when (s.state) {
-            VerificationCenter.State.CLEAR -> "Verified. Yumeiro reuses this pass until the site asks again."
+            VerificationCenter.State.CLEAR -> "Verified. CINOVA reuses this pass until the site asks again."
             VerificationCenter.State.NEEDS_YOU -> "Waiting for you to tap the site's check."
             VerificationCenter.State.PAUSED ->
                 if (holding(s, now)) "You closed the check. It won't open by itself for $holdText." else "You closed the check. It can ask again."

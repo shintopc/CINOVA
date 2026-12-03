@@ -82,18 +82,18 @@ internal fun CrashReportsCard() {
     }
     SettingsCard {
         if (reports.isEmpty()) {
-            Text("No crashes recorded. If Yumeiro ever closes by itself or freezes, the report is saved here.",
+            Text("No crashes recorded. If CINOVA ever closes by itself or freezes, the report is saved here.",
                 color = TextTertiary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp).testTag("crash_empty"))
         } else {
             reports.forEachIndexed { i, r ->
                 SettingsActionRow(r.headline.take(90), "${r.kind} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(r.time))}", "crash_item_$i") { open = r }
             }
             SettingsActionRow("Share all", "Every report, attached as files", "crash_share_all") {
-                share(reports.map { it.file }, "Yumeiro crash reports (${reports.size})")
+                share(reports.map { it.file }, "CINOVA crash reports (${reports.size})")
             }
             // G12 X6: this used to delete at once, and said "from this phone" while the copies in
             // Download/Yumeiro/Crash reports stay. Now it asks first and says what it removes.
-            SettingsActionRow("Delete all", "Remove them from Yumeiro; copies in Download stay", "crash_clear", danger = true) { confirmClear = true }
+            SettingsActionRow("Delete all", "Remove them from CINOVA; copies in Download stay", "crash_clear", danger = true) { confirmClear = true }
         }
         Text("Reports stay on this phone until you share them. A copy of each one is also saved as a file in Download/Yumeiro/Crash reports, ready to attach. They hold the app version, phone model, Android version and the error, and leave out links with keys, tokens and e-mail addresses.",
             color = TextTertiary, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
@@ -104,7 +104,7 @@ internal fun CrashReportsCard() {
             tone = dev.asfakul.yumeiro.ui.components.DialogTone.DANGER,
             onDismissRequest = { confirmClear = false },
             title = { Text(if (n == 1) "Delete this crash report?" else "Delete all $n crash reports?") },
-            text = { Text("They are removed from Yumeiro. Copies already saved in Download/Yumeiro/Crash reports stay; delete those in your Files app. This can't be undone.") },
+            text = { Text("They are removed from CINOVA. Copies already saved in Download/Yumeiro/Crash reports stay; delete those in your Files app. This can't be undone.") },
             confirmButton = {
                 dev.asfakul.yumeiro.ui.components.DialogConfirmButton("Delete", modifier = Modifier.testTag("crash_clear_confirm"), onClick = {
                     confirmClear = false
@@ -128,7 +128,7 @@ internal fun CrashReportsCard() {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { share(listOf(r.file), "Yumeiro crash report"); open = null }, modifier = Modifier.testTag("crash_share")) { Text("Share") } },
+            confirmButton = { TextButton(onClick = { share(listOf(r.file), "CINOVA crash report"); open = null }, modifier = Modifier.testTag("crash_share")) { Text("Share") } },
             dismissButton = { TextButton(onClick = { open = null }, modifier = Modifier.testTag("crash_close")) { Text("Close") } },
         )
     }

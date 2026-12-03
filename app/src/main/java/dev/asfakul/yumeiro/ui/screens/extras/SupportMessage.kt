@@ -50,20 +50,20 @@ import dev.asfakul.yumeiro.ui.theme.TextSecondary
  * the reminder card all say the same honest thing: giving is optional, the app stays free.
  */
 object SupportMessage {
-    const val TITLE = "Yumeiro is free. Keeping it alive isn't."
-    const val OPTIONAL = "Donating is never required. Yumeiro stays free for everyone, with no ads and no tracking, whether you give or not."
+    const val TITLE = "CINOVA is free. Keeping it alive isn't."
+    const val OPTIONAL = "Donating is never required. CINOVA stays free for everyone, with no ads and no tracking, whether you give or not."
     val paragraphs = listOf(
         OPTIONAL,
         "We all spend a little on things that simply make the day nicer: a coffee, a snack, one more subscription. " +
-            "If Yumeiro has given you a good evening, a song on repeat or just one more episode, maybe it has earned a coffee too.",
-        "Yumeiro is still in active development. ${DeveloperInfo.NAME} and the small Yumeiro team build it in their own time, " +
+            "If CINOVA has given you a good evening, a song on repeat or just one more episode, maybe it has earned a coffee too.",
+        "CINOVA is still in active development. ${DeveloperInfo.NAME} and the small CINOVA team build it in their own time, " +
             "with no funding, and keeping the community going is a real struggle.",
         "Your support keeps the community alive, keeps our developer motivated and keeps new features coming. " +
-            "Can't donate? A star on GitHub costs nothing and means a lot. Thank you for being here and for loving Yumeiro.",
+            "Can't donate? A star on GitHub costs nothing and means a lot. Thank you for being here and for loving CINOVA.",
     )
-    const val SHORT = "Donating is never required, and Yumeiro will always be free with no ads. But it's still in development, " +
-        "and the developer and the Yumeiro team keep it alive on their own. If it has earned a coffee, it would mean a lot."
-    const val STAR = "A star costs nothing, helps more people find Yumeiro and tells our developer the late nights are worth it."
+    const val SHORT = "Donating is never required, and CINOVA will always be free with no ads. But it's still in development, " +
+        "and the developer and the CINOVA team keep it alive on their own. If it has earned a coffee, it would mean a lot."
+    const val STAR = "A star costs nothing, helps more people find CINOVA and tells our developer the late nights are worth it."
 }
 
 private val CoffeeYellow = Color(0xFFFFDD00)

@@ -60,7 +60,7 @@ object TorrentStreams {
     /** The notice shown before the engine turns on (peers see the IP; pieces are shared while playing). */
     const val PRIVACY_NOTICE =
         "Torrents are shared between the people who have them. While a torrent plays, other people sharing it can see " +
-            "your IP address, and Yumeiro sends them the parts you already have. Downloading or sharing some files is " +
+            "your IP address, and CINOVA sends them the parts you already have. Downloading or sharing some files is " +
             "illegal in some countries. Use a VPN if your network or country restricts torrents. Pieces are kept in the " +
             "app's cache and removed when it is full."
 

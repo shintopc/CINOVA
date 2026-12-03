@@ -36,11 +36,11 @@ class SettingsSearchCoverageTest {
         put(Category.LIBRARY, "Rescan this device")
         put(Category.TRACKING, "Scrobble what I play", "Tracking V2")
         put(Category.NOTIFICATIONS, "Show notifications", "New episodes", "New extensions", "New stream playlists",
-            "Yumeiro news", "Service alerts", "Suggestions", "Yumeiro chime", "Instant alerts", "In-app reminders",
+            "CINOVA news", "Service alerts", "Suggestions", "CINOVA chime", "Instant alerts", "In-app reminders",
             "Send a test notification", "Reliable alerts (UnifiedPush)")
         put(Category.BACKGROUND, "Background checks", "Wi-Fi only")
         put(Category.NETWORK, "Get around blocked sites automatically", "Only when system DNS fails", "Automatic DNS fallback")
-        put(Category.PRIVACY, "Incognito", "Lock Yumeiro", "Hide content in recents", "Clear watch history",
+        put(Category.PRIVACY, "Incognito", "Lock CINOVA", "Hide content in recents", "Clear watch history",
             "Clear 18+ history", "Clear listening history", "Clear search history", "Clear notifications",
             "Clear cache", "All app permissions")
         put(Category.BACKUP, "Back up automatically", "Save loaded pages on the phone", "Erase everything")

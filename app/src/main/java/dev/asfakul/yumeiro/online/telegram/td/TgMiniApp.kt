@@ -62,9 +62,9 @@ object TgMiniApp {
     }
 
     /** What the user is agreeing to, in plain words (shown before the first Mini App opens). */
-    const val CONSENT_TEXT = "This opens a Telegram bot's mini app inside Yumeiro, as the Telegram app would. " +
-        "The bot is run by a third party, not by Yumeiro or DiskWala. Telegram gives it your Telegram name, " +
-        "user id and language, and Yumeiro gives it the link. The bot may show its own ads. You can turn this off " +
+    const val CONSENT_TEXT = "This opens a Telegram bot's mini app inside CINOVA, as the Telegram app would. " +
+        "The bot is run by a third party, not by CINOVA or DiskWala. Telegram gives it your Telegram name, " +
+        "user id and language, and CINOVA gives it the link. The bot may show its own ads. You can turn this off " +
         "in Websites > Telegram > Bot mini apps."
 
     /** The launch address for [link] with the signed-in account, or a plain-words error. */
@@ -103,7 +103,7 @@ object TgMiniApp {
     }
 
     private fun openParameters(): kotlinx.serialization.json.JsonElement = tdObject("webAppOpenParameters") {
-        put("application_name", "Yumeiro")
+        put("application_name", "CINOVA")
         put("mode", tdObject("webAppOpenModeFullSize"))
     }
 

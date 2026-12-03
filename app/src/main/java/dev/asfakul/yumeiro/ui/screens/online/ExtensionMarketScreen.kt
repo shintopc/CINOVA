@@ -276,10 +276,10 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
                     // OWN-13: with the hub on, one "Yumeiro" card (Discover: All, drama, Movies, TV; Installed) instead of two.
                     val hubCard = officialHub() && repoFilter == null &&
                         ((tab == MarketTab.DISCOVER && category in setOf("All", "Short drama", "Asian drama", "Movies", "TV", "Anime")) || (tab == MarketTab.INSTALLED && query.isBlank())) &&
-                        (query.isBlank() || "yumeiro all in one official drama short dramabox reelshort shortmax classics movies films documentaries cartoons public domain archive film noir anime gundam muse ani-one viz retrocrush tezuka".contains(query.trim(), true))
+                        (query.isBlank() || "cinova all in one official drama short dramabox reelshort shortmax classics movies films documentaries cartoons public domain archive film noir anime gundam muse ani-one viz retrocrush tezuka".contains(query.trim(), true))
                     if (hubCard) item("builtin_yumeiro") { YumeiroHubCard() }
                     if (!officialHub() && tab == MarketTab.DISCOVER && repoFilter == null && (category == "All" || category == "Short drama" || category == "Asian drama") &&
-                        (query.isBlank() || "yumeiro drama short dramabox reelshort shortmax".contains(query.trim(), true))
+                        (query.isBlank() || "cinova drama short dramabox reelshort shortmax".contains(query.trim(), true))
                     ) item("builtin_drama") { DramaBuiltinCard() }
                     // OWN-9: the official Yumeiro Classics source, in Discover (All / Movies) and in Installed (with Drama).
                     if (!officialHub() && dev.asfakul.yumeiro.FeatureFlags.on(context, dev.asfakul.yumeiro.FeatureFlags.Flag.OFFICIAL_CLASSICS) && repoFilter == null &&
@@ -301,7 +301,7 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
                     }
                     if (tab == MarketTab.DISCOVER) item("legal") {
                         Text(
-                            "Extensions are third-party code found automatically. Yumeiro doesn't host or check their content and never bypasses DRM or logins. Install only what you trust and are allowed to watch.",
+                            "Extensions are third-party code found automatically. CINOVA doesn't host or check their content and never bypasses DRM or logins. Install only what you trust and are allowed to watch.",
                             color = TextTertiary, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp),
                         )
                     }

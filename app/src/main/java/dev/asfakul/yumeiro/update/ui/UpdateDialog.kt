@@ -254,7 +254,7 @@ private fun DownloadingContent(
             textAlign = TextAlign.Center, modifier = Modifier.testTag("update_stage_title"),
         )
         Spacer(Modifier.height(4.dp))
-        Text("Yumeiro v${s.release.versionName}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Text("CINOVA v${s.release.versionName}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
         Spacer(Modifier.height(20.dp))
         DownloadRing(progress = s.progress, indeterminate = UpdateStatusText.indeterminate(s.stage))
         Spacer(Modifier.height(20.dp))
@@ -321,7 +321,7 @@ private fun ReadyContent(
         Text(UpdateStatusText.READY_TITLE, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Yumeiro v${release.versionName} has been downloaded and verified.",
+            "CINOVA v${release.versionName} has been downloaded and verified.",
             style = MaterialTheme.typography.bodyMedium, color = TextSecondary, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(4.dp))
@@ -333,7 +333,7 @@ private fun ReadyContent(
             Spacer(Modifier.height(14.dp))
             Surface(shape = RoundedCornerShape(14.dp), color = DarkSurfaceContainerHigh) {
                 Text(
-                    "Android will ask you to allow Yumeiro to install updates. This is needed only once.",
+                    "Android will ask you to allow CINOVA to install updates. This is needed only once.",
                     modifier = Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodySmall, color = TextSecondary,
                 )
@@ -366,7 +366,7 @@ private fun InstallingContent(release: ReleaseInfo) {
         Spacer(Modifier.height(18.dp))
         Text(UpdateStatusText.INSTALLING_TITLE, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         Spacer(Modifier.height(2.dp))
-        Text("Yumeiro v${release.versionName}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Text("CINOVA v${release.versionName}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         Text(UpdateStatusText.INSTALLING_DETAIL, style = MaterialTheme.typography.bodySmall, color = TextSecondary, textAlign = TextAlign.Center)
     }

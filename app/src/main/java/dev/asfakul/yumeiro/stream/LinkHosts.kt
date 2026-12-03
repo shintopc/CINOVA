@@ -175,10 +175,10 @@ object LinkHosts {
         pixeldrainDirect(u)?.let { return Direct(it, "Pixeldrain") }
         oneDriveDirect(u)?.let { return Direct(it, "OneDrive") }
         if (TERABOX.any { under(host, it) }) return Browser(u, "TeraBox",
-            "TeraBox only gives the video to its own web player. Yumeiro opens the share, starts that player and plays its stream here. " +
+            "TeraBox only gives the video to its own web player. CINOVA opens the share, starts that player and plays its stream here. " +
                 "If TeraBox asks you to sign in or solve a check, the page appears so you can do it once.", auto = true)
         if (DISKWALA.any { under(host, it) }) return Browser(u, "DiskWala",
-            "DiskWala only plays its files inside the DiskWala app; Yumeiro checks the link and opens it there.", auto = true)
+            "DiskWala only plays its files inside the DiskWala app; CINOVA checks the link and opens it there.", auto = true)
         return null
     }
 

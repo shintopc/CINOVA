@@ -102,7 +102,7 @@ object NuvioAdapter : RuntimeAdapter {
 
     fun problemOf(p: EcosystemRegistry.Installed): String? {
         val needs = (p.extra["needs"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
-        return if (needs.isEmpty()) null else "Uses Node.js parts Yumeiro can't run (${needs.joinToString()}); it may find nothing"
+        return if (needs.isEmpty()) null else "Uses Node.js parts CINOVA can't run (${needs.joinToString()}); it may find nothing"
     }
 
     /** Media types the scraper says it handles ("movie", "tv"); empty means all. */

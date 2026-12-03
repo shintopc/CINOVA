@@ -247,7 +247,7 @@ private fun GuideStep(n: Int, s: SetupGuide.Step, context: Context) {
                 Row(
                     Modifier.clip(RoundedCornerShape(10.dp)).background(if (dark) Color.Black.copy(alpha = 0.22f) else BrandGold.copy(alpha = 0.12f))
                         .border(0.5.dp, BrandGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                        .clickable { copyToClipboard(context, "Yumeiro setup", s.copy) }
+                        .clickable { copyToClipboard(context, "CINOVA setup", s.copy) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

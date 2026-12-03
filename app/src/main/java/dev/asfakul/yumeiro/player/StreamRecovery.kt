@@ -120,7 +120,7 @@ class PlaybackRecovery(
         if (f.isParsing && autoFormat && !reprobed) { reprobed = true; return RecoveryAction.Reprobe }
         if (f.isDrm) return RecoveryAction.Fail(
             "Protected stream (DRM)",
-            "The licence server refused playback or this device can't decrypt the stream. DRM streams play only with a licence URL or ClearKey keys you're authorised to use; Yumeiro doesn't bypass DRM.",
+            "The licence server refused playback or this device can't decrypt the stream. DRM streams play only with a licence URL or ClearKey keys you're authorised to use; CINOVA doesn't bypass DRM.",
         )
         if (f.isParsing) return RecoveryAction.Fail(
             "Unsupported stream format",
@@ -146,7 +146,7 @@ class PlaybackRecovery(
             )
             PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> return RecoveryAction.Fail(
                 "Can't open this file",
-                "Yumeiro isn't allowed to read this file. Pick it again from the file picker, or allow access to the folder.$detail",
+                "CINOVA isn't allowed to read this file. Pick it again from the file picker, or allow access to the folder.$detail",
             )
             PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED -> return RecoveryAction.Fail(
                 "Insecure link blocked",
@@ -175,7 +175,7 @@ class PlaybackRecovery(
             RecoveryAction.Refresh(if (code == 403) "Access refused — fetching a fresh link" else "Stream link expired — refreshing")
         } else if (code == 403) RecoveryAction.Fail(
             "Access denied (HTTP 403)",
-            "The server refused the stream. The link's token may have expired, the host may require its own Referer / Origin / User-Agent / Cookie headers, or the stream is limited to some countries. Get a fresh link or add the headers under Stream → Headers & DRM. Yumeiro doesn't bypass geo-blocking or access controls.",
+            "The server refused the stream. The link's token may have expired, the host may require its own Referer / Origin / User-Agent / Cookie headers, or the stream is limited to some countries. Get a fresh link or add the headers under Stream → Headers & DRM. CINOVA doesn't bypass geo-blocking or access controls.",
         ) else RecoveryAction.Fail("Stream not found (HTTP $code)", "The stream is offline or its link has expired. Get a fresh link or refresh the playlist.")
         429 -> {
             val n = next("429")
@@ -183,7 +183,7 @@ class PlaybackRecovery(
             if (n <= 2) RecoveryAction.Retry(wait, n, 2, "Server is busy — waiting ${wait / 1000}s as it asked")
             else RecoveryAction.Fail("Too many requests (HTTP 429)", "The server keeps rate-limiting this stream. Try again in a few minutes.")
         }
-        451 -> RecoveryAction.Fail("Unavailable in your region (HTTP 451)", "The provider blocks this content here for legal or licensing reasons. Yumeiro doesn't bypass regional restrictions.")
+        451 -> RecoveryAction.Fail("Unavailable in your region (HTTP 451)", "The provider blocks this content here for legal or licensing reasons. CINOVA doesn't bypass regional restrictions.")
         in 500..599 -> {
             val n = next("5xx")
             if (n <= 3) RecoveryAction.Retry(backoff(n), n, 3, "Server error $code — retrying")

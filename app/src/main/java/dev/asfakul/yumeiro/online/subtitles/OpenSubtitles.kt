@@ -20,7 +20,7 @@ import org.json.JSONObject
  */
 object OpenSubtitles {
     private const val API = "https://api.opensubtitles.com/api/v1"
-    private val UA = "Yumeiro v${dev.asfakul.yumeiro.BuildConfig.VERSION_NAME}"
+    private val UA = "CINOVA v${dev.asfakul.yumeiro.BuildConfig.VERSION_NAME}"
     private const val KEY_HEADER = "Api-Key"
     private const val DOMAIN = "opensubtitles.com"
 

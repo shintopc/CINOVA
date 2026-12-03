@@ -46,7 +46,7 @@ object JellyfinClient {
     val json = Json { ignoreUnknownKeys = true }
 
     fun authHeader(context: Context, token: String? = null): String =
-        "MediaBrowser Client=\"Yumeiro\", Device=\"Android\", DeviceId=\"${HomeServers.deviceId(context)}\", Version=\"${BuildConfig.VERSION_NAME}\"" +
+        "MediaBrowser Client=\"CINOVA\", Device=\"Android\", DeviceId=\"${HomeServers.deviceId(context)}\", Version=\"${BuildConfig.VERSION_NAME}\"" +
             (token?.let { ", Token=\"$it\"" } ?: "")
 
     suspend fun login(context: Context, kind: HomeServers.Kind, base: String, user: String, password: String): HomeServers.Server =

@@ -47,7 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
  * It is one part of the built-in "Yumeiro" source and follows its one switch.
  */
 object YumeiroAnime {
-    const val NAME = "Yumeiro Anime"
+    const val NAME = "CINOVA Anime"
     const val PLUGIN = "yumeiro-builtin:anime"
 
     @Volatile internal var app: Context? = null
@@ -111,13 +111,13 @@ class YumeiroAnimeProvider(
     override suspend fun search(query: String): List<SearchResponse> = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse {
-        val list = playlistOf(url) ?: error("Not a Yumeiro Anime title")
+        val list = playlistOf(url) ?: error("Not a CINOVA Anime title")
         val card = known[list]
         val (rawTitle, videos) = episodes("https://www.youtube.com/playlist?list=$list")
         val full = fullEpisodes(videos)
         if (full.isEmpty()) error("This playlist has no full episodes")
         val title = cleanTitle(card?.title ?: rawTitle).ifBlank { rawTitle }
-        if (adult(title)) error("This title isn't available in Yumeiro Anime")
+        if (adult(title)) error("This title isn't available in CINOVA Anime")
         val eps = full.mapIndexed { i, v ->
             // fix = false: the id is ours, not a page path (newEpisode would turn it into "https://www.youtube.com/anime:v:…").
             newEpisode("anime:v:${v.id}", {
@@ -200,7 +200,7 @@ class YumeiroAnimeProvider(
         private val known = ConcurrentHashMap<String, YouTube.YtPlaylistCard>()
 
 
-        private fun ctx(): Context = YumeiroAnime.app ?: error("Yumeiro Anime isn't started")
+        private fun ctx(): Context = YumeiroAnime.app ?: error("CINOVA Anime isn't started")
 
         /** "anime:pl:<id>" (anywhere in the string, since fixUrl may put a host in front) → playlist id. */
         fun playlistOf(s: String): String? = s.substringAfter("anime:pl:", "").substringBefore('/').substringBefore('?').takeIf { AnimeRx.RX_LIST.matches(it) }

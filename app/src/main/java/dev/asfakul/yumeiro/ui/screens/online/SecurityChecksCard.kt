@@ -66,7 +66,7 @@ internal fun SecurityChecksCard() {
         Column(Modifier.padding(14.dp)) {
             Text("Security checks", color = TextPrimary, fontWeight = FontWeight.SemiBold)
             Text(
-                "Sites that asked to confirm you're a person. Each one asks once; Yumeiro reuses the pass, and a check you close stays closed for a while.",
+                "Sites that asked to confirm you're a person. Each one asks once; CINOVA reuses the pass, and a check you close stays closed for a while.",
                 color = TextTertiary, fontSize = 12.sp, lineHeight = 16.sp,
             )
             sites.forEach { s ->

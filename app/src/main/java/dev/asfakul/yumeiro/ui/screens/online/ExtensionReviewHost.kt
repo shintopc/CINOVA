@@ -117,7 +117,7 @@ fun ExtensionReviewHost() {
                     }
                 }
                 Text(
-                    "Yumeiro reads the extension's code without running it. It catches obvious risks, not every one — only install extensions from people you trust.",
+                    "CINOVA reads the extension's code without running it. It catches obvious risks, not every one — only install extensions from people you trust.",
                     color = TextTertiary, fontSize = 11.sp, lineHeight = 15.sp,
                 )
                 if (danger && confirmDanger) Text(

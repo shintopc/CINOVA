@@ -280,7 +280,7 @@ fun BackupScreen(onBack: () -> Unit) {
             }
 
             // Reset
-            Block("Reset", "A backup is saved first, then Yumeiro restarts") {
+            Block("Reset", "A backup is saved first, then CINOVA restarts") {
                 ResetCenter.Scope.entries.filter { it.needsRestart }.forEach { s ->
                     SettingsActionRow(s.label, s.hint, "reset_${s.id}", danger = true) { resetting = s }
                 }
@@ -326,7 +326,7 @@ fun BackupScreen(onBack: () -> Unit) {
             tone = DialogTone.WARNING,
             onDismissRequest = { resetting = null },
             title = { Text("${s.label}?") },
-            text = { Text("${s.hint}. A backup is saved first so you can undo this, then Yumeiro restarts.") },
+            text = { Text("${s.hint}. A backup is saved first so you can undo this, then CINOVA restarts.") },
             confirmButton = { TextButton(onClick = {
                 resetting = null
                 work("Saving a backup first") {
@@ -343,7 +343,7 @@ fun BackupScreen(onBack: () -> Unit) {
             tone = DialogTone.CRITICAL,
             onDismissRequest = { erase = false },
             title = { Text("Erase everything?") },
-            text = { Text("Every setting, list, source and extension is removed and Yumeiro closes. A backup is saved to Download › Yumeiro › Backups first, so you can restore it later.") },
+            text = { Text("Every setting, list, source and extension is removed and CINOVA closes. A backup is saved to Download › Yumeiro › Backups first, so you can restore it later.") },
             confirmButton = { TextButton(onClick = {
                 erase = false
                 work("Saving a backup first") {
@@ -369,7 +369,7 @@ private fun RestoreDialog(info: Backup.Info, onDismiss: () -> Unit, onRestore: (
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text(buildString {
                     append("Made ").append(whenText(info.createdAt))
-                    if (info.version.isNotBlank()) append(" with Yumeiro ").append(info.version)
+                    if (info.version.isNotBlank()) append(" with CINOVA ").append(info.version)
                     if (info.device.isNotBlank()) append(" on ").append(info.device)
                     append('.')
                 }, fontSize = 13.sp, color = TextSecondary)
@@ -391,7 +391,7 @@ private fun RestoreDialog(info: Backup.Info, onDismiss: () -> Unit, onRestore: (
                         RadioRow("Use the copies in this backup", "Works offline. Only for a backup you made yourself", useFiles, "restore_ext_files") { useFiles = true }
                     }
                 }
-                Text("What's on this phone now is saved as a backup first. Yumeiro restarts to finish.", fontSize = 12.sp, color = TextTertiary, modifier = Modifier.padding(top = 8.dp))
+                Text("What's on this phone now is saved as a backup first. CINOVA restarts to finish.", fontSize = 12.sp, color = TextTertiary, modifier = Modifier.padding(top = 8.dp))
             }
         },
         confirmButton = {

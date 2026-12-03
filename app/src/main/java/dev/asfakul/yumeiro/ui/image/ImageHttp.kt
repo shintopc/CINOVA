@@ -20,7 +20,7 @@ import okhttp3.OkHttpClient
  * of IPTV channel logos live there). A request's own User-Agent (a channel's headers) still wins.
  */
 object ImageHttp {
-    fun userAgent(): String = "Yumeiro/${BuildConfig.VERSION_NAME} (https://github.com/siamform/yumeiro)"
+    fun userAgent(): String = "CINOVA/${BuildConfig.VERSION_NAME} (https://github.com/siamform/yumeiro)"
 
     /** Adds [userAgent] when the request has no User-Agent of its own. */
     val namedAgent = Interceptor { chain ->

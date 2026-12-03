@@ -121,7 +121,7 @@ fun NotificationSettingsCard() {
     }
     SettingsCard {
         SettingsActionRow(
-            "Notification inbox", if (unread > 0) "$unread new · everything Yumeiro told you" else "Everything Yumeiro told you, in one place",
+            "Notification inbox", if (unread > 0) "$unread new · everything CINOVA told you" else "Everything CINOVA told you, in one place",
             "settings_open_inbox", onClick = { AppPages.open(AppPages.Page.INBOX) },
         )
         SettingsDivider()
@@ -140,7 +140,7 @@ fun NotificationSettingsCard() {
         SettingsToggleRow("Show notifications", "Off keeps everything quietly in the inbox only", enabled,
             { ns.set(context, Key.ENABLED, it); block = dev.asfakul.yumeiro.notify.AppNotifier.block(context) }, "toggle_notify_enabled")
         SettingsDivider()
-        SettingsActionRow("Send a test notification", "Check that Yumeiro shows up in the status bar and plays its chime", "settings_test_notification") {
+        SettingsActionRow("Send a test notification", "Check that CINOVA shows up in the status bar and plays its chime", "settings_test_notification") {
             val why = dev.asfakul.yumeiro.notify.AppNotifier.sendTest(context)
             if (why == dev.asfakul.yumeiro.notify.AppNotifier.Block.NONE) AppMessages.success(context, "Test sent. Check your status bar")
             else {
@@ -160,7 +160,7 @@ fun NotificationSettingsCard() {
             SettingsToggleRow("New stream playlists", "When new playlists are added to the stream market", pl,
                 { ns.setPlaylists(context, it) }, "toggle_notify_playlists")
             SettingsDivider()
-            SettingsToggleRow("Yumeiro news", "New features, releases and announcements", news,
+            SettingsToggleRow("CINOVA news", "New features, releases and announcements", news,
                 { ns.set(context, Key.NEWS, it) }, "toggle_notify_news")
             SettingsDivider()
             SettingsToggleRow("Service alerts", "Planned maintenance, outages and messages for this device. Rare, but worth knowing", service,
@@ -169,7 +169,7 @@ fun NotificationSettingsCard() {
             SettingsToggleRow("Suggestions", "An occasional evening idea, like a movie or some music (at most every 3 days)", nudge,
                 { ns.setNudges(context, it) }, "toggle_notify_nudges")
             SettingsDivider()
-            SettingsToggleRow("Yumeiro chime", "Play Yumeiro's own sound. Off makes notifications silent", sound,
+            SettingsToggleRow("CINOVA chime", "Play CINOVA's own sound. Off makes notifications silent", sound,
                 { ns.set(context, Key.SOUND, it) }, "toggle_notify_sound")
         }
         if (pushBuilt) {
@@ -184,7 +184,7 @@ fun NotificationSettingsCard() {
             val supportId = remember(pushStatus) { if (instant) dev.asfakul.yumeiro.notify.FcmPush.supportId() else null }
             if (supportId != null) {
                 TextButton(
-                    onClick = { copyToClipboard(context, "Yumeiro support ID", supportId) },
+                    onClick = { copyToClipboard(context, "CINOVA support ID", supportId) },
                     modifier = Modifier.testTag("notify_support_id"),
                 ) { Text("Copy support ID · $supportId", color = TextSecondary, style = MaterialTheme.typography.bodySmall) }
             }
@@ -206,7 +206,7 @@ fun BackgroundActivityCard() {
     var battery by remember { mutableStateOf(PermissionCenter.batteryUnrestricted(context)) }
     LifecycleResumeEffect(Unit) { battery = PermissionCenter.batteryUnrestricted(context); onPauseOrDispose { } }
     SettingsCard {
-        SettingsToggleRow("Background checks", "Look for Yumeiro news every 2 hours and new episodes every 4 hours, even when the app is closed. Opening the app catches up right away", bg,
+        SettingsToggleRow("Background checks", "Look for CINOVA news every 2 hours and new episodes every 4 hours, even when the app is closed. Opening the app catches up right away", bg,
             { NotifySettings.set(context, Key.BACKGROUND, it) }, "toggle_background")
         if (bg) {
             SettingsDivider()
@@ -234,7 +234,7 @@ fun BackgroundActivityCard() {
         )
         if (guide) dev.asfakul.yumeiro.ui.screens.extras.ReliabilityGuideDialog(onClose = { guide = false })
         Text(if (dev.asfakul.yumeiro.notify.FcmPush.configured()) "News, updates and service alerts arrive instantly with Instant alerts. New episodes still rely on these checks being allowed to run; for on-time episode alerts, turn on Reliable alerts under Notifications (free, with ntfy)."
-            else "Yumeiro has no push server of its own, so notifications rely on these checks being allowed to run. For on-time alerts, turn on Reliable alerts under Notifications (free, with ntfy).", color = TextSecondary,
+            else "CINOVA has no push server of its own, so notifications rely on these checks being allowed to run. For on-time alerts, turn on Reliable alerts under Notifications (free, with ntfy).", color = TextSecondary,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
     }
 }
@@ -269,12 +269,12 @@ fun PermissionsCard(onMediaGranted: () -> Unit) {
             if (media) PermissionCenter.openAppSettings(context) else mediaLauncher.launch(PermissionCenter.mediaPermissions())
         }
         SettingsDivider()
-        SettingsActionRow("Install app updates", "Lets Yumeiro install its own updates after you tap Update", "perm_install",
+        SettingsActionRow("Install app updates", "Lets CINOVA install its own updates after you tap Update", "perm_install",
             status = if (install) "Allowed" else "Ask when needed", ok = if (install) true else null) {
             PermissionCenter.openInstallSettings(context)
         }
         SettingsDivider()
-        SettingsActionRow("All app permissions", "Open Yumeiro in Android settings", "perm_app_settings") {
+        SettingsActionRow("All app permissions", "Open CINOVA in Android settings", "perm_app_settings") {
             PermissionCenter.openAppSettings(context)
         }
     }
@@ -366,8 +366,8 @@ fun SocialMediaCard() {
     val more = androidx.compose.runtime.remember(context) { dev.asfakul.yumeiro.FeatureFlags.on(context, dev.asfakul.yumeiro.FeatureFlags.Flag.SOCIAL_LINKS) }
     SettingsCard {
         Text(
-            if (more) "Yumeiro has its own website (yumeiro.click), a Telegram channel and group, a Discord server, and is @${dev.asfakul.yumeiro.notify.SocialLinks.HANDLE} everywhere else."
-            else "Yumeiro has its own website (yumeiro.click) and community on Telegram: news in the channel, help and ideas in the group.", color = TextSecondary,
+            if (more) "CINOVA has its own website (yumeiro.click), a Telegram channel and group, a Discord server, and is @${dev.asfakul.yumeiro.notify.SocialLinks.HANDLE} everywhere else."
+            else "CINOVA has its own website (yumeiro.click) and community on Telegram: news in the channel, help and ideas in the group.", color = TextSecondary,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
         Reminders.Social.entries.forEachIndexed { i, s ->
             if (i > 0) SettingsDivider()

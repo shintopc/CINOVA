@@ -289,8 +289,8 @@ internal fun DownloadConfirmBody(req: DownloadPrompt.Request, keep: Boolean, onK
         Text("Where it goes", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Spacer(Modifier.height(4.dp))
         InfoLine(Icons.Default.Folder, "Downloads → ${req.folder}  (open it from Home or Library → Videos)")
-        if (yt && toPhone) InfoLine(Icons.Default.PhoneAndroid, "Phone: ${if (audio) "Music" else "Movies"}/Yumeiro, so your gallery and other players see it too")
-        else InfoLine(Icons.Default.PhoneAndroid, "Phone: ${phonePath ?: "app storage"} (private to Yumeiro)", small = true)
+        if (yt && toPhone) InfoLine(Icons.Default.PhoneAndroid, "Phone: ${if (audio) "Music" else "Movies"}/CINOVA, so your gallery and other players see it too")
+        else InfoLine(Icons.Default.PhoneAndroid, "Phone: ${phonePath ?: "app storage"} (private to CINOVA)", small = true)
 
         // Keep as
         Spacer(Modifier.height(12.dp))

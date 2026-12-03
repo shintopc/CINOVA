@@ -162,7 +162,7 @@ fun TelegramAccountScreen(onBack: () -> Unit, onPlay: (StreamRequest) -> Unit) {
                         is TgAuthState.WaitPassword -> PasswordStep(s, st)
                         is TgAuthState.WaitRegistration -> RegisterStep(s, st)
                         is TgAuthState.Unsupported -> Text(
-                            "This sign-in step (${st.step}) isn't supported in Yumeiro yet. Sign in once in the Telegram app, then try again.",
+                            "This sign-in step (${st.step}) isn't supported in CINOVA yet. Sign in once in the Telegram app, then try again.",
                             color = p.textSecondary, fontSize = 14.sp, modifier = Modifier.testTag("tg_unsupported"),
                         )
                         TgAuthState.LoggingOut -> Text("Signing out…", color = p.textSecondary, modifier = Modifier.testTag("tg_logging_out"))
@@ -219,7 +219,7 @@ private fun PhoneStep(s: TgSession, onBack: () -> Unit, onOwnKeys: (() -> Unit)?
         ErrorLine(s)
         SubmitButton("Send code", s, TgAuth.normalizePhone(phone) != null, "tg_phone_go") { s.submitPhone(phone) }
         Text(
-            "Yumeiro signs in with Telegram's official library. Your messages are not sent anywhere else; the login is saved encrypted for this profile only.",
+            "CINOVA signs in with Telegram's official library. Your messages are not sent anywhere else; the login is saved encrypted for this profile only.",
             color = p.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp),
         )
         if (onOwnKeys != null) TextButton(onClick = onOwnKeys, modifier = Modifier.padding(top = 4.dp).testTag("tg_own_keys")) {
@@ -332,7 +332,7 @@ private fun TelegramLibrary(s: TgSession, onBack: () -> Unit, onPlay: (StreamReq
     if (confirmLogout) dev.asfakul.yumeiro.ui.components.TsukiDialog(
         onDismissRequest = { confirmLogout = false },
         title = { Text("Sign out of Telegram?") },
-        text = { Text("Yumeiro forgets this login and its downloaded Telegram files. Your account itself is not changed.") },
+        text = { Text("CINOVA forgets this login and its downloaded Telegram files. Your account itself is not changed.") },
         confirmButton = { TextButton(onClick = { confirmLogout = false; scope.launch { s.logOut() } }, modifier = Modifier.testTag("tg_logout_confirm")) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } },
     )
@@ -598,7 +598,7 @@ private fun TelegramKeysStep(onBack: () -> Unit, onSaved: () -> Unit) {
             ) { Text("Save and sign in") }
             if (hasOwn && hasBuild) TextButton(onClick = {
                 dev.asfakul.yumeiro.online.telegram.td.TgKeys.clear(context); onSaved()
-            }, modifier = Modifier.testTag("tg_keys_reset")) { Text("Use Yumeiro's keys again") }
+            }, modifier = Modifier.testTag("tg_keys_reset")) { Text("Use CINOVA's keys again") }
             Text(
                 "The hash is kept encrypted on this phone and never leaves it except to Telegram. Saving new keys signs " +
                     "every profile out of Telegram on this phone.",

@@ -116,7 +116,7 @@ fun SourceHealthScreen(onBack: () -> Unit) {
 
     fun share() {
         val text = buildString {
-            appendLine("Yumeiro source status — " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date()))
+            appendLine("CINOVA source status — " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date()))
             appendLine()
             appendLine("| Source | Type | Status | Time | Details |")
             appendLine("|---|---|---|---|---|")

@@ -268,7 +268,7 @@ object Backup {
         var entries = 0
         val found = HashSet<Section>()
         ZipInputStream(input.buffered()).use { zip ->
-            generateSequence { runCatching { zip.nextEntry }.getOrElse { throw IllegalStateException("This file is damaged or isn't a Yumeiro backup") } }.forEach { e ->
+            generateSequence { runCatching { zip.nextEntry }.getOrElse { throw IllegalStateException("This file is damaged or isn't a CINOVA backup") } }.forEach { e ->
                 if (++entries > MAX_RESTORE_ENTRIES) error("This backup has too many files")
                 if (e.name == MANIFEST) manifest = runCatching { JSONObject(readCapped(zip, 512 * 1024).decodeToString()) }.getOrNull()
                 else {
@@ -277,7 +277,7 @@ object Backup {
                 }
             }
         }
-        val m = manifest ?: error("This isn't a Yumeiro backup")
+        val m = manifest ?: error("This isn't a CINOVA backup")
         if (m.optString("app").isNotBlank() && !m.optString("app").startsWith("dev.asfakul.yumeiro")) error("This backup is from another app")
         // A backup without extension files still restores the list; extensions download again.
         if (m.optJSONArray("extensions")?.length() ?: 0 > 0) found += Section.SOURCES
@@ -300,7 +300,7 @@ object Backup {
     suspend fun stage(context: Context, open: () -> InputStream?, sections: Set<Section>): Int = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val info = inspect(open)
-        require(info.format in 1..FORMAT) { "This backup was made by a newer Yumeiro. Update the app first." }
+        require(info.format in 1..FORMAT) { "This backup was made by a newer CINOVA. Update the app first." }
         val staging = PendingRestore.dir(app).apply { deleteRecursively(); mkdirs() }
         var count = 0
         var total = 0L

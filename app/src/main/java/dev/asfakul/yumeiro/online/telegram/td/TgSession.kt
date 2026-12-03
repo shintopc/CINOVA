@@ -51,7 +51,7 @@ class TgParams(
         put("system_language_code", language.ifBlank { "en" })
         put("device_model", deviceModel.ifBlank { "Android" })
         put("system_version", systemVersion)
-        put("application_version", appVersion.ifBlank { "Yumeiro" })
+        put("application_version", appVersion.ifBlank { "CINOVA" })
     }
 }
 

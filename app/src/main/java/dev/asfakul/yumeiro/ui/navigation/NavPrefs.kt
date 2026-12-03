@@ -99,7 +99,7 @@ object NavPrefs {
         HEALTH("health", "Source health", "Which sources work right now", nav("health", "Health", Icons.Filled.MonitorHeart, Icons.Outlined.MonitorHeart)),
         EQUALIZER("equalizer", "Equalizer", "Sound presets and bands", nav("equalizer", "EQ", Icons.Filled.Equalizer, Icons.Outlined.Equalizer)),
         WATCH_TOGETHER("watch_together", "Watch together", "Watch in sync with friends", nav("watch_together", "Together", Icons.Filled.Groups, Icons.Outlined.Groups)),
-        INBOX("inbox", "Inbox", "News and messages from Yumeiro", nav("inbox", "Inbox", Icons.Filled.Inbox, Icons.Outlined.Inbox)),
+        INBOX("inbox", "Inbox", "News and messages from CINOVA", nav("inbox", "Inbox", Icons.Filled.Inbox, Icons.Outlined.Inbox)),
         SETTINGS("settings", "Settings", "Every option in one place", nav("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)),
         // OL-10 (owner): the newer pages can be pinned too (shown only with NAV_MORE_DESTINATIONS).
         PROFILES("profiles", "Profiles", "Who's watching, PIN, 18+ per person", nav("profiles", "Profiles", Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle), newer = true),

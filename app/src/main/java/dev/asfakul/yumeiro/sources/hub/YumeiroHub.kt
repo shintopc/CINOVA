@@ -38,11 +38,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Only legal sources: no piracy sites, no DRM or paywall bypass, no 18+.
  */
 object YumeiroHub {
-    const val NAME = "Yumeiro"
+    const val NAME = "CINOVA"
     const val BRIDGE = "yumeiro"
 
     /** The part names a saved title may carry from before OWN-13. */
-    val PART_NAMES = setOf(dev.asfakul.yumeiro.sources.drama.YumeiroDrama.NAME, dev.asfakul.yumeiro.sources.classics.YumeiroClassics.NAME, dev.asfakul.yumeiro.sources.anime.YumeiroAnime.NAME)
+    val PART_NAMES = setOf(
+        dev.asfakul.yumeiro.sources.drama.YumeiroDrama.NAME,
+        dev.asfakul.yumeiro.sources.classics.YumeiroClassics.NAME,
+        dev.asfakul.yumeiro.sources.anime.YumeiroAnime.NAME,
+        "Yumeiro Drama",
+        "Yumeiro Classics",
+        "Yumeiro Anime",
+    )
 
     private val _enabled = MutableStateFlow(true)
     /** On when any part is on (the one switch turns all of them on or off). */

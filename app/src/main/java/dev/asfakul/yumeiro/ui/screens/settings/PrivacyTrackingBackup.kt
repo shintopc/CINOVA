@@ -122,8 +122,8 @@ internal fun PrivacyLockSections() {
         Section("Incognito mode", "While on, nothing you watch, read or listen to is saved: no history, no Continue watching, no tracker updates.") {
             SettingsToggleRow("Incognito", if (incognito) "On — history is paused" else "Off", incognito, { Privacy.setIncognito(context, it) }, "privacy_incognito")
         }
-        Section("App lock", "Ask for your fingerprint, face or screen lock when Yumeiro opens.") {
-            SettingsToggleRow("Lock Yumeiro", if (Privacy.canAuthenticate(context)) "Uses the device's own lock" else "Set a screen lock in Android settings first", lock, { on ->
+        Section("App lock", "Ask for your fingerprint, face or screen lock when CINOVA opens.") {
+            SettingsToggleRow("Lock CINOVA", if (Privacy.canAuthenticate(context)) "Uses the device's own lock" else "Set a screen lock in Android settings first", lock, { on ->
                 if (activity != null) Privacy.setLockEnabled(activity, on) { ok -> if (!ok && on) AppMessages.error(context, "App lock wasn't turned on") }
             }, "privacy_lock")
             if (lock) {
@@ -191,7 +191,7 @@ fun TrackingScreen(onBack: () -> Unit) {
         SubPageHeader(title = "Tracking", onBack = onBack, subtitle = "Watched episodes update your lists automatically")
         androidx.compose.runtime.key(refresh) {
             Column(Modifier.verticalScroll(dev.asfakul.yumeiro.ui.components.ScrollMemory.scroll("tracking")).padding(horizontal = 16.dp).padding(bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Every tracker is free. Kitsu, Simkl and Last.fm only need a sign-in; AniList, MyAnimeList and Trakt need a free key you create once. Yumeiro has no server, so your sign-in goes straight to the tracker. Each card has step-by-step instructions.",
+                Text("Every tracker is free. Kitsu, Simkl and Last.fm only need a sign-in; AniList, MyAnimeList and Trakt need a free key you create once. CINOVA has no server, so your sign-in goes straight to the tracker. Each card has step-by-step instructions.",
                     color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 TrackingV2Card()
 
@@ -381,7 +381,7 @@ fun TrackingScreen(onBack: () -> Unit) {
             title = { Text("Your own Simkl app") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Optional. Leave empty to use Yumeiro's built-in app. To use your own, create one at simkl.com/settings/developer and paste its Client ID.", color = TextSecondary, fontSize = 13.sp)
+                    Text("Optional. Leave empty to use CINOVA's built-in app. To use your own, create one at simkl.com/settings/developer and paste its Client ID.", color = TextSecondary, fontSize = 13.sp)
                     OutlinedTextField(id, { id = it }, singleLine = true, label = { Text("Client ID") }, modifier = Modifier.fillMaxWidth())
                 }
             },

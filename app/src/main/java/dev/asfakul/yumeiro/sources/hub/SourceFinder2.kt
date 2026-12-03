@@ -69,7 +69,7 @@ object SourceFinder2 {
 
     /** Pure (after Zangetsu's sweepFailureDetail): one true sentence about why nothing plays. */
     fun detail(o: List<Outcome>, sources: Int): String {
-        if (sources == 0) return "Install a video source to play this title. Yumeiro finds it in your sources."
+        if (sources == 0) return "Install a video source to play this title. CINOVA finds it in your sources."
         names(o, Reason.TIMED_OUT)?.let { return "$it took too long to answer. Try again, or open the title in that source." }
         names(o, Reason.BLOCKED)?.let { return "$it is blocking this phone for now (site security). Try again later." }
         names(o, Reason.NO_LINKS)?.let { return "$it has this title but gave no playable links." }

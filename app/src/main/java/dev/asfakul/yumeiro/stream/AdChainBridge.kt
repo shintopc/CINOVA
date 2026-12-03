@@ -71,8 +71,8 @@ object AdChainBridge {
         }
     }
 
-    internal const val SHORT_LINK_REASON = "This is a short link. Open it in the page browser: Yumeiro goes through its " +
-        "steps and walks on to the real link by itself. If the site asks you to tick a box, do it there (Yumeiro " +
+    internal const val SHORT_LINK_REASON = "This is a short link. Open it in the page browser: CINOVA goes through its " +
+        "steps and walks on to the real link by itself. If the site asks you to tick a box, do it there (CINOVA " +
         "doesn't answer these checks for you)."
 
     internal const val SHORT_LINK_TITLE = "This is a short link"

@@ -100,7 +100,7 @@ internal class GitHubReleaseClient(
         }
         try {
             val code = conn.responseCode
-            if (!TrustedSources.isGitHubDownloadHost(conn.url.toString())) throw UpdateCheckException("Update stopped: the checksum didn't come from the official Yumeiro release.")
+            if (!TrustedSources.isGitHubDownloadHost(conn.url.toString())) throw UpdateCheckException("Update stopped: the checksum didn't come from the official CINOVA release.")
             if (code != 200) throw HttpStatusException(code)
             val bytes = conn.inputStream.use { it.readAtMost(MAX_SUMS_BYTES + 1) }
             if (bytes.size > MAX_SUMS_BYTES) throw UpdateCheckException("Checksum file too large.")
@@ -146,7 +146,7 @@ internal class GitHubReleaseClient(
                 in 300..399 -> {
                     val location = conn.getHeaderField("Location") ?: return null
                     if (!TrustedSources.isGitHubDownloadHost(location)) {
-                        throw UpdateCheckException("Update stopped: the download didn't come from the official Yumeiro release.")
+                        throw UpdateCheckException("Update stopped: the download didn't come from the official CINOVA release.")
                     }
                     ResolvedDownload(location, needsAuthHeader = false)
                 }
@@ -207,7 +207,7 @@ internal class GitHubReleaseClient(
         private const val API_VERSION = "2022-11-28"
         private val VERSION_CODE_MARKER = Regex("""<!--\s*versionCode:\s*(\d+)\s*-->""")
 
-        private fun userAgent() = "Yumeiro/${BuildConfig.VERSION_NAME} (Android)"
+        private fun userAgent() = "CINOVA/${BuildConfig.VERSION_NAME} (Android)"
 
         private val ABI_NAMES = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
@@ -247,7 +247,7 @@ internal class GitHubReleaseClient(
                 if (best == null || name.startsWith("release-", ignoreCase = true)) best = a
             }
             // The device's preferred processor first; the universal APK otherwise.
-            val apk = abis.firstNotNullOfOrNull { byAbi[it] } ?: best ?: byAbi.values.firstOrNull() ?: throw UpdateCheckException(if (tv) "The latest release has no Yumeiro TV file yet." else "The latest release doesn't contain an APK.")
+            val apk = abis.firstNotNullOfOrNull { byAbi[it] } ?: best ?: byAbi.values.firstOrNull() ?: throw UpdateCheckException(if (tv) "The latest release has no CINOVA TV file yet." else "The latest release doesn't contain an APK.")
             val tag = obj.optString("tag_name")
             val body = obj.optString("body")
             val digest = apk.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")

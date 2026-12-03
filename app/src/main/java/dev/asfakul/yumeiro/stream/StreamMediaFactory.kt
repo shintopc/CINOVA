@@ -77,7 +77,7 @@ object StreamMediaFactory {
      */
     fun createPlayer(context: Context, uri: String, uriNow: () -> String = { uri }): ExoPlayer {
         val appContext = context.applicationContext
-        val defaultUa = Util.getUserAgent(appContext, "Yumeiro")
+        val defaultUa = Util.getUserAgent(appContext, "CINOVA")
         // Headers are looked up on every connection so a stream resolved (or refreshed) after the
         // player was created still gets its Referer / Cookie / token headers.
         val http = RequestAwareHttpFactory(appContext, defaultUa) { StreamRepository.requestFor(uriNow()) }

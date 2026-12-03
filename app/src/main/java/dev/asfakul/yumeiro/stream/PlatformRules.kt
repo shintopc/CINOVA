@@ -46,7 +46,7 @@ object PlatformRules {
 
     private val WEB_SESSION = mapOf(
         "toffeelive.com" to ("Toffee" to "Toffee's web player loads each channel's stream after it checks your session and region " +
-            "(Toffee is available in Bangladesh only). Open the page in Yumeiro's page browser, sign in if Toffee asks, " +
+            "(Toffee is available in Bangladesh only). Open the page in CINOVA's page browser, sign in if Toffee asks, " +
             "and start the channel there — the authorised stream it plays is picked up with its cookies and headers. " +
             "DRM-protected channels and anything outside your region stay unavailable."),
     )
@@ -60,7 +60,7 @@ object PlatformRules {
         if (YOUTUBE_MUSIC.any { matches(host, it) }) return Handoff("YouTube Music", youTubeReason)
         if (YOUTUBE.any { matches(host, it) }) return Handoff("YouTube", youTubeReason)
         DRM_PLATFORMS.entries.firstOrNull { matches(host, it.key) }?.let { (_, name) ->
-            return Handoff(name, "$name content is DRM-protected and licensed only to $name's own apps and website, so Yumeiro can't play it.")
+            return Handoff(name, "$name content is DRM-protected and licensed only to $name's own apps and website, so CINOVA can't play it.")
         }
         WEB_SESSION.entries.firstOrNull { matches(host, it.key) }?.let { (_, v) -> return WebSession(v.first, v.second) }
         return null

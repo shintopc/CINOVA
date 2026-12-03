@@ -129,7 +129,7 @@ object DefaultPlaylists {
     const val YUMEIRO_LIVE_UPSTREAM = "https://iptv-org.github.io/iptv/index.m3u"
 
     private val yumeiroLive = StreamPlaylist(
-        id = YUMEIRO_LIVE, name = "Yumeiro Live", url = "$MIRROR_BASE/playlists/$YUMEIRO_LIVE.m3u", fallbackUrl = YUMEIRO_LIVE_UPSTREAM,
+        id = YUMEIRO_LIVE, name = "CINOVA Live", url = "$MIRROR_BASE/playlists/$YUMEIRO_LIVE.m3u", fallbackUrl = YUMEIRO_LIVE_UPSTREAM,
         category = "Live TV", description = "All-in-one free Live TV: every country, checked daily, dead channels removed", isDefault = true,
     )
 

@@ -569,7 +569,7 @@ fun PageStreamFinderDialog(
                                 val label: String
                                 if (dest is dev.asfakul.yumeiro.online.web.ChainDestination.Kind.Media) { u = dest.url; label = dest.label }
                                 else { val fh = dest as dev.asfakul.yumeiro.online.web.ChainDestination.Kind.FileHost; u = fh.url; label = fh.label }
-                                chainBanner = ChainBanner("Link reached", "$label · playing in Yumeiro", ChainBanner.Kind.DONE)
+                                chainBanner = ChainBanner("Link reached", "$label · playing in CINOVA", ChainBanner.Kind.DONE)
                                 if (!played) {
                                     played = true
                                     val req = StreamRequest(
@@ -767,7 +767,7 @@ fun PageStreamFinderDialog(
             kotlinx.coroutines.delay(PageStreamCapture.AUTO_TIMEOUT_MS)
             if (autoActive && !played) {
                 autoActive = false
-                autoNote = "Yumeiro couldn't start this video by itself. Start it on the page and it will play here."
+                autoNote = "CINOVA couldn't start this video by itself. Start it on the page and it will play here."
             }
         }
         // First capture → short settle (prefer a manifest) → play.

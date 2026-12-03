@@ -776,7 +776,7 @@ private fun VideoPlayerModalContent(
                 if (onFatalError?.invoke(exoPlayer.currentPosition) == true) return
                 playerError = when {
                     error.errorCodeName.contains("FILE_NOT_FOUND") -> "This file was moved or deleted."
-                    error.errorCodeName.contains("NO_PERMISSION") -> "Yumeiro can't read this file. Allow media access in Settings."
+                    error.errorCodeName.contains("NO_PERMISSION") -> "CINOVA can't read this file. Allow media access in Settings."
                     error.errorCodeName.contains("DECOD") || error.errorCodeName.contains("FORMAT") -> "This phone can't decode this video's format. It may play in another app or after converting to MP4."
                     else -> "This video couldn't play (${error.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')})."
                 }
@@ -1205,8 +1205,8 @@ private fun VideoPlayerModalContent(
     if (askPlayer) dev.asfakul.yumeiro.ui.components.TsukiDialog(
         onDismissRequest = { askPlayer = false; exoPlayer.play() },
         title = { Text("Play with") },
-        text = { Text("Watch in Yumeiro, or open this video in another player app.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { askPlayer = false; exoPlayer.play() }, modifier = Modifier.testTag("ask_player_yumeiro")) { Text("Yumeiro") } },
+        text = { Text("Watch in CINOVA, or open this video in another player app.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { askPlayer = false; exoPlayer.play() }, modifier = Modifier.testTag("ask_player_yumeiro")) { Text("CINOVA") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { askPlayer = false; handOffExternal() }, modifier = Modifier.testTag("ask_player_external")) { Text("Another app") } },
     )
 
@@ -2323,7 +2323,7 @@ private fun VideoPlayerModalContent(
                 selected = null,
                 autoLabel = null,
                 footer = when {
-                    altQualities.any { it.alt?.engineHeight != null } -> "This source sends one quality. Yumeiro renders the other levels from it on your GPU."
+                    altQualities.any { it.alt?.engineHeight != null } -> "This source sends one quality. CINOVA renders the other levels from it on your GPU."
                     altQualities.isEmpty() -> "Quality options appear when the first frame is shown."
                     else -> null
                 },
@@ -2542,7 +2542,7 @@ private fun queryDisplayName(context: Context, uri: Uri): String? = runCatching 
 
 /** Error text when every link of an online title was refused (401/403). */
 internal fun onlineRefusedDetail(title: String): String =
-    "Every source for this video refused playback ($title). Yumeiro already retried each link with browser, site and player " +
+    "Every source for this video refused playback ($title). CINOVA already retried each link with browser, site and player " +
         "headers, re-extracted fresh links and tried the site's own page. The host is blocking this title right now: retry later, " +
         "pick another episode, or update the extension under Online → Extensions."
 

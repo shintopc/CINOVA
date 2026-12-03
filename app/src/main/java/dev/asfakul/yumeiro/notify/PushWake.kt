@@ -105,7 +105,7 @@ object PushWake {
     private const val PREFS = "push_wake"
     private const val SECRET = "push_endpoint"
     const val NTFY_PACKAGE = "io.heckel.ntfy"
-    private const val MESSAGE_FOR_DISTRIBUTOR = "Yumeiro: wakes the new-episode and news checks"
+    private const val MESSAGE_FOR_DISTRIBUTOR = "CINOVA: wakes the new-episode and news checks"
 
     enum class Schedule { UNKNOWN, YES, NO }
 
@@ -291,7 +291,7 @@ object PushWake {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm?.getNotificationChannel(SYNC_CHANNEL) == null) runCatching {
             nm?.createNotificationChannel(NotificationChannel(SYNC_CHANNEL, "Background checks", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Shown briefly while Yumeiro checks for new episodes"; setShowBadge(false)
+                description = "Shown briefly while CINOVA checks for new episodes"; setShowBadge(false)
             })
         }
         val n = NotificationCompat.Builder(c, SYNC_CHANNEL).setSmallIcon(R.drawable.ic_stat_yumeiro)

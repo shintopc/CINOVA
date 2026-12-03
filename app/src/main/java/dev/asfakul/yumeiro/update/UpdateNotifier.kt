@@ -34,7 +34,7 @@ internal object UpdateNotifier {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Notifies you when a new Yumeiro version is ready to install"
+                    description = "Notifies you when a new CINOVA version is ready to install"
                     setShowBadge(true)
                     setSound(
                         dev.asfakul.yumeiro.notify.AppNotifier.soundUri(context),
@@ -70,7 +70,7 @@ internal object UpdateNotifier {
         ensureChannel(context)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_update)
-            .setContentTitle("Yumeiro v$versionName is ready")
+            .setContentTitle("CINOVA v$versionName is ready")
             .setContentText("Download complete. Tap to install the update.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_STATUS)

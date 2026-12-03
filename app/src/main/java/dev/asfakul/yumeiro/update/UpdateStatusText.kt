@@ -31,9 +31,9 @@ object UpdateStatusText {
     const val INSTALLING_TITLE = "Installing update…"
     const val INSTALLING_DETAIL = "Confirm in the system dialog if Android asks."
     const val COMPLETED_TITLE = "Update completed!"
-    const val SOURCE_LINE = "Official Yumeiro release · checksum and signature checked"
+    const val SOURCE_LINE = "Official CINOVA release · checksum and signature checked"
 
-    fun completedBody(version: String) = "Yumeiro is now v$version. Open it to see what's new."
+    fun completedBody(version: String) = "CINOVA is now v$version. Open it to see what's new."
 
     /** The stage of a running system download, from its DownloadManager status and reason. */
     fun stageOf(status: Int, reason: Int, downloadedBytes: Long): DownloadStage = when {

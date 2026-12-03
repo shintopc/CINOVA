@@ -112,7 +112,7 @@ object TgAuth {
             "PHONE_CODE_EMPTY" in msg -> "Type the code Telegram sent you."
             "PASSWORD_HASH_INVALID" in msg -> "Wrong password. Check it and try again."
             "FIRSTNAME_INVALID" in msg -> "Type a first name."
-            "API_ID_INVALID" in msg || "API_ID_PUBLISHED_FLOOD" in msg -> "This Yumeiro build can't sign in to Telegram. Update Yumeiro."
+            "API_ID_INVALID" in msg || "API_ID_PUBLISHED_FLOOD" in msg -> "This CINOVA build can't sign in to Telegram. Update CINOVA."
             "Telegram is closed" in msg -> "Telegram stopped. Open it again."
             e is kotlinx.coroutines.TimeoutCancellationException -> "Telegram didn't answer. Check your connection and try again."
             msg.isBlank() -> "Something went wrong. Try again."

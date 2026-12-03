@@ -446,7 +446,7 @@ object BrowserCheck {
 
     /** The firewall notice. Pure → unit-testable. */
     fun blockedMessage(host: String) =
-        "$host's firewall refused this source, so Yumeiro skipped it. Turning off a VPN or custom DNS can help."
+        "$host's firewall refused this source, so CINOVA skipped it. Turning off a VPN or custom DNS can help."
 
     /** Called by the UI when the check page itself turned out to be a firewall block. */
     fun onBlocked(host: String) {

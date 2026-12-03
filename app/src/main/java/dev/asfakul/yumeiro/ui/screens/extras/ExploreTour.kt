@@ -119,7 +119,7 @@ object ExploreTour {
         TourStop("home", "topbar_title", "Hi, I'm Yume — your guide",
             "This is Home. The greeting follows the time of day, and everything waiting for you — new episodes, where you left off — gathers below it. Two minutes, and you'll know your way around.", TourPlace.HOME),
         TourStop("spaces", "home_spaces_grid", "Spaces: every feature, one tap away",
-            "Each tile opens a part of Yumeiro — Yumix, YouTube, Manga, Live TV and more. The small line under a tile tells you its state, like \"Add sources\".", TourPlace.HOME),
+            "Each tile opens a part of CINOVA — Yumix, YouTube, Manga, Live TV and more. The small line under a tile tells you its state, like \"Add sources\".", TourPlace.HOME),
         TourStop("spaces_more", "home_spaces_more", "More shortcuts live here",
             "See more unfolds the rest in place — theme, DNS, tracking, network… — and See less folds them away again.", TourPlace.HOME,
             tryIt = "Your turn: tap See more"),

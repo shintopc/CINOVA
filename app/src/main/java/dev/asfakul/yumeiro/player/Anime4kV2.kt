@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object Anime4kV2 {
     enum class Engine(val label: String, val detail: String) {
-        CLASSIC("Classic", "The original Yumeiro pass with its GPU tier"),
+        CLASSIC("Classic", "The original CINOVA pass with its GPU tier"),
         V2("V2 presets", "Presets, styles and a custom profile; switch them in the player"),
     }
 

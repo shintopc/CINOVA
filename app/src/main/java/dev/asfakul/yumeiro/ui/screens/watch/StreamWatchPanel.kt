@@ -338,7 +338,7 @@ fun StreamWatchPanel(currentUrl: String, title: String, modifier: Modifier = Mod
                 WatchServerBox(
                     watching = title,
                     hint = buildString {
-                        append("Stuck on black? Tap another source or open-as mode. Yumeiro already tries each one on its own and remembers what works.")
+                        append("Stuck on black? Tap another source or open-as mode. CINOVA already tries each one on its own and remembers what works.")
                         if (learned != null) append(" Last good mode here: ${StreamWatch.MODES.firstOrNull { it.second == learned }?.first ?: learned.name.lowercase()}.")
                     },
                     rows = rows,

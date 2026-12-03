@@ -80,7 +80,7 @@ fun NetworkSettingsCard() {
             SettingsDivider()
             SettingsToggleRow(
                 title = "Get around blocked sites automatically",
-                subtitle = "If your network blocks a site's name (no answer, a block page or a reset connection), Yumeiro looks it up over encrypted DNS instead — Cloudflare, then Quad9, then Google — and remembers it. Sites that work are untouched",
+                subtitle = "If your network blocks a site's name (no answer, a block page or a reset connection), CINOVA looks it up over encrypted DNS instead — Cloudflare, then Quad9, then Google — and remembers it. Sites that work are untouched",
                 checked = config.auto,
                 onCheckedChange = { NetworkSettings.setDns(context, config.copy(auto = it)) },
                 testTag = "toggle_dns_auto",
@@ -90,7 +90,7 @@ fun NetworkSettingsCard() {
                 SettingsDivider()
                 SettingsToggleRow(
                     title = "Automatic DNS fallback",
-                    subtitle = "If your network's DNS stops answering, Yumeiro asks Cloudflare (1.1.1.1), then Quad9 (9.9.9.9), one at a time, and keeps the one that works until the network changes. Off: system DNS only",
+                    subtitle = "If your network's DNS stops answering, CINOVA asks Cloudflare (1.1.1.1), then Quad9 (9.9.9.9), one at a time, and keeps the one that works until the network changes. Off: system DNS only",
                     checked = config.fallback,
                     onCheckedChange = { NetworkSettings.setDns(context, config.copy(fallback = it)) },
                     testTag = "toggle_dns_fallback_auto",

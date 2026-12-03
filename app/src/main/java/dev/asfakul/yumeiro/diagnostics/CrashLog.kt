@@ -85,7 +85,7 @@ object CrashLog {
         val sw = StringWriter()
         error?.printStackTrace(PrintWriter(sw))
         val text = buildString {
-            append("Yumeiro crash report\n")
+            append("CINOVA crash report\n")
             append("Kind: ").append(kind).append('\n')
             append("Error: ").append(scrub(error?.let { it.javaClass.name + (it.message?.let { m -> ": $m" } ?: "") } ?: body?.lineSequence()?.firstOrNull().orEmpty()).take(300)).append('\n')
             append("When: ").append(stamp(at)).append('\n')

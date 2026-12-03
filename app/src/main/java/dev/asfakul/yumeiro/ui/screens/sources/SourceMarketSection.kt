@@ -67,7 +67,7 @@ private fun MarketFrame(
                     placeholder = { Text("Search by name, language or source") }, modifier = Modifier.fillMaxWidth().testTag(tag + "_search"))
                 controls()
                 content(s.catalog, query, expanded)
-                Text("Listed automatically from GitHub and public catalogs. Yumeiro doesn't check what a repository contains; add the ones you trust.",
+                Text("Listed automatically from GitHub and public catalogs. CINOVA doesn't check what a repository contains; add the ones you trust.",
                     color = TextTertiary, fontSize = 11.sp)
             }
             is SourceMarket.State.Error -> {

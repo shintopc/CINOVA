@@ -39,7 +39,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * details, the player, downloads, history and bookmarks.
  */
 object YumeiroDrama {
-    const val NAME = "Yumeiro Drama"
+    const val NAME = "CINOVA Drama"
     private const val PREFS = "yumeiro_drama"
     private const val KEY_ON = "enabled"
 

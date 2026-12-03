@@ -320,8 +320,8 @@ internal fun TorrServerCard() {
                 Column(Modifier.weight(1f)) {
                     Text("Built-in torrent engine", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Text(
-                        if (accepted) "Magnet and .torrent links play in Yumeiro. TorrServer below is only a fallback."
-                        else "Play magnet and .torrent links in Yumeiro, no TorrServer needed.",
+                        if (accepted) "Magnet and .torrent links play in CINOVA. TorrServer below is only a fallback."
+                        else "Play magnet and .torrent links in CINOVA, no TorrServer needed.",
                         color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp,
                     )
                 }

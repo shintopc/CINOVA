@@ -118,11 +118,11 @@ fun TvNavRail(
             Row(Modifier.height(52.dp).padding(start = 6.dp).testTag("tv_rail_logo"), verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(R.drawable.ic_app_logo),
-                    contentDescription = "Yumeiro",
+                    contentDescription = "CINOVA",
                     modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)),
                 )
                 AnimatedVisibility(focusedInside, enter = fadeIn(tween(160)), exit = fadeOut(tween(90))) {
-                    Text("  Yumeiro", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("  CINOVA", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(12.dp))

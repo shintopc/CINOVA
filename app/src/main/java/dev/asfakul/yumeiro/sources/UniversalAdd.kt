@@ -74,7 +74,7 @@ object UniversalAdd {
 
     /** F-05: the message for a recognised format that this version can't run. */
     fun notYetMessage(kind: Kind): String =
-        "This is a ${kind.label}. Yumeiro recognises it, but can't run it in this version yet. Nothing was added."
+        "This is a ${kind.label}. CINOVA recognises it, but can't run it in this version yet. Nothing was added."
 
     /** What happened. [needsSignIn] is set for home servers: the user still has to sign in. */
     data class Outcome(val kind: Kind, val message: String, val needsSignIn: HomeServers.Kind? = null, val url: String? = null)
@@ -234,7 +234,7 @@ object UniversalAdd {
             }
             throw IllegalStateException(
                 if (lastError != null && candidates(h.url).size == 1) "Couldn't open that link: " + dev.asfakul.yumeiro.online.OnlineErrors.friendly(lastError!!, "it didn't answer")
-                else "Yumeiro couldn't find an extension, repository, add-on or server at that link",
+                else "CINOVA couldn't find an extension, repository, add-on or server at that link",
             )
         }
     }
@@ -269,7 +269,7 @@ object UniversalAdd {
                 }
                 Kind.TACHI_APK -> Outcome(Kind.TACHI_APK, installApk(context, head))
                 Kind.SKY_PLUGIN -> error(notYetMessage(Kind.SKY_PLUGIN))
-                else -> error("This file isn't an extension Yumeiro knows (.cs3, Aniyomi or Mihon .apk)")
+                else -> error("This file isn't an extension CINOVA knows (.cs3, Aniyomi or Mihon .apk)")
             }
         }
     }

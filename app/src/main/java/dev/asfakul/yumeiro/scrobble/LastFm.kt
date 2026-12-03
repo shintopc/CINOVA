@@ -38,7 +38,7 @@ object LastFm {
     fun user(): String? = OnlineSettings.secret("lastfm_user")
     val signedIn: Boolean get() = session() != null
 
-    private fun userAgent() = "Yumeiro/${BuildConfig.VERSION_NAME} (https://github.com/siamform/yumeiro)"
+    private fun userAgent() = "CINOVA/${BuildConfig.VERSION_NAME} (https://github.com/siamform/yumeiro)"
 
     /** A Last.fm error with its numeric code (https://www.last.fm/api/errorcodes). */
     class ApiException(val code: Int, message: String) : Exception(message) {
@@ -71,9 +71,9 @@ object LastFm {
             when {
                 r.isSuccessful && sig.length == 32 -> sig
                 r.code == 429 -> throw ApiException(29, "Last.fm is busy. Your plays are kept and sent later")
-                r.code == 503 || r.code >= 500 || o == null -> throw ApiException(16, "Yumeiro's Last.fm link isn't available right now. Your plays are kept and sent later; you can also add your own API key in Settings → Tracking")
+                r.code == 503 || r.code >= 500 || o == null -> throw ApiException(16, "CINOVA's Last.fm link isn't available right now. Your plays are kept and sent later; you can also add your own API key in Settings → Tracking")
                 // Kept as transient: a refusal is a server set-up problem, never the user's plays (they expire after 14 days).
-                else -> throw ApiException(16, "Yumeiro's server refused this Last.fm request (${o.optString("error").ifBlank { "HTTP ${r.code}" }})")
+                else -> throw ApiException(16, "CINOVA's server refused this Last.fm request (${o.optString("error").ifBlank { "HTTP ${r.code}" }})")
             }
         }
     }

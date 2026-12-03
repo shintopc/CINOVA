@@ -160,7 +160,7 @@ object ExtensionScanner {
         rule(Level.CAUTION, "Lists your installed apps", "Reads which apps are installed."),
         rule(Level.CAUTION, "Reads the clipboard", "Can read what you copied."),
         rule(Level.CAUTION, "Defines code at run time", "Builds classes at run time (often a JavaScript engine for a site's player)."),
-        Rule(Level.CAUTION, "Reaches into Yumeiro itself", "References Yumeiro's own classes, which extensions normally never do.") {
+        Rule(Level.CAUTION, "Reaches into CINOVA itself", "References CINOVA's own classes, which extensions normally never do.") {
             it.types.any { t -> t.startsWith("Ldev/asfakul/yumeiro/") } || it.str("dev.asfakul.yumeiro")
         },
         rule(Level.CAUTION, "Analytics or ad trackers", "Contains analytics / ad-network addresses."),

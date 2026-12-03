@@ -110,7 +110,7 @@ class VerificationPolicyTest {
         assertEquals("You closed the check. It won't open by itself for 10 min.", VerificationPolicy.describe(paused, t0))
         assertEquals("You closed the check. It can ask again.", VerificationPolicy.describe(paused, t0 + 11 * 60_000L))
         val clear = VerificationPolicy.next(null, host, null, Outcome.PASSED, t0)
-        assertEquals("Verified. Yumeiro reuses this pass until the site asks again.", VerificationPolicy.describe(clear, t0))
+        assertEquals("Verified. CINOVA reuses this pass until the site asks again.", VerificationPolicy.describe(clear, t0))
     }
 
     // ---- real pages saved on 2026-11-24 (test/resources/pages) ----

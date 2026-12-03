@@ -55,7 +55,7 @@ import java.util.concurrent.ConcurrentHashMap
  * opens and says so. Ids: `catalog:movie:603`, `catalog:tv:1396`, episodes `catalog:tv:1396:<season>:<episode>`.
  */
 object YumeiroCatalog {
-    const val NAME = "Yumeiro Catalog"
+    const val NAME = "CINOVA Catalog"
     const val PART = "catalog"
 
     fun on(): Boolean = FeatureFlags.isOn(FeatureFlags.Flag.HUB_CATALOG) && YumeiroHub.on() && BuildConfig.CLOUD_HOST.isNotBlank()
@@ -193,7 +193,7 @@ class YumeiroCatalogProvider(
 
     override suspend fun load(url: String): LoadResponse? {
         val ref = YumeiroCatalog.refOf(url) ?: return null
-        val o = getJson("/title?type=${ref.kind}&id=${ref.id}") ?: error("Yumeiro Cloud didn't answer. Try again in a moment.")
+        val o = getJson("/title?type=${ref.kind}&id=${ref.id}") ?: error("CINOVA Cloud didn't answer. Try again in a moment.")
         val title = o.optString("title").ifBlank { return null }
         val id = "${YumeiroCatalog.PART}:${ref.kind}:${ref.id}"
         val anime = o.optBoolean("anime")

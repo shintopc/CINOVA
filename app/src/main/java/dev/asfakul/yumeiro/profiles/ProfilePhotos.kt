@@ -62,7 +62,7 @@ object ProfilePhotos {
         }.getOrElse { e ->
             dev.asfakul.yumeiro.diagnostics.CrashLog.nonFatal("Profile picture import ($type, $size bytes)", e)
             when (e) {
-                is java.io.FileNotFoundException, is SecurityException -> "Yumeiro couldn't read that picture. If it's only in the cloud, download it to the phone first."
+                is java.io.FileNotFoundException, is SecurityException -> "CINOVA couldn't read that picture. If it's only in the cloud, download it to the phone first."
                 is OutOfMemoryError -> "That picture is too large to open on this phone. Pick a smaller one."
                 is dev.asfakul.yumeiro.ui.theme.BackdropSettings.BrokenPicture -> "That picture couldn't be opened: the file is damaged or incomplete. Try another copy."
                 else -> "That picture couldn't be opened. Try a JPEG or PNG."

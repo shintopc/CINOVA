@@ -107,10 +107,10 @@ fun UniversalAddHost() {
     }
     TsukiDialog(
         onDismissRequest = { UniversalAddInbox.pending.value = null },
-        title = { Text("Add to Yumeiro?") },
+        title = { Text("Add to CINOVA?") },
         text = {
             Column {
-                Text("Yumeiro will check what this is (extension, repository, add-on or server) and add it with the right engine.", color = TextSecondary, fontSize = 13.sp)
+                Text("CINOVA will check what this is (extension, repository, add-on or server) and add it with the right engine.", color = TextSecondary, fontSize = 13.sp)
                 Text(what.take(200), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         },

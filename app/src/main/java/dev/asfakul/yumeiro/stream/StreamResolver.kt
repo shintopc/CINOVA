@@ -56,11 +56,11 @@ sealed interface Resolution {
 object StreamResolver {
     private const val MAX_PAGE_CANDIDATES = 6
     internal const val CHECK_PAGE_REASON = "This site checks visitors before it shows the page. Open it in the page browser: " +
-        "if the site asks you to tick a box, do it there (Yumeiro doesn't answer these checks for you). A short link then " +
+        "if the site asks you to tick a box, do it there (CINOVA doesn't answer these checks for you). A short link then " +
         "walks on to its real link by itself, and a video on the page is picked up."
     private const val MAX_IFRAME_DEPTH = 1
 
-    fun defaultUserAgent(context: Context): String = Util.getUserAgent(context, "Yumeiro")
+    fun defaultUserAgent(context: Context): String = Util.getUserAgent(context, "CINOVA")
 
     /** True when the URL alone tells us the format, so playback can start without probing. */
     fun isConfident(request: StreamRequest): Boolean {
@@ -117,7 +117,7 @@ object StreamResolver {
         TORRENT_ENGINE_OFF,
     )
 
-    internal const val TORRENT_ENGINE_OFF = "Torrents play in Yumeiro once you turn on the built-in torrent engine in " +
+    internal const val TORRENT_ENGINE_OFF = "Torrents play in CINOVA once you turn on the built-in torrent engine in " +
         "Settings › Video quality & playback › Torrent streaming (it explains first what sharing a torrent means). You can also add a TorrServer address there, " +
         "or open this link in a torrent app."
 
@@ -249,7 +249,7 @@ object StreamResolver {
                 val server = TorrentSettings.server.value
                 if (server.isBlank()) return Resolution.Handoff(
                     route.link, "a torrent app",
-                    "Yumeiro streams torrents through TorrServer. Add your TorrServer address in Settings › Video quality & playback › Torrent streaming, or open this link in a torrent app.",
+                    "CINOVA streams torrents through TorrServer. Add your TorrServer address in Settings › Video quality & playback › Torrent streaming, or open this link in a torrent app.",
                 )
                 return resolveBlocking(request.copy(url = LinkHosts.torrServerUrl(server, route.link, request.title), format = StreamFormat.AUTO), userAgent, client, thorough = true)
                     .let { r -> if (r is Resolution.Failed) Resolution.Failed("TorrServer didn't answer", "Check that TorrServer is running at $server. ${r.message}") else r }
@@ -437,7 +437,7 @@ object StreamResolver {
                 )
                 NetworkFailure.TIMEOUT -> Resolution.Failed("Connection timed out", "$host didn't answer in time. The server may be overloaded or blocked on this network; try again later or on another network.")
                 NetworkFailure.CONNECTION -> Resolution.Failed("Can't connect", "The connection to $host was refused or unreachable. The stream may be offline, or the port may be blocked on this network.")
-                NetworkFailure.TLS -> Resolution.Failed("Secure connection failed", "The HTTPS certificate of $host couldn't be verified (${p.failureMessage}). Yumeiro only trusts valid system certificates.")
+                NetworkFailure.TLS -> Resolution.Failed("Secure connection failed", "The HTTPS certificate of $host couldn't be verified (${p.failureMessage}). CINOVA only trusts valid system certificates.")
                 NetworkFailure.OTHER -> Resolution.Failed("Network error", p.failureMessage ?: "The link couldn't be opened.")
             }
         }
@@ -447,18 +447,18 @@ object StreamResolver {
             403 -> Resolution.Failed("Access denied (HTTP 403)", forbiddenAdvice(request))
             404, 410 -> Resolution.Failed("Stream not found (HTTP ${p.status})", "The stream is offline or the link has expired. Get a fresh link from the provider or refresh the playlist.")
             429 -> Resolution.Failed("Too many requests (HTTP 429)", "$host is rate-limiting requests${p.retryAfterSeconds?.let { "; it asks to wait ${it}s" }.orEmpty()}. Try again later.")
-            451 -> Resolution.Failed("Unavailable here (HTTP 451)", "The provider blocks this content in your region for legal or licensing reasons. Yumeiro doesn't bypass regional restrictions.")
+            451 -> Resolution.Failed("Unavailable here (HTTP 451)", "The provider blocks this content in your region for legal or licensing reasons. CINOVA doesn't bypass regional restrictions.")
             in 500..599 -> Resolution.Failed("Server error (HTTP ${p.status})", "$host had an internal problem. Try again in a moment.")
             else -> Resolution.Failed("HTTP ${p.status}", "$host answered with HTTP ${p.status}.")
         }
     }
 
     fun forbiddenAdvice(request: StreamRequest): String = buildString {
-        append("The server refused this link even after Yumeiro automatically retried it like a browser, like the host's own web player, as VLC and as a media player. What usually helps:\n")
+        append("The server refused this link even after CINOVA automatically retried it like a browser, like the host's own web player, as VLC and as a media player. What usually helps:\n")
         append("• The link contains a token that has expired — get a fresh link or refresh the playlist.\n")
         if (request.referer == null && request.origin == null) append("• The host only accepts its own web player — add its Referer / Origin under Headers & DRM.\n")
         if (request.userAgent == null) append("• The host blocks unknown players — pick a browser User-Agent.\n")
         if (request.cookie == null) append("• A session cookie is required — add the Cookie header.\n")
-        append("• The stream is limited to some countries. Yumeiro doesn't bypass geo-blocking or access controls.")
+        append("• The stream is limited to some countries. CINOVA doesn't bypass geo-blocking or access controls.")
     }
 }

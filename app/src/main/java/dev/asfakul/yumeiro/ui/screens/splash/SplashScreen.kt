@@ -89,7 +89,7 @@ fun SplashScreen(
             // Flat page colour (the system splash's colour); the backdrop scene appears as this fades out.
             .background(p.background)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSplashFinished() }
-            .semantics { contentDescription = "Yumeiro is opening" }
+            .semantics { contentDescription = "CINOVA is opening" }
             .testTag("splash_screen_root"),
         contentAlignment = Alignment.Center,
     ) {
@@ -121,7 +121,7 @@ fun SplashScreen(
                 .testTag("splash_wordmark"),
         ) {
             Text("夢色", color = p.accent, fontSize = 13.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Medium)
-            Text("Yumeiro", color = p.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+            Text("CINOVA", color = p.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
             Text("Music · Video · Streams", color = p.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Text(

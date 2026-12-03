@@ -166,7 +166,7 @@ internal fun GetStarted(onOpenMarket: () -> Unit, onAddManually: () -> Unit) {
                 }
                 item("legal") {
                     Text(
-                        "Yumeiro doesn't host, own or check what extensions show. Use only sources you're allowed to watch where you live.",
+                        "CINOVA doesn't host, own or check what extensions show. Use only sources you're allowed to watch where you live.",
                         color = TextTertiary, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
                     )
                 }

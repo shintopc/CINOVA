@@ -57,7 +57,7 @@ fun AppLockGate(activity: Activity) {
     ) {
         Icon(Icons.Default.Lock, null, tint = SpotifyGreen, modifier = Modifier.size(56.dp))
         Spacer(Modifier.height(16.dp))
-        Text("Yumeiro is locked", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("CINOVA is locked", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Unlock with your fingerprint, face or screen lock", color = TextSecondary, fontSize = 13.sp)
         Spacer(Modifier.height(24.dp))
         Button(onClick = { Privacy.unlock(activity) }, shape = RoundedCornerShape(24.dp),

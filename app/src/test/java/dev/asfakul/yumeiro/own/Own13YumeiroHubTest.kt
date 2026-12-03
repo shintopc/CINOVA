@@ -57,8 +57,8 @@ class Own13YumeiroHubTest {
         override suspend fun loadLinks(data: String, isCasting: Boolean, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit): Boolean { asked += "links:$data"; return true }
     }
 
-    private val drama = Part("drama", "Yumeiro Drama", listOf("drama:onshort|a|0", "drama:onshort|b|0"))
-    private val classics = Part("classics", "Yumeiro Classics", listOf("classics:suddenly"))
+    private val drama = Part("drama", "CINOVA Drama", listOf("drama:onshort|a|0", "drama:onshort|b|0"))
+    private val classics = Part("classics", "CINOVA Classics", listOf("classics:suddenly"))
     private val hub = YumeiroHubProvider(listOf(drama, classics))
 
     @Test fun onByDefault() {
@@ -67,8 +67,8 @@ class Own13YumeiroHubTest {
     }
 
     @Test fun oneSourceNamedYumeiroWithEveryShelf() = runBlocking {
-        assertEquals("Yumeiro", hub.name)
-        assertEquals(listOf("Yumeiro Drama shelf", "Yumeiro Classics shelf"), hub.mainPage.map { it.name })
+        assertEquals("CINOVA", hub.name)
+        assertEquals(listOf("CINOVA Drama shelf", "CINOVA Classics shelf"), hub.mainPage.map { it.name })
         assertTrue(TvType.AsianDrama in hub.supportedTypes && TvType.Movie in hub.supportedTypes)
         hub.getMainPage(1, MainPageRequest(hub.mainPage[1].name, hub.mainPage[1].data, false))
         assertEquals(listOf("home:classics-shelf"), classics.asked)
@@ -91,8 +91,8 @@ class Own13YumeiroHubTest {
     }
 
     @Test fun oldSavedNamesOpenWithTheHub() {
-        assertEquals("Yumeiro", YumeiroHub.aliasOf("Yumeiro Drama"))
-        assertEquals("Yumeiro", YumeiroHub.aliasOf("Yumeiro Classics"))
+        assertEquals("CINOVA", YumeiroHub.aliasOf("Yumeiro Drama"))
+        assertEquals("CINOVA", YumeiroHub.aliasOf("Yumeiro Classics"))
         assertNull(YumeiroHub.aliasOf("Internet Archive"))
     }
 

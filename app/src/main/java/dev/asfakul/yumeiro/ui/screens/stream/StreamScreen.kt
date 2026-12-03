@@ -732,7 +732,7 @@ fun StreamScreen(
         }
 
                 if (history.isEmpty()) item(key = "link_tip") {
-                    Text("You can also share links to Yumeiro from any app.", color = TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+                    Text("You can also share links to CINOVA from any app.", color = TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
                 }
                 item(key = "bottom_space") { Spacer(Modifier.height(96.dp)) }
             }

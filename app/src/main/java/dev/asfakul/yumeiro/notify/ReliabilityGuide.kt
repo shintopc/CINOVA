@@ -28,14 +28,14 @@ object ReliabilityGuide {
 
     /** (package, activity class): plain strings so the list is testable without Android. */
     private fun cn(pkg: String, cls: String) = pkg to cls
-    private const val LOCK = "Open Recents, then long-press (or pull down on) Yumeiro and tap the lock, so clearing Recents never closes it"
+    private const val LOCK = "Open Recents, then long-press (or pull down on) CINOVA and tap the lock, so clearing Recents never closes it"
 
     /** Brand names as reported by [Build.MANUFACTURER] (and [Build.BRAND]) → the maker's guide. */
     fun vendorFor(manufacturer: String, brand: String = ""): Vendor {
         val m = (manufacturer + " " + brand).lowercase()
         return when {
             listOf("xiaomi", "redmi", "poco").any { it in m } -> Vendor("xiaomi", "Xiaomi, Redmi and POCO (MIUI / HyperOS)", listOf(
-                "Turn on Autostart for Yumeiro",
+                "Turn on Autostart for CINOVA",
                 "App battery saver: choose No restrictions",
                 LOCK,
             ), listOf(
@@ -44,16 +44,16 @@ object ReliabilityGuide {
                 cn("com.miui.securitycenter", "com.miui.powercenter.PowerSettings"),
             ))
             "samsung" in m -> Vendor("samsung", "Samsung (One UI)", listOf(
-                "Battery: choose Unrestricted for Yumeiro",
-                "Battery → Background usage limits: remove Yumeiro from Sleeping apps and Deep sleeping apps",
-                "Optional: add Yumeiro to Never sleeping apps",
+                "Battery: choose Unrestricted for CINOVA",
+                "Battery → Background usage limits: remove CINOVA from Sleeping apps and Deep sleeping apps",
+                "Optional: add CINOVA to Never sleeping apps",
             ), listOf(
                 cn("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
                 cn("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
                 cn("com.samsung.android.sm", "com.samsung.android.sm.ui.battery.BatteryActivity"),
             ))
             "huawei" in m || "honor" in m -> Vendor("huawei", "Huawei and Honor (EMUI / MagicOS)", listOf(
-                "App launch: turn off Manage automatically for Yumeiro",
+                "App launch: turn off Manage automatically for CINOVA",
                 "In the box that opens, allow Auto-launch, Secondary launch and Run in background",
                 LOCK,
             ), listOf(
@@ -63,7 +63,7 @@ object ReliabilityGuide {
                 cn("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"),
             ))
             listOf("oppo", "realme", "oneplus").any { it in m } -> Vendor("coloros", "OPPO, realme and OnePlus (ColorOS / realme UI / OxygenOS)", listOf(
-                "Allow Auto launch (Auto startup) for Yumeiro",
+                "Allow Auto launch (Auto startup) for CINOVA",
                 "Battery usage: allow background activity (Don't optimise)",
                 LOCK,
             ), listOf(
@@ -74,8 +74,8 @@ object ReliabilityGuide {
                 cn("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
             ))
             "vivo" in m || "iqoo" in m -> Vendor("vivo", "vivo and iQOO (Funtouch OS / OriginOS)", listOf(
-                "Allow Autostart for Yumeiro",
-                "Battery → Background power consumption: allow Yumeiro (High background power usage)",
+                "Allow Autostart for CINOVA",
+                "Battery → Background power consumption: allow CINOVA (High background power usage)",
                 LOCK,
             ), listOf(
                 cn("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
@@ -83,21 +83,21 @@ object ReliabilityGuide {
                 cn("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
             ))
             listOf("tecno", "infinix", "itel", "transsion").any { it in m } -> Vendor("transsion", "Tecno, Infinix and itel (HiOS / XOS)", listOf(
-                "Phone Master → Auto-start management: allow Yumeiro",
-                "Battery → App power saving: turn it off for Yumeiro",
+                "Phone Master → Auto-start management: allow CINOVA",
+                "Battery → App power saving: turn it off for CINOVA",
                 LOCK,
             ), listOf(
                 cn("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
                 cn("com.transsion.phonemaster", "com.transsion.phonemaster.MainActivity"),
             ))
-            "asus" in m -> Vendor("asus", "ASUS", listOf("Mobile Manager → Auto-start Manager: allow Yumeiro", "Power saver: leave Yumeiro out of auto-clean"), listOf(
+            "asus" in m -> Vendor("asus", "ASUS", listOf("Mobile Manager → Auto-start Manager: allow CINOVA", "Power saver: leave CINOVA out of auto-clean"), listOf(
                 cn("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"),
                 cn("com.asus.mobilemanager", "com.asus.mobilemanager.powersaver.PowerSaverSettings"),
             ))
-            "nokia" in m || "hmd" in m -> Vendor("nokia", "Nokia (HMD)", listOf("Battery protection / Power saver exceptions: add Yumeiro"), listOf(
+            "nokia" in m || "hmd" in m -> Vendor("nokia", "Nokia (HMD)", listOf("Battery protection / Power saver exceptions: add CINOVA"), listOf(
                 cn("com.evenwell.powersaving.g3", "com.evenwell.powersaving.g3.exception.PowerSaverExceptionActivity"),
             ))
-            "meizu" in m -> Vendor("meizu", "Meizu (Flyme)", listOf("Allow Yumeiro to run in the background", LOCK), listOf(
+            "meizu" in m -> Vendor("meizu", "Meizu (Flyme)", listOf("Allow CINOVA to run in the background", LOCK), listOf(
                 cn("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity"),
             ))
             else -> Vendor("android", "Android", emptyList(), emptyList())
@@ -108,11 +108,11 @@ object ReliabilityGuide {
 
     /** Android-level checks, in the order the guide lists them. */
     enum class Check(val title: String, val fix: String) {
-        NOTIFICATIONS("Notifications allowed", "Turn on notifications for Yumeiro"),
-        BACKGROUND_ON("Background checks on", "Turn on Background checks in Yumeiro"),
-        BATTERY("Battery not optimised", "Let Yumeiro skip battery optimisation"),
+        NOTIFICATIONS("Notifications allowed", "Turn on notifications for CINOVA"),
+        BACKGROUND_ON("Background checks on", "Turn on Background checks in CINOVA"),
+        BATTERY("Battery not optimised", "Let CINOVA skip battery optimisation"),
         NOT_RESTRICTED("Background use not restricted", "Remove the Restricted battery setting"),
-        NOT_STANDBY_RESTRICTED("Not put to sleep by Android", "Open Yumeiro once a day or remove the restriction"),
+        NOT_STANDBY_RESTRICTED("Not put to sleep by Android", "Open CINOVA once a day or remove the restriction"),
     }
 
     data class Status(val failing: Set<Check>, val stalled: Boolean, val vendor: Vendor, val vendorDone: Boolean) {
@@ -160,7 +160,7 @@ object ReliabilityGuide {
     fun openVendorPage(c: Context, v: Vendor = vendor()): Boolean {
         for (cnm in availablePages(c, v)) {
             val i = Intent().setComponent(cnm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra("package_name", c.packageName).putExtra("package_label", "Yumeiro")
+                .putExtra("package_name", c.packageName).putExtra("package_label", "CINOVA")
             if (runCatching { c.startActivity(i); true }.getOrDefault(false)) return true
         }
         dev.asfakul.yumeiro.ui.screens.extras.PermissionCenter.openAppSettings(c)

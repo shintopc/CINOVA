@@ -25,5 +25,5 @@ object NovelSiteCheck {
     }
 
     fun message(siteName: String): String =
-        "$siteName asks for a quick check that you're a person. Open $siteName, finish the check on the page, and Yumeiro loads it again."
+        "$siteName asks for a quick check that you're a person. Open $siteName, finish the check on the page, and CINOVA loads it again."
 }

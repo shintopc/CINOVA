@@ -100,7 +100,7 @@ fun UserGuideEntryCard(onOpen: () -> Unit) {
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("How Yumeiro works", color = p.textPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("How CINOVA works", color = p.textPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Illustrated guide to every section, gesture and fix", color = p.textSecondary, style = MaterialTheme.typography.bodySmall)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.textSecondary)
@@ -127,7 +127,7 @@ fun UserGuideScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("User guide", color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text("How Yumeiro works", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
+                        Text("How CINOVA works", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
                     }
                 }
             }
@@ -388,7 +388,7 @@ private fun guideChapters(): List<GuideChapter> = listOf(
         "Your starting point. It remembers what you played last and keeps suggesting more.",
         listOf(
             "Tap the song or video card under Continue to pick up where you stopped.",
-            "Spaces jump to every part of Yumeiro. Eight show at first; tap Show all for the rest.",
+            "Spaces jump to every part of CINOVA. Eight show at first; tap Show all for the rest.",
             "Mood of the hour changes with the time of day; tap Shuffle for another. Yumix random at the bottom never ends.",
         ),
         tip = "Customize home (at the bottom) turns sections on or off. Search, alerts and Settings sit in the top-right corner.",
@@ -417,7 +417,7 @@ private fun guideChapters(): List<GuideChapter> = listOf(
         "Keep watching while you browse — just like YouTube.",
         listOf(
             "Press Back while a video plays: it pops out into picture-in-picture.",
-            "Hold the player and swipe down: it shrinks into a small floating player inside Yumeiro.",
+            "Hold the player and swipe down: it shrinks into a small floating player inside CINOVA.",
             "Drag the floating player anywhere. Tap it to open it again, or tap × to close.",
             "Leave the app while playing and it continues in Android's picture-in-picture window.",
         ),
@@ -425,12 +425,12 @@ private fun guideChapters(): List<GuideChapter> = listOf(
     ) { FloatingDiagram() },
     GuideChapter(
         "watch", Icons.Default.PlayArrow, "Watch page: the moon dial",
-        "Under every Yumix, YouTube and Live TV player sits Yumeiro's moon dial and source card.",
+        "Under every Yumix, YouTube and Live TV player sits CINOVA's moon dial and source card.",
         listOf(
             "Dim veils everything except the player; tap anywhere to brighten again.",
             "Autoplay starts the video as soon as it opens; Auto-advance (Auto-zap for live TV) moves to the next one when it ends or fails.",
             "Skip intros jumps over openings when the extension marks them.",
-            "The source card shows what is playing. Stuck on black? Tap another source or open-as mode. Yumeiro remembers what worked for each site.",
+            "The source card shows what is playing. Stuck on black? Tap another source or open-as mode. CINOVA remembers what worked for each site.",
             "Long series show an episode board: pick a range, type a number in Jump to #, tap a tile.",
         ),
     ) { Flow("Moon dial" to Icons.Default.Tune, "Source card" to Icons.Default.LiveTv, "Episode board" to Icons.Default.PlayArrow) },
@@ -440,16 +440,16 @@ private fun guideChapters(): List<GuideChapter> = listOf(
         listOf(
             "Open the Yumix store from Home → Explore, add a repository link, then install the extensions you want.",
             "Browse an extension or open For you to see picks from all of them; tap a title, then an episode.",
-            "Yumeiro picks the best source and automatically switches server if one fails.",
+            "CINOVA picks the best source and automatically switches server if one fails.",
         ),
         tip = "Only install extensions for content you have the right to watch.",
     ) { Flow("Add repo" to Icons.Default.Link, "Install extension" to Icons.Default.Extension, "Pick title" to Icons.Default.Search, "Watch" to Icons.Default.PlayArrow) },
     GuideChapter(
         "stream", Icons.Default.LiveTv, "Live TV: links & IPTV",
-        "Paste any video link or IPTV playlist. Yumeiro inspects it and plays it in a watch page with the channel list below.",
+        "Paste any video link or IPTV playlist. CINOVA inspects it and plays it in a watch page with the channel list below.",
         listOf(
             "Open Videos → Live TV, paste a link (or open an .m3u file / pick one in the playlist market) and tap Play.",
-            "Yumeiro checks the link. If the server refuses it, it retries automatically like a browser, like the site's own player and like VLC.",
+            "CINOVA checks the link. If the server refuses it, it retries automatically like a browser, like the site's own player and like VLC.",
             "While watching, switch channels from the list under the player or use Previous / Next channel.",
         ),
         tip = "Still \"Access denied\"? Refresh the playlist (tokens expire) or add the site's Referer / Cookie under Headers & DRM.",
@@ -471,11 +471,11 @@ private fun guideChapters(): List<GuideChapter> = listOf(
             "For online videos, tap another source on the source card under the player.",
             "Check your connection and turn off VPN or data saver if streams keep failing.",
         ),
-        tip = "Yumeiro never bypasses region locks or logins — some content can only be played in its own app.",
+        tip = "CINOVA never bypasses region locks or logins — some content can only be played in its own app.",
     ) { Flow("Error" to Icons.Default.Shield, "Try this tips" to Icons.Outlined.Lightbulb, "Retry" to Icons.Default.PlayArrow) },
     GuideChapter(
         "updates", Icons.Default.SystemUpdate, "Updates",
-        "Yumeiro updates itself from GitHub Releases. Every update is checked against the official signature.",
+        "CINOVA updates itself from GitHub Releases. Every update is checked against the official signature.",
         listOf(
             "When an update is ready you'll see a card — tap Update and confirm the install.",
             "Settings → App Updates lets you check manually and choose the update channel.",

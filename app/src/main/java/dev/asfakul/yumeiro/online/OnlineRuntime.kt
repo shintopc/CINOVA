@@ -64,7 +64,7 @@ object OnlineRuntime {
 object OnlineErrors {
     /** G10 ER-21: text for a socket or DNS call that Android or a firewall app blocked. */
     const val NETWORK_BLOCKED =
-        "Android or a firewall app is blocking Yumeiro's internet. Allow Wi-Fi and mobile data for Yumeiro in Settings › Apps"
+        "Android or a firewall app is blocking CINOVA's internet. Allow Wi-Fi and mobile data for CINOVA in Settings › Apps"
 
     /** OkHttp's message for a link without http(s) — a site/extension data problem, not an outdated extension. */
     fun isBadLink(e: Throwable): Boolean {

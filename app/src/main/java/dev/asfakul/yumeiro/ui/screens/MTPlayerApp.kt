@@ -494,14 +494,14 @@ fun MTPlayerApp(
     val isSubpage = isSettings || isEqualizer || isSubRoute(currentRoute)
 
     val topBarTitle = when (currentRoute) {
-        Screen.Home.route -> "Yumeiro"
+        Screen.Home.route -> "CINOVA"
         Screen.Music.route -> "Music"
         Screen.Videos.route -> "Videos"
         Screen.Library.route -> "Library"
         Screen.Stream.route -> "Stream"
         Screen.Settings.route -> "Settings"
         Screen.Equalizer.route -> "Equalizer"
-        else -> "Yumeiro"
+        else -> "CINOVA"
     }
 
     // Typeahead for the top-bar search: recent searches plus matching songs, artists, albums and videos.
@@ -569,7 +569,7 @@ fun MTPlayerApp(
                             else -> null
                         },
                         overline = when (tabRoute) {
-                            Screen.Home.route -> "夢色 · YUMEIRO"
+                            Screen.Home.route -> "CINOVA"
                             Screen.Music.route -> dev.asfakul.yumeiro.ui.components.Kana.overline("音楽", "LISTEN", kanaOn)
                             Screen.Videos.route -> dev.asfakul.yumeiro.ui.components.Kana.overline("映像", "WATCH", kanaOn)
                             else -> dev.asfakul.yumeiro.ui.components.Kana.overline(androidx.compose.runtime.remember(topBarTitle) { dev.asfakul.yumeiro.ui.components.Kana.forTitle(topBarTitle) }, null, kanaOn)

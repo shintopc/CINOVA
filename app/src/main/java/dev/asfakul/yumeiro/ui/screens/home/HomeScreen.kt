@@ -471,7 +471,7 @@ fun HomeScreen(
             // ---- 空間 Spaces: every feature in one grid ---------------------------------------------
             if ("spaces" !in hidden) {
                 item(key = "spaces_header", contentType = "header") {
-                    YuSection("空間", "Spaces", "Everything in Yumeiro")
+                    YuSection("空間", "Spaces", "Everything in CINOVA")
                 }
                 // One item for the whole grid, so the tour's spotlight frames every tile (not just row 1).
                 item(key = "spaces_grid", contentType = "spaces_grid") {

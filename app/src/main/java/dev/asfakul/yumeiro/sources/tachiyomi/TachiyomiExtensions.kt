@@ -286,7 +286,7 @@ object TachiyomiExtensions {
         }
         if (v1List != null) {
             // Only update stubs and no readable v2 index next to them.
-            error(if (v1List.isEmpty()) "That repo is empty" else "This repo moved to a newer index Yumeiro couldn't find")
+            error(if (v1List.isEmpty()) "That repo is empty" else "This repo moved to a newer index CINOVA couldn't find")
         }
         throw v1.exceptionOrNull() ?: IllegalStateException("No extension index found at that link")
     }

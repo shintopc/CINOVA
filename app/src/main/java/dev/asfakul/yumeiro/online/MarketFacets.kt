@@ -9,7 +9,7 @@ object MarketFacets {
 
     /** Where a listing came from, in the order the sheet shows them. */
     private val ORIGINS = linkedMapOf(
-        "curated" to "Checked by Yumeiro",
+        "curated" to "Checked by CINOVA",
         "community" to "Community list",
         "discovered" to "Found on GitHub",
         "user" to "Your repositories",

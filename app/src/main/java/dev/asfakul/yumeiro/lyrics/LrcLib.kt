@@ -92,7 +92,7 @@ object LrcLib {
     private fun request(client: OkHttpClient, path: String, params: Map<String, String>): String? {
         val url = (API + path).toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
         val req = Request.Builder().url(url)
-            .header("User-Agent", "Yumeiro v${BuildConfig.VERSION_NAME} (https://github.com/siamform/yumeiro)")
+            .header("User-Agent", "CINOVA v${BuildConfig.VERSION_NAME} (https://github.com/siamform/yumeiro)")
             .apply { if (BuildConfig.LRCLIB_APP_ID.isNotBlank()) header("Lrclib-App-Id", BuildConfig.LRCLIB_APP_ID) }
             .build()
         return client.newCall(req).execute().use { r ->

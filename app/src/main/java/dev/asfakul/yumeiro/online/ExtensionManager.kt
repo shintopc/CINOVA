@@ -805,13 +805,13 @@ object ExtensionManager {
         val symbol = missingSymbol(msg)
         val lib = symbol?.let { libraryOf(it) }
         val needs = symbol?.let { " Missing: ${shortSymbol(it)}${lib?.let { l -> " ($l)" } ?: ""}." } ?: ""
-        val runs = " Yumeiro runs extensions for CloudStream $CS_LIBRARY (plugin API ${OnlineRuntime.API_VERSION})."
+        val runs = " CINOVA runs extensions for CloudStream $CS_LIBRARY (plugin API ${OnlineRuntime.API_VERSION})."
         return when (root) {
             is NoClassDefFoundError, is ClassNotFoundException -> when {
                 msg.contains("popcorn", ignoreCase = true) -> "made for a different app (not CloudStream-compatible).$needs Look for a CloudStream copy of this source"
                 lib == null || lib.startsWith("CloudStream") ->
                     "uses a CloudStream part this version doesn't have yet.$needs$runs Install an older copy of this extension, or another source for the same site"
-                else -> "needs a library Yumeiro doesn't include.$needs$runs Install another copy of this extension, or another source for the same site"
+                else -> "needs a library CINOVA doesn't include.$needs$runs Install another copy of this extension, or another source for the same site"
             }
             is NoSuchMethodError, is NoSuchFieldError, is AbstractMethodError, is IncompatibleClassChangeError ->
                 "built for a different CloudStream version.$needs$runs Look for an updated copy of this extension, or an older one built for $CS_LIBRARY"

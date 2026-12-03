@@ -84,7 +84,7 @@ internal fun MarketInfoSheet(
                 "Repository" to ext.repoName,
                 ext.copies.takeIf { it > 1 }?.let { "Copies" to "Published in $it repositories" },
                 "Installed" to (installedVersion?.let { "v$it" + if (hasUpdate) " (v${ext.version} available)" else "" } ?: "No"),
-                "Works with" to if (ext.apiVersion <= OnlineRuntime.API_VERSION) "This version of Yumeiro" else "A newer Yumeiro (needs plugin API ${ext.apiVersion})",
+                "Works with" to if (ext.apiVersion <= OnlineRuntime.API_VERSION) "This version of CINOVA" else "A newer CINOVA (needs plugin API ${ext.apiVersion})",
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 rows.forEach { (k, v) ->

@@ -152,7 +152,7 @@ class UpdateManager private constructor(context: Context) {
                     runCatching {
                         dev.asfakul.yumeiro.notify.Inbox.add(app, dev.asfakul.yumeiro.notify.Inbox.Item(
                             id = "update-${release.versionName}", kind = dev.asfakul.yumeiro.notify.Inbox.Kind.UPDATE,
-                            title = if (GitHubReleaseClient.isTvAsset(release.asset.name) && !dev.asfakul.yumeiro.Edition.isTv) "Yumeiro TV is ready for this TV" else "Yumeiro v${release.versionName} is available",
+                            title = if (GitHubReleaseClient.isTvAsset(release.asset.name) && !dev.asfakul.yumeiro.Edition.isTv) "CINOVA TV is ready for this TV" else "CINOVA v${release.versionName} is available",
                             body = "Tap to see what's new and update. Nothing installs without your OK.",
                             at = System.currentTimeMillis(), link = "update",
                         ))
@@ -226,10 +226,10 @@ class UpdateManager private constructor(context: Context) {
                 val target = File(dir, safeFileName(release))
                 val resolved = client.resolveDownload(release)
                 if (!TrustedSources.isGitHubDownloadHost(resolved.url)) {
-                    throw IllegalStateException("Update stopped: the download link isn't from the official Yumeiro release.")
+                    throw IllegalStateException("Update stopped: the download link isn't from the official CINOVA release.")
                 }
                 val request = DownloadManager.Request(Uri.parse(resolved.url))
-                    .setTitle("Yumeiro ${release.tagName}")
+                    .setTitle("CINOVA ${release.tagName}")
                     .setDescription("Downloading update…")
                     .setMimeType(APK_MIME)
                     // Always visible: an update download is never hidden from the user (no

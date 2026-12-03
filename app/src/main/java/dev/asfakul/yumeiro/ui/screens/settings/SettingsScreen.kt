@@ -255,7 +255,7 @@ private fun SettingsHome(onBack: () -> Unit, onOpen: (Category) -> Unit) {
     val results = remember(query) { SettingsCatalog.search(query) }
 
     Column(Modifier.fillMaxSize()) {
-        SubPageHeader(title = "Settings", onBack = onBack, subtitle = "Yumeiro ${BuildConfig.VERSION_NAME}", handleBack = false, modifier = Modifier.testTag("settings_back_button")) {
+        SubPageHeader(title = "Settings", onBack = onBack, subtitle = "CINOVA ${BuildConfig.VERSION_NAME}", handleBack = false, modifier = Modifier.testTag("settings_back_button")) {
             IconButton(onClick = { onOpen(Category.GUIDE) }, modifier = Modifier.testTag("open_user_guide")) {
                 Icon(Icons.AutoMirrored.Filled.MenuBook, "User guide", tint = BrandGold)
             }
@@ -311,7 +311,7 @@ private fun SettingsHero(query: String, onQuery: (String) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(dev.asfakul.yumeiro.ui.components.kanaOverline("設定", "Settings"), style = dev.asfakul.yumeiro.ui.theme.OverlineStyle, maxLines = 1)
-                Text("Make Yumeiro yours", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Make CINOVA yours", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -405,7 +405,7 @@ private fun CategoryPage(
                         GroupLabel("Sound")
                         SettingsCard {
                         SettingsActionRow("Equalizer & sound effects", "5 bands, presets, bass boost and 3D virtualizer", "setting_equalizer_selector") { onNavigateToEqualizer() }
-                        Text("Songs already play back-to-back with no gap, and Yumeiro keeps playing with the screen off.",
+                        Text("Songs already play back-to-back with no gap, and CINOVA keeps playing with the screen off.",
                             color = TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                         }
                     }
@@ -425,7 +425,7 @@ private fun CategoryPage(
                 Category.LIBRARY -> item("c") {
                     SettingsCard {
                         SettingsActionRow("Rescan this device", "Look for new music and videos right now", "setting_manual_rescan") { onRescanClick() }
-                        Text("Yumeiro reads Android's media index every time it opens, so new files usually appear on their own.",
+                        Text("CINOVA reads Android's media index every time it opens, so new files usually appear on their own.",
                             color = TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                     }
                 }
@@ -454,7 +454,7 @@ private fun CategoryPage(
                 Category.ABOUT -> {
                     item("dev") { DeveloperCard() }
                     item("social") { GroupLabel("Community"); SocialMediaCard() }
-                    item("support") { GroupLabel("Support Yumeiro"); dev.asfakul.yumeiro.ui.screens.extras.SupportYumeiroCard(full = true) }
+                    item("support") { GroupLabel("Support CINOVA"); dev.asfakul.yumeiro.ui.screens.extras.SupportYumeiroCard(full = true) }
                     item("guide") { UserGuideEntryCard(onOpen = { onOpenCategory(Category.GUIDE) }) }
                 }
                 // Categories with their own screens never open here; offer the jump just in case.

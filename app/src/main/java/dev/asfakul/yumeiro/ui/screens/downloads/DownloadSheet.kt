@@ -277,8 +277,8 @@ internal fun DownloadSheetContent(
                 Column(Modifier.testTag("download_details_body")) {
                     DetailLine(Icons.Default.Folder, "Downloads → ${req.folder}")
                     DetailLine(Icons.Default.PhoneAndroid,
-                        if (yt && toPhone) "Phone: ${if (req.type == DownloadPrompt.Type.YT_AUDIO) "Music" else "Movies"}/Yumeiro (your gallery sees it)"
-                        else "Phone: ${phonePath ?: "app storage"} (private to Yumeiro)")
+                        if (yt && toPhone) "Phone: ${if (req.type == DownloadPrompt.Type.YT_AUDIO) "Music" else "Movies"}/CINOVA (your gallery sees it)"
+                        else "Phone: ${phonePath ?: "app storage"} (private to CINOVA)")
                     tipsFor(req.type).forEach { Text("• $it", color = p.textTertiary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp)) }
                 }
             }

@@ -173,7 +173,7 @@ fun PlayerBrandBar(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            "Yumeiro",
+            "CINOVA",
             style = androidx.compose.ui.text.TextStyle(brush = brush, fontFamily = dev.asfakul.yumeiro.ui.theme.Manrope, fontWeight = FontWeight.Bold, fontSize = 17.sp),
             maxLines = 1,
             modifier = Modifier.testTag("player_brand_name"),

@@ -74,7 +74,7 @@ object TitleFacts {
     private val json = Json { ignoreUnknownKeys = true }
     private const val CACHE_NS = "facts"
     private const val CACHE_MS = 7L * 24 * 60 * 60 * 1000
-    private val UA = "Yumeiro/" + BuildConfig.VERSION_NAME + " (https://yumeiro.click; title facts)"
+    private val UA = "CINOVA/" + BuildConfig.VERSION_NAME + " (https://yumeiro.click; title facts)"
 
     /** What the extension itself gave. */
     fun fromDetail(d: OnlineDetail) = Facts(

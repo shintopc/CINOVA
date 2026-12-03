@@ -79,7 +79,7 @@ fun PushAlertsCard() {
     SettingsCard {
         SettingsToggleRow(
             "Reliable alerts (UnifiedPush)",
-            if (st.enabled) "A free push app wakes Yumeiro every few hours, so new-episode and news alerts aren't held back"
+            if (st.enabled) "A free push app wakes CINOVA every few hours, so new-episode and news alerts aren't held back"
             else "Free and optional. Uses the open-source ntfy app instead of Google services. Best if alerts arrive late",
             st.enabled,
             { on -> if (on) turnOn() else { PushWake.disable(context); AppMessages.success(context, "Reliable alerts are off") } },

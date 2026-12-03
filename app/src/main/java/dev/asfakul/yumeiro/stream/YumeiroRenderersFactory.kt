@@ -118,7 +118,7 @@ class YumeiroRenderersFactory(context: Context) : DefaultRenderersFactory(contex
     }
 
     companion object {
-        private const val TAG = "YumeiroRenderers"
+        private const val TAG = "CINOVARenderers"
         private val SURROUND = setOf(
             androidx.media3.common.MimeTypes.AUDIO_AC3, androidx.media3.common.MimeTypes.AUDIO_E_AC3,
             androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC, androidx.media3.common.MimeTypes.AUDIO_DTS,

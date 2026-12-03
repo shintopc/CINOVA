@@ -43,7 +43,7 @@ import org.json.JSONObject
  * title/subject words. Built in and on by default (like Yumeiro Drama); one tap turns it off.
  */
 object YumeiroClassics {
-    const val NAME = "Yumeiro Classics"
+    const val NAME = "CINOVA Classics"
     private const val PREFS = "yumeiro_classics"
     private const val BRIDGE = "classics"
 
@@ -108,11 +108,11 @@ class YumeiroClassicsProvider(
     override suspend fun search(query: String): List<SearchResponse> = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse {
-        val id = idOf(url) ?: error("Not a Yumeiro Classics title")
+        val id = idOf(url) ?: error("Not a CINOVA Classics title")
         val meta = fetch("$mainUrl/metadata/$id")?.let { runCatching { JSONObject(it) }.getOrNull() }
             ?.optJSONObject("metadata") ?: error("The Internet Archive didn't answer for $id")
         val title = meta.text("title") ?: id
-        if (adult(title, meta.text("subject"))) error("This title isn't available in Yumeiro Classics")
+        if (adult(title, meta.text("subject"))) error("This title isn't available in CINOVA Classics")
         return newMovieLoadResponse(title, url, TvType.Movie, "classics:$id") {
             posterUrl = "$mainUrl/services/img/$id"
             plot = meta.text("description")?.let { stripHtml(it) }?.take(1_500)
@@ -225,7 +225,7 @@ class YumeiroClassicsProvider(
 
         suspend fun httpGet(url: String): String? = withContext(Dispatchers.IO) {
             runCatching {
-                val call = NetworkClient.get().newCall(Request.Builder().url(url).header("User-Agent", "Yumeiro (https://yumeiro.click)").build())
+                val call = NetworkClient.get().newCall(Request.Builder().url(url).header("User-Agent", "CINOVA (https://yumeiro.click)").build())
                 call.timeout().timeout(20, java.util.concurrent.TimeUnit.SECONDS)
                 call.execute().use { r -> if (r.isSuccessful) r.body.string() else null }
             }.getOrNull()

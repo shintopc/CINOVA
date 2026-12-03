@@ -1183,7 +1183,7 @@ fun PermissionPromptCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Allow access to music and audio so Yumeiro can show and play the songs on this phone.",
+                text = "Allow access to music and audio so CINOVA can show and play the songs on this phone.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )

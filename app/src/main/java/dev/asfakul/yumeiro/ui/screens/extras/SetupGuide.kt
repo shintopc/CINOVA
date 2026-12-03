@@ -78,7 +78,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** One thing the setup guide helps with. Status is read from the real feature, never faked. */
 enum class SetupStep(val title: String, val detail: String, val action: String, val icon: ImageVector) {
-    MEDIA("Play your music and videos", "Allow media access so Yumeiro can find songs and videos on this phone.", "Allow", Icons.Default.MusicNote),
+    MEDIA("Play your music and videos", "Allow media access so CINOVA can find songs and videos on this phone.", "Allow", Icons.Default.MusicNote),
     EXTENSIONS("Add Yumix sources", "Install extensions for anime, movies and shows. They appear in Videos → Yumix.", "Add sources", Icons.Default.Extension),
     MANGA("Add manga sources", "Install Mihon or JavaScript sources to read manga, manhwa and comics.", "Add manga", Icons.AutoMirrored.Filled.MenuBook),
     SEARCH("Search for a video", "One search box looks through every Yumix source at once.", "Search", Icons.Default.Search),
@@ -253,7 +253,7 @@ fun SetupGuideOverlay(onAction: (SetupStep) -> Unit, onExplore: () -> Unit = { E
                             .clickable(role = Role.Button) { skip() }
                             .testTag("setup_done").padding(horizontal = 28.dp, vertical = 15.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("Start using Yumeiro", color = p.onAccent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
+                    ) { Text("Start using CINOVA", color = p.onAccent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
                 }
             }
         }
@@ -283,18 +283,18 @@ private fun WelcomePage(onExplore: () -> Unit, onSkip: () -> Unit, onChecklist: 
                 ) {
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(dev.asfakul.yumeiro.R.drawable.ic_app_logo),
-                        contentDescription = "Yumeiro",
+                        contentDescription = "CINOVA",
                         modifier = Modifier.size(96.dp).scale(markScale).clip(RoundedCornerShape(28.dp)),
                     )
                 }
                 Column(Modifier.fillMaxWidth().alpha(textAlpha)) {
                     Text(
-                        "夢色 YUMEIRO", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
+                        "CINOVA", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(18.dp))
                     Text(
-                        "New to Yumeiro?", style = MaterialTheme.typography.headlineMedium, color = p.textPrimary, fontWeight = FontWeight.ExtraBold,
+                        "New to CINOVA?", style = MaterialTheme.typography.headlineMedium, color = p.textPrimary, fontWeight = FontWeight.ExtraBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(6.dp))
@@ -305,7 +305,7 @@ private fun WelcomePage(onExplore: () -> Unit, onSkip: () -> Unit, onChecklist: 
                     )
                     Spacer(Modifier.height(22.dp))
                     Text(
-                        "Already familiar with Yumeiro?", style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Bold,
+                        "Already familiar with CINOVA?", style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Bold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(4.dp))
@@ -322,7 +322,7 @@ private fun WelcomePage(onExplore: () -> Unit, onSkip: () -> Unit, onChecklist: 
                 Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(50)).background(p.accent)
                     .clickable(role = Role.Button, onClick = onExplore).testTag("setup_explore").padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("Explore Yumeiro", color = p.onAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) }
+            ) { Text("Explore CINOVA", color = p.onAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) }
             Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(50))

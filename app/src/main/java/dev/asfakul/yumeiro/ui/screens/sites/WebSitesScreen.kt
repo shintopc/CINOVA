@@ -185,7 +185,7 @@ fun WebSitesScreen(onBack: () -> Unit, only: SavedSites.Kind? = null) {
     tab?.takeIf { tabs && it.visible }?.let { t ->
         PageStreamFinderDialog(
             pageUrl = t.keep.pageUrl,
-            reason = "Browsing ${t.name}. Press play on any video; Yumeiro plays the stream in its own player.",
+            reason = "Browsing ${t.name}. Press play on any video; CINOVA plays the stream in its own player.",
             base = null,
             keep = t.keep,
             onMinimize = { WebsiteTab.minimize(byPlay = false) },
@@ -198,7 +198,7 @@ fun WebSitesScreen(onBack: () -> Unit, only: SavedSites.Kind? = null) {
     open?.let { site ->
         PageStreamFinderDialog(
             pageUrl = site.url,
-            reason = "Browsing ${site.name}. Press play on any video; Yumeiro plays the stream in its own player.",
+            reason = "Browsing ${site.name}. Press play on any video; CINOVA plays the stream in its own player.",
             base = null,
             onPlay = { req -> open = null; IncomingMedia.open(context, req.copy(title = req.title.ifBlank { site.name })) },
             onDismiss = { open = null },
@@ -339,7 +339,7 @@ fun WebSitesScreen(onBack: () -> Unit, only: SavedSites.Kind? = null) {
                         Text(if (signedIn) me?.name ?: "Your Telegram account" else "Sign in to Telegram", color = p.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             if (signedIn) "Signed in. Videos and audio from your chats, groups and channels, including private ones you have joined"
-                            else "Watch videos from your chats, groups and the private channels you have joined. Telegram sends the code; Yumeiro never sees your password",
+                            else "Watch videos from your chats, groups and the private channels you have joined. Telegram sends the code; CINOVA never sees your password",
                             color = p.textSecondary, fontSize = 12.sp,
                         )
                     }
@@ -411,7 +411,7 @@ fun WebSitesScreen(onBack: () -> Unit, only: SavedSites.Kind? = null) {
                     ) { Icon(Icons.Default.Language, null, tint = p.accentBright, modifier = Modifier.size(30.dp)) }
                     Spacer(Modifier.height(12.dp))
                     Text(if (telegramPage) "No channels yet" else "No websites yet", color = p.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(if (telegramPage) "Add a public channel with @name or a t.me link. Its video posts play in Yumeiro." else "Add a site you watch on. Its videos play in Yumeiro.", color = p.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text(if (telegramPage) "Add a public channel with @name or a t.me link. Its video posts play in CINOVA." else "Add a site you watch on. Its videos play in CINOVA.", color = p.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             } else items(shown, key = { it.url }) { site ->
                 SiteRow(

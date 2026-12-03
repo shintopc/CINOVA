@@ -255,7 +255,7 @@ fun PlaylistMarketScreen(
                         Text(
                             "Playlists are collected from public GitHub repositories, repaired and checked every 3 days. " +
                                 "\"Responding\" is measured from GitHub's servers, so region-locked lists (e.g. BDIX) may work only in their country. " +
-                                "Yumeiro does not host or bypass protection of any stream.",
+                                "CINOVA does not host or bypass protection of any stream.",
                             color = TextTertiary, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
                         )
                     }

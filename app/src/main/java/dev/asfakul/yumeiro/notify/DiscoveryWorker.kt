@@ -180,10 +180,10 @@ class DiscoveryWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
         val NUDGES = listOf(
             "Feeling bored?" to "Pick a movie for tonight — something new is waiting.",
-            "Need some music?" to "Put on a playlist and let Yumeiro set the mood.",
+            "Need some music?" to "Put on a playlist and let CINOVA set the mood.",
             "Anime break?" to "Pick up where you left off, or try something new.",
             "Live TV, anytime" to "Browse streams from around the world.",
-            "Quiet evening?" to "A good show and a cup of tea. Open Yumeiro.",
+            "Quiet evening?" to "A good show and a cup of tea. Open CINOVA.",
         )
 
         fun schedule(context: Context) = BackgroundWork.apply(context, ExistingPeriodicWorkPolicy.KEEP)

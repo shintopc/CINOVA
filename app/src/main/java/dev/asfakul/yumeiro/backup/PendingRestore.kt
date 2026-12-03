@@ -137,7 +137,7 @@ object BackupMeta {
     fun recordRestore(c: Context, plan: PendingRestore.Plan, r: PendingRestore.Report) {
         val text = buildString {
             append("Restored ${r.prefs} setting groups and ${r.files} files")
-            if (plan.from.isNotBlank()) append(" from Yumeiro ${plan.from}")
+            if (plan.from.isNotBlank()) append(" from CINOVA ${plan.from}")
             if (r.failed > 0) append(" · ${r.failed} couldn't be written")
             append('.')
             if (plan.redownload) append(" Extensions are downloading again from their sources.")

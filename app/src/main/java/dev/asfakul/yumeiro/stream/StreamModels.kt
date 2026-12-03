@@ -24,7 +24,7 @@ enum class DrmScheme(val label: String) { NONE("None"), WIDEVINE("Widevine"), CL
 
 /** User-agent presets; many stream hosts reject the default ExoPlayer UA. */
 enum class UserAgentPreset(val label: String, val value: String?) {
-    DEFAULT("Yumeiro", null),
+    DEFAULT("CINOVA", null),
     CHROME("Chrome (Android)", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36"),
     DESKTOP("Chrome (Desktop)", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"),
     SAFARI("Safari (iPhone)", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"),

@@ -46,7 +46,7 @@ object BackupStore {
 
     fun isBackupName(n: String) = n.endsWith(".zip", true) && n.startsWith("yumeiro", true)
 
-    private fun legacyDir(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Yumeiro/Backups")
+    private fun legacyDir(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "CINOVA/Backups")
     private fun appDir(c: Context): File? = c.getExternalFilesDir("Backups")
 
     fun legacyNeedsPermission(c: Context): Boolean = Build.VERSION.SDK_INT < 29 &&

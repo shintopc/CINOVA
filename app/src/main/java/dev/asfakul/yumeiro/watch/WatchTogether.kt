@@ -110,8 +110,8 @@ object WatchTogether {
         val srv = RoomServer(code).also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true) }
         server = srv
         val ip = localIp() ?: "?"
-        _status.value = Status(Role.HOST, name.ifBlank { "Yumeiro room" }, code, "$ip:${srv.listeningPort}", state = hostState)
-        val info = NsdServiceInfo().apply { serviceName = name.ifBlank { "Yumeiro room" }; serviceType = SERVICE_TYPE; port = srv.listeningPort }
+        _status.value = Status(Role.HOST, name.ifBlank { "CINOVA room" }, code, "$ip:${srv.listeningPort}", state = hostState)
+        val info = NsdServiceInfo().apply { serviceName = name.ifBlank { "CINOVA room" }; serviceType = SERVICE_TYPE; port = srv.listeningPort }
         val nsd = app.getSystemService(NsdManager::class.java)
         val reg = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) { _status.value = _status.value.copy(roomName = info.serviceName) }

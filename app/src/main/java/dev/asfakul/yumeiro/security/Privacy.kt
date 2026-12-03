@@ -111,7 +111,7 @@ object Privacy {
     fun unlock(activity: Activity) {
         if (!_locked.value) return
         if (releaseIfNoScreenLock(activity)) return
-        authenticate(activity, "Unlock Yumeiro") { ok ->
+        authenticate(activity, "Unlock CINOVA") { ok ->
             android.util.Log.i("YuPrivacy", "LOCK_UNLOCK ok=$ok")
             if (ok) { backgroundAt = 0L; _locked.value = false }
         }

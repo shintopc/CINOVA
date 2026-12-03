@@ -142,7 +142,7 @@ fun NovelHomeScreen(onBack: () -> Unit, onOpenNovel: (NovelItem) -> Unit, onOpen
         if (!ready) { Column(Modifier.fillMaxSize().padding(top = 8.dp)) { repeat(3) { dev.asfakul.yumeiro.ui.components.CoverRowSkeleton() } }; return@Column } // SKELETON-2
         if (state.installed.isEmpty()) {
             StateMessage(Icons.AutoMirrored.Filled.MenuBook, "No novel sources yet",
-                "Add an LNReader plugin repository, then install a source. Yumeiro doesn't include any novel source.",
+                "Add an LNReader plugin repository, then install a source. CINOVA doesn't include any novel source.",
                 primary = "Open novel sources" to onOpenSources, testTag = "novel_empty")
             return@Column
         }
@@ -313,7 +313,7 @@ fun NovelSourcesScreen(onBack: () -> Unit) {
             item("repo_add") {
                 Column {
                     Text("Repository", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Text("An LNReader plugin list (plugins.min.json). Sources are made by others; Yumeiro only runs them.", color = TextSecondary, fontSize = 12.sp)
+                    Text("An LNReader plugin list (plugins.min.json). Sources are made by others; CINOVA only runs them.", color = TextSecondary, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                     dev.asfakul.yumeiro.ui.screens.watch.WatchSearchField(query = repoField, onQuery = { repoField = it.trim().take(400) }, hint = "https://…/plugins.min.json", tag = "novel_repo_field", modifier = Modifier.fillMaxWidth())
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

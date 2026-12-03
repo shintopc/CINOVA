@@ -48,7 +48,7 @@ object Simkl {
         override fun toString() = "DeviceCode(userCode=$userCode)" // never log the polling credential
     }
 
-    internal fun userAgent() = "Yumeiro/${BuildConfig.VERSION_NAME}"
+    internal fun userAgent() = "CINOVA/${BuildConfig.VERSION_NAME}"
 
     /** Adds the query parameters Simkl requires on every call. */
     internal fun url(path: String, clientId: String = clientId(), version: String = BuildConfig.VERSION_NAME): String =

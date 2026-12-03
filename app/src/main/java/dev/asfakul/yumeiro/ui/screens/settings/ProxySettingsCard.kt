@@ -74,7 +74,7 @@ fun ProxySettingsCard() {
     SettingsCard {
         Text("Proxy", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
         Text(
-            "Send Yumeiro's traffic through your own proxy: streams, extensions, images, downloads, subtitles, updates and web pages. " +
+            "Send CINOVA's traffic through your own proxy: streams, extensions, images, downloads, subtitles, updates and web pages. " +
                 "Use it when your network blocks a site by its address (DNS can't fix that). Local devices (casting, home servers) stay direct.",
             color = TextSecondary, style = MaterialTheme.typography.bodySmall,
         )

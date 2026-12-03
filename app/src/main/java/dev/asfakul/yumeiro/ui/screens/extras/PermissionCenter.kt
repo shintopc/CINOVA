@@ -83,7 +83,7 @@ object PermissionCenter {
         when (denial(c, permission)) {
             Denial.ONCE -> dev.asfakul.yumeiro.ui.components.AppMessages.info(c, "$what not allowed. Tap again when you want to allow it")
             Denial.BLOCKED -> dev.asfakul.yumeiro.ui.components.AppMessages.error(
-                c, "$what blocked for Yumeiro. Android won't ask again; allow it in Android settings", "Open settings", openSettings,
+                c, "$what blocked for CINOVA. Android won't ask again; allow it in Android settings", "Open settings", openSettings,
             )
         }
     }

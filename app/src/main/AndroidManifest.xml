@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        Permissions — each one is required by a concrete feature. Nothing else is requested.
+    -->
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Backups in Download/Yumeiro/Backups on Android 7 to 9 only (10+ needs no permission). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- Background audio playback via Media3 MediaSessionService -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- App lock: BiometricPrompt / BiometricManager require it (normal permission, no prompt). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- One-tap "let Yumeiro run in the background" so new-episode notifications aren't killed by
+         Doze / OEM battery savers (Yumeiro has no push server). Distributed outside Play. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!-- Equalizer, bass boost and virtualizer audio effects -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- In-app updater: talk to GitHub Releases and hand the verified APK to the system installer -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Local network: DLNA / media-server discovery and Watch together on the same Wi-Fi need a
+         multicast lock (SSDP/mDNS). No location or Wi-Fi scanning is used. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Updates always ask: the PackageInstaller session sets USER_ACTION_REQUIRED and the update
+         download shows its DownloadManager notification (DOWNLOAD_WITHOUT_NOTIFICATION was removed
+         in the v1.5.1 security review). -->
+
+    <!-- Round 10: required. It used to be removed "to keep permissions minimal", but without it
+         ConnectivityManager throws, so the offline banner, offline search / page exits, the
+         player's wait-for-connection and WorkManager's network constraint never saw the device go
+         offline. A normal install-time permission: it reads only whether a network is up. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Online downloads run as a foreground data-sync job (WorkManager) with a progress notification -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- Works without a touchscreen (Chromebooks, keyboards). The TV app adds Leanback in src/tv. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- External download managers (Settings → Downloads → Download with): only these packages are
+         looked up, so Yumeiro can list the ones installed without asking for all-apps visibility. -->
+    <queries>
+        <package android:name="idm.internet.download.manager.plus" />
+        <package android:name="idm.internet.download.manager" />
+        <package android:name="idm.internet.download.manager.adm.lite" />
+        <package android:name="com.dv.adm" />
+        <package android:name="com.dv.adm.pay" />
+        <package android:name="com.dv.adm.old" />
+        <!-- F-07-VIS: external players (ExternalPlayers.App); invisible on Android 11+ without these. -->
+        <package android:name="org.videolan.vlc" />
+        <package android:name="is.xyz.mpv" />
+        <package android:name="com.mxtech.videoplayer.ad" />
+        <package android:name="com.mxtech.videoplayer.pro" />
+        <package android:name="com.brouken.player" />
+    </queries>
+
+    <application
+        android:name=".MTApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/Theme.MyApplication"
+        tools:targetApi="37">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:supportsPictureInPicture="true"
+            android:enableOnBackInvokedCallback="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:launchMode="singleTop"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- AniList / MyAnimeList sign-in redirects -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yumeiro" android:host="anilist-login" />
+                <data android:scheme="yumeiro" android:host="mal-login" />
+            </intent-filter>
+
+            <!-- "Open with Yumeiro": local videos -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <!-- Network streams by MIME type (HLS / DASH / Smooth / any video) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="application/x-mpegurl" />
+                <!-- Media3 / many IPTV apps send this exact mixed-case type; matching is case-sensitive. -->
+                <data android:mimeType="application/x-mpegURL" tools:ignore="AppLinkUrlError" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="application/dash+xml" />
+                <data android:mimeType="application/vnd.ms-sstr+xml" />
+            </intent-filter>
+            <!-- Network streams by file extension -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.m3u8" />
+                <data android:pathPattern=".*\\.mpd" />
+                <data android:pathPattern=".*\\.ts" />
+                <data android:pathPattern=".*\\.mp4" />
+                <data android:pathPattern=".*\\.mkv" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rtsp" />
+                <data android:scheme="rtsps" />
+            </intent-filter>
+            <!-- TOR-1: magnet links open in Yumeiro's torrent player (built-in engine, TorrServer as fallback) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+            <!-- Extension / repository / add-on links of every supported ecosystem ("Add anything") -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cloudstreamrepo" />
+                <data android:scheme="stremio" />
+                <data android:scheme="aniyomi" />
+                <data android:scheme="tachiyomi" />
+                <data android:scheme="mihon" />
+                <data android:scheme="mangayomi" />
+            </intent-filter>
+            <!-- Extension files shared from a file manager or browser (.cs3, Aniyomi/Mihon .apk) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+            <!-- Share a link to the app -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- MediaSessionService for background audio playback and system media notifications.
+             Exported so system UI / Bluetooth / Android Auto media controllers can connect. -->
+        <service
+            android:name=".service.PlaybackService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
+        <!-- Background playback for videos (wraps the on-screen player). -->
+        <service
+            android:name=".service.VideoPlaybackService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- Updater: DownloadManager completion. Must be exported because the broadcast comes from
+             the system DownloadProvider; the payload is validated against our own download id. -->
+        <receiver
+            android:name=".update.DownloadCompleteReceiver"
+            android:exported="true"
+            android:permission="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Updater: PackageInstaller session result (explicit PendingIntent, not exported). -->
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="false" />
+
+        <!-- Posts "Updated to vX" after a seamless background update replaced the app -->
+        <receiver
+            android:name=".update.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Home-screen widget: continue watching -->
+        <receiver
+            android:name=".widget.ContinueWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_info" />
+        </receiver>
+
+        <!-- Chromecast (Google's default media receiver) -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="dev.asfakul.yumeiro.cast.CastOptionsProvider" />
+        <receiver
+            android:name="androidx.mediarouter.media.MediaTransferReceiver"
+            android:exported="false" />
+
+        <!-- WorkManager's foreground service, typed for downloads -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+        <!-- Round 12: restarts the app after a restore (own process, see backup/Restart.kt). -->
+        <activity
+            android:name=".backup.RestartActivity"
+            android:process=":restart"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- F-11 (ADR-044): ML Kit would start itself at every app launch through this provider. Removed;
+             MlKitTlEngine initialises ML Kit when the reader first translates a page. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <!-- R15 audit: crash reports are shared as file attachments (no size limit in the share sheet). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+    </application>
+
+</manifest>

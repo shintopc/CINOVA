@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- Hand-written fixture with the markup classes of Telegram's public channel preview (t.me/s/<channel>), F-02 / ADR-042. -->
+<html><head><meta property="og:title" content="Yumeiro Test Channel"></head><body>
+<div class="tgme_channel_info"><div class="tgme_channel_info_header"><i class="tgme_page_photo_image bgcolor4" data-content="YT"><img src="https://cdn.example.test/avatar.jpg"></i><div class="tgme_channel_info_header_title_wrap"><div class="tgme_channel_info_header_title"><span dir="auto">Yumeiro Test Channel</span></div></div></div><div class="tgme_channel_info_counters"><div class="tgme_channel_info_counter"><span class="counter_value">12.3K</span> <span class="counter_type">subscribers</span></div><div class="tgme_channel_info_counter"><span class="counter_value">5</span> <span class="counter_type">videos</span></div></div><div class="tgme_channel_info_description">Test episodes for Yumeiro.</div></div>
+<section class="tgme_channel_history js-message_history">
+<div class="tme_messages_more_wrap"><a class="tme_messages_more js-messages_more" data-before="5"></a></div>
+<div class="tgme_widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="yutest/5">
+  <div class="tgme_widget_message_text js-message_text" dir="auto">Only text, no video</div>
+  <a class="tgme_widget_message_date" href="https://t.me/yutest/5"><time datetime="2026-11-01T10:00:00+00:00" class="time">10:00</time></a>
+</div></div>
+<div class="tgme_widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="yutest/6">
+  <a class="tgme_widget_message_video_player js-message_video_player" href="https://t.me/yutest/6">
+    <i class="tgme_widget_message_video_thumb" style="background-image:url('https://cdn.example.test/thumb6.jpg')"></i>
+    <div class="tgme_widget_message_video_wrap"><video src="https://cdn.example.test/file/6.mp4?token=abc" class="tgme_widget_message_video js-message_video"></video></div>
+    <div class="message_video_play"></div>
+    <time class="message_video_duration js-message_video_duration">1:23</time>
+    <!-- As on every real preview video (TG-PLAY-1): the browser fallback sits next to the playable <video src>. -->
+    <div class="message_media_not_supported_wrap"><div class="message_media_not_supported"><div class="message_media_not_supported_label">This media is not supported in your browser</div><span class="message_media_view_in_telegram">VIEW IN TELEGRAM</span></div></div>
+  </a>
+  <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 1<br>Subbed</div>
+  <a class="tgme_widget_message_date" href="https://t.me/yutest/6"><time datetime="2026-11-02T10:00:00+00:00" class="time">10:00</time></a>
+</div></div>
+<div class="tgme_widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="yutest/7">
+  <a class="tgme_widget_message_video_player js-message_video_player" href="https://t.me/yutest/7">
+    <i class="tgme_widget_message_video_thumb" style="background-image:url('https://cdn.example.test/thumb7.jpg')"></i>
+    <div class="message_media_not_supported_wrap"><div class="message_media_not_supported"><div class="message_media_not_supported_label">This media is not supported in your browser</div></div></div>
+    <time class="message_video_duration js-message_video_duration">24:10</time>
+  </a>
+  <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 2 (big file)</div>
+</div></div>
+<div class="tgme_widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="yutest/8">
+  <a class="tgme_widget_message_video_player js-message_video_player" href="https://t.me/yutest/8"><div class="tgme_widget_message_video_wrap"><video src="https://cdn.example.test/file/8.mp4" class="tgme_widget_message_video"></video></div></a>
+  <a class="tgme_widget_message_video_player js-message_video_player" href="https://t.me/yutest/9"><div class="tgme_widget_message_video_wrap"><video src="https://cdn.example.test/file/9.mp4" class="tgme_widget_message_video"></video></div></a>
+  <div class="tgme_widget_message_text js-message_text" dir="auto">Album of two</div>
+</div></div>
+<div class="tgme_widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="yutest/10">
+  <a class="tgme_widget_message_video_player js-message_video_player" href="https://t.me/yutest/10"><div class="tgme_widget_message_video_wrap"><video data-src="https://cdn.example.test/file/10.mp4" poster="https://cdn.example.test/poster10.jpg" class="tgme_widget_message_video"></video></div></a>
+  <div class="tgme_widget_message_document_wrap"><div class="tgme_widget_message_document_title" dir="auto">Show.S01E03.1080p.mkv</div></div>
+</div></div>
+</section></body></html>

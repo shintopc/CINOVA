@@ -1,0 +1,99 @@
+name: App notification feed
+
+# Builds the in-app notification feed (new extensions, stream playlists, releases and
+# hand-written news from .github/feed/announcements.json) into the 'feed' branch. The app
+# reads https://raw.githubusercontent.com/<repo>/feed/feed.json in its background check and
+# shows new items in the bell inbox.
+on:
+  schedule:
+    - cron: "11 23 */3 * *" # every 3 days, 05:11 Asia/Dhaka, after the data workflows
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/feed/**"
+      - ".github/scripts/build_feed.py"
+      - ".github/workflows/app-feed.yml"
+
+permissions:
+  contents: read # default for every job; publishing uses the deploy key below
+
+concurrency:
+  group: app-feed
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build feed
+    permissions:
+      contents: read # reads the data branches and releases with GITHUB_TOKEN; pushes with DATA_BRANCH_DEPLOY_KEY
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Load previous feed
+        run: |
+          set -e
+          mkdir -p out
+          for f in feed.json state.json; do
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/$f?ref=feed" -o "out/$f" || rm -f "out/$f"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Keep a copy of the previous feed
+        run: cp -r out out.prev
+
+      - name: Build feed.json
+        run: python3 .github/scripts/build_feed.py out
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Check for changes
+        id: diff
+        run: |
+          norm='del(.generated)'
+          same=true
+          for f in feed.json state.json; do
+            if [ -f "out.prev/$f" ] && [ -f "out/$f" ]; then
+              [ "$(jq -S "$norm" "out.prev/$f")" = "$(jq -S "$norm" "out/$f")" ] || same=false
+            else same=false; fi
+          done
+          if $same; then echo "changed=false" >> "$GITHUB_OUTPUT"; echo "Feed unchanged; skipped." >> "$GITHUB_STEP_SUMMARY"
+          else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Publish to feed branch
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          set -e
+          cd out
+          cat > README.md <<'MD'
+          # In-app notification feed (auto-generated)
+
+          Built every 3 days by the `App notification feed` workflow. Do not edit by hand;
+          add news to `.github/feed/announcements.json` on `main` instead. The Yumeiro app
+          reads `feed.json`.
+          MD
+          sed -i 's/^          //' README.md
+          git init -q -b feed
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "feed: $(date -u +%Y-%m-%dT%H:%MZ)"
+          [ -n "$DATA_DEPLOY_KEY" ] || { echo "::error::Secret DATA_BRANCH_DEPLOY_KEY is missing"; exit 1; }
+          install -m 700 -d "$HOME/.ssh"
+          ( umask 077; printf '%s\n' "$DATA_DEPLOY_KEY" > "$HOME/.ssh/data_key" )
+          trap 'shred -u "$HOME/.ssh/data_key" 2>/dev/null || rm -f "$HOME/.ssh/data_key"' EXIT
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$HOME/.ssh/known_hosts_github" # pinned from api.github.com/meta
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/data_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts_github" \
+            git push -q -f "git@github.com:${GITHUB_REPOSITORY}.git" feed:feed
+        env:
+          DATA_DEPLOY_KEY: ${{ secrets.DATA_BRANCH_DEPLOY_KEY }}

@@ -1,0 +1,13 @@
+# Every change needs the maintainer's eyes.
+*                       @shintopc
+/.github/               @shintopc
+/app/build.gradle.kts   @shintopc
+/app/proguard-rules.pro @shintopc
+
+# Security-critical paths (updater, integrity checks, manifest, network/backup rules, policy)
+/app/src/main/java/dev/asfakul/yumeiro/update/    @shintopc
+/app/src/main/java/dev/asfakul/yumeiro/security/  @shintopc
+/app/src/main/AndroidManifest.xml                    @shintopc
+/app/src/main/res/xml/                               @shintopc
+/.gitleaks.toml                                      @shintopc
+/SECURITY.md                                         @shintopc

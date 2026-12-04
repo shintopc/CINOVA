@@ -1,0 +1,126 @@
+name: Stream playlist sync
+
+# Mirrors the default stream playlists (.github/streams/sources.json) into the
+# 'streams' branch every 3 days. The app's "Sync" button on the Stream page reads
+# https://raw.githubusercontent.com/<repo>/streams/index.json, so playlist updates
+# reach users without a new app release.
+on:
+  schedule:
+    - cron: "23 22 * * *" # daily, 04:23 Asia/Dhaka (E2-ALL: Yumeiro Live is re-checked every run)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "E2 check: curate and probe Live TV, upload the result as an artifact, publish nothing"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - ".github/streams/**"
+      - ".github/scripts/sync_streams.py"
+      - ".github/scripts/build_live_all.py"
+      - ".github/workflows/stream-sync.yml"
+
+permissions:
+  contents: read # default for every job; the publishing job opts in below
+
+concurrency:
+  group: stream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Mirror playlists
+    permissions:
+      contents: read # publishing uses the DATA_BRANCH_DEPLOY_KEY deploy key, not GITHUB_TOKEN
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # E2-ALL probes about 12k streams (about 10 min)
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github
+          fetch-depth: 1
+          # Third-party data is processed below; the push uses an explicit token, so don't persist one in .git/config.
+          persist-credentials: false
+
+      - name: Checkout streams branch
+        # Full worktree of the data branch (NBUG-16 NB16-2: the sparse one had no previous files).
+        run: |
+          bash .github/scripts/open-data-branch.sh streams out
+
+      - name: Download and validate playlists
+        run: python3 .github/scripts/sync_streams.py out
+
+      # E2 / ADR-055: curated, probed Live TV per country (out/curated/). Off until the
+      # repository variable YUMEIRO_CURATED_LIVE is "true" (kill switch: unset it).
+      - name: Curate and probe Live TV
+        if: ${{ vars.YUMEIRO_CURATED_LIVE == 'true' || inputs.dry_run }}
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_curate_live.py'
+          python3 .github/scripts/curate_live.py out
+
+      # E2-ALL (owner 2026-11-22): "Yumeiro Live", one all-in-one list from iptv-org, probed every run,
+      # 3-strike dead-stream remover (out/live/state.json). On by default; kill switch: set the
+      # repository variable YUMEIRO_LIVE_ALL to "false". A failed build keeps the previous list.
+      - name: Build and check Yumeiro Live
+        if: ${{ vars.YUMEIRO_LIVE_ALL != 'false' }}
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_build_live_all.py'
+          python3 .github/scripts/build_live_all.py out || echo "::warning::Yumeiro Live build failed; the previous list stays"
+          [ -f out/live/report.json ] && { echo "### Yumeiro Live"; cat out/live/report.json; } >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload curated lists (dry run)
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: curated-live
+          path: out/curated
+          if-no-files-found: error
+
+      - name: Check for changes
+        id: diff
+        if: ${{ !inputs.dry_run }}
+        run: |
+          # 0 changed, 1 unchanged, anything else is an error and fails the job (NBUG-16 NB16-1:
+          # errors used to read as "unchanged", so a catalog with new files was never published).
+          rc=0; bash .github/scripts/data-changed.sh out || rc=$?
+          case $rc in
+            0) echo "changed=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "changed=false" >> "$GITHUB_OUTPUT"; echo "No changes since the last publish; skipped." >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "::error::The change check failed (exit $rc); nothing was published"; exit 1 ;;
+          esac
+
+      - name: Publish to streams branch
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          set -e
+          cd out
+          rm -rf .git 2>/dev/null || true
+          cat > README.md <<'MD'
+          # Stream playlists (auto-generated)
+
+          Mirrored every 3 days by the `Stream playlist sync` workflow from the sources in
+          `.github/streams/sources.json` on `main`. Do not edit by hand; this branch is
+          rewritten on every sync. The Yumeiro app reads `index.json`.
+          MD
+          sed -i 's/^          //' README.md
+          git init -q -b streams
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "sync: stream playlists $(date -u +%Y-%m-%dT%H:%MZ)"
+          # Single-commit branch: force-push so the mirror never grows the repo history.
+          # Push with the write-only deploy key: the branch ruleset lets only this key update streams.
+          [ -n "$DATA_DEPLOY_KEY" ] || { echo "::error::Secret DATA_BRANCH_DEPLOY_KEY is missing"; exit 1; }
+          install -m 700 -d "$HOME/.ssh"
+          ( umask 077; printf '%s\n' "$DATA_DEPLOY_KEY" > "$HOME/.ssh/data_key" )
+          trap 'shred -u "$HOME/.ssh/data_key" 2>/dev/null || rm -f "$HOME/.ssh/data_key"' EXIT
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$HOME/.ssh/known_hosts_github" # pinned from api.github.com/meta
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/data_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts_github" \
+            git push -q -f "git@github.com:${GITHUB_REPOSITORY}.git" streams:streams
+          echo "Published $(jq '.playlists | length' index.json) playlists" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.playlists[] | "- \(.name): \(.channels) channels, ok=\(.ok)"' index.json >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DATA_DEPLOY_KEY: ${{ secrets.DATA_BRANCH_DEPLOY_KEY }}

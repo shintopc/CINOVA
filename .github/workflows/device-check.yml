@@ -1,0 +1,175 @@
+name: Device check
+
+# Runs the app on real Android emulators. R15: StabilityStressDeviceTest (tab/pager swipes, feed flings, D-pad focus
+# traversal) on a low-RAM emulator (2 GB, 192 MB heap → the app's low-end path) and on a current
+# Android image, while sampling the main thread for regex compilation and stalls. The report,
+# logcat and (optionally) a heap dump are uploaded. PlayerSwitchDeviceTest checks quality switching,
+# picture and sound. Manual only: emulators are expensive.
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Test class or method filter (empty = stress + player + playback tests)"
+        required: false
+        default: ""
+      repeat:
+        description: "Runs of each class per job, each from cleared app data (flake hunting)"
+        required: false
+        default: "1"
+      shards:
+        description: "Parallel jobs per device, as a JSON list, e.g. [1,2,3,4,5]"
+        required: false
+        default: "[1]"
+      tv:
+        description: "Run Yumeiro TV on an Android TV emulator (API 24, minSdk) instead of the two phones"
+        type: boolean
+        required: false
+        default: false
+      tv_api:
+        description: "BUG-5: Android TV image when tv is on (24 = minSdk, 34 = a current Android TV)"
+        type: choice
+        options: ["24", "34"]
+        default: "24"
+      minsdk:
+        description: "Run the phone app on its minSdk (API 28, Pixel 3a, 2 GB) instead of the two phones (G12 X13)"
+        type: boolean
+        required: false
+        default: false
+      bench:
+        description: "G12 X2 / ST-7: run the Macrobenchmark workflow instead (startup, jank, profile, or restore = G1 H8 process death); none = device tests"
+        type: choice
+        options: [none, startup, jank, profile, restore]
+        default: none
+      phone:
+        description: "Which phone emulators (EXT-T1: repeat campaigns on api33-lowram only, no wasted api36 jobs; api29 = Android 10 for N6-2)"
+        type: choice
+        options: [both, api33-lowram, api36, api29]
+        default: both
+      gpu:
+        description: "ST-18: emulator graphics (GitHub runners have no GPU; these are the software paths to compare)"
+        type: choice
+        options: [swiftshader_indirect, swangle_indirect, guest]
+        default: swiftshader_indirect
+      upgrade_from:
+        description: "G12 X10: run the upgrade check from this published tag (e.g. v1.8.0) instead; empty = device tests"
+        required: false
+        default: ""
+      upgrade_apk_run:
+        description: "With upgrade_from: install the phone APK of this ci.yml review_apk run's yumeiro-review-apk artifact instead of building one (proves the exact review APK)"
+        required: false
+        default: ""
+      passes:
+        description: "Final test: each class twice on one emulator. P1 = cleared data and cold start before every class; P2 = data kept from P1, app killed and reopened (warm, populated)"
+        type: boolean
+        required: false
+        default: false
+      lane:
+        description: "Final test: a lane name so several chunk runs of one device kind can run side by side"
+        required: false
+        default: ""
+      once:
+        description: "With passes: run P1 only (fresh install, cold start) - owner's call 2026-11-20 to save time"
+        type: boolean
+        required: false
+        default: false
+      gate1_baseline:
+        description: "GATE-1-AB: run the gate walk with the GATE-1 app fixes off (the app before the GATE-1 work)"
+        type: boolean
+        default: false
+      hprof:
+        description: "G12 X2: StabilityStress writes a heap dump (stress/end.hprof) at the end"
+        type: boolean
+        required: false
+        default: false
+
+# The test list is not part of the group: a batch of eight classes made the name longer than
+# GitHub's 400-character limit (43902887573 never started). Runs on the same device set queue
+# instead of cancelling each other, so no dispatched batch is dropped.
+concurrency:
+  group: device-check-${{ github.ref }}-${{ inputs.repeat || '1' }}-${{ inputs.tv && format('tv{0}', inputs.tv_api) || (inputs.minsdk && 'minsdk' || 'phone') }}-${{ inputs.bench || 'none' }}-${{ inputs.gpu || 'swiftshader_indirect' }}-${{ inputs.phone || 'both' }}-${{ inputs.shards || '[1]' }}-${{ inputs.upgrade_from || 'noupgrade' }}-${{ inputs.passes && 'passes' || 'single' }}-${{ inputs.once && 'once' || 'both' }}-${{ inputs.lane || 'l0' }}-${{ inputs.gate1_baseline && 'g1base' || 'g1cur' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bench:
+    if: ${{ inputs.bench == 'startup' || inputs.bench == 'jank' || inputs.bench == 'profile' || inputs.bench == 'restore' }}
+    uses: ./.github/workflows/macrobenchmark.yml
+    with:
+      what: ${{ inputs.bench }}
+
+  upgrade:
+    if: ${{ inputs.upgrade_from != '' && !(inputs.bench == 'startup' || inputs.bench == 'jank' || inputs.bench == 'profile' || inputs.bench == 'restore') }}
+    uses: ./.github/workflows/upgrade-check.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      from: ${{ inputs.upgrade_from }}
+      new_apk_run: ${{ inputs.upgrade_apk_run }}
+      tv: ${{ inputs.tv }}
+    secrets: inherit
+
+  emulator:
+    if: ${{ inputs.upgrade_from == '' && !(inputs.bench == 'startup' || inputs.bench == 'jank' || inputs.bench == 'profile' || inputs.bench == 'restore') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards || '[1]') }}
+        # G12 X9: tv=true swaps the two phones for one Android TV box at the TV app's minSdk.
+        device: ${{ fromJSON(inputs.tv && inputs.tv_api == '34' && '[{"name":"tv-api34","api":34,"target":"android-tv","arch":"x86","profile":"tv_1080p","ram":"4096M","heap":"512M","flavor":"Tv"}]' || inputs.tv && '[{"name":"tv-api24","api":24,"target":"android-tv","arch":"x86","profile":"tv_1080p","ram":"2048M","heap":"256M","flavor":"Tv"}]' || inputs.minsdk && '[{"name":"api28","api":28,"target":"google_apis","arch":"x86_64","profile":"pixel_3a","ram":"2048M","heap":"256M","flavor":"Mobile"}]' || inputs.phone == 'api29' && '[{"name":"api29","api":29,"target":"google_apis","arch":"x86_64","profile":"pixel_3a","ram":"2048M","heap":"256M","flavor":"Mobile"}]' || inputs.phone == 'api33-lowram' && '[{"name":"api33-lowram","api":33,"target":"google_apis","arch":"x86_64","profile":"pixel_3a","ram":"2048M","heap":"192M","flavor":"Mobile"}]' || inputs.phone == 'api36' && '[{"name":"api36","api":36,"target":"google_apis","arch":"x86_64","profile":"pixel_6","ram":"4096M","heap":"512M","flavor":"Mobile"}]' || '[{"name":"api33-lowram","api":33,"target":"google_apis","arch":"x86_64","profile":"pixel_3a","ram":"2048M","heap":"192M","flavor":"Mobile"},{"name":"api36","api":36,"target":"google_apis","arch":"x86_64","profile":"pixel_6","ram":"4096M","heap":"512M","flavor":"Mobile"}]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with: { distribution: temurin, java-version: "21.0.13" }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Build APKs
+        # F-02: Telegram keys from repo secrets (blank on forks = Telegram hidden); never echoed.
+        env:
+          YUMEIRO_TG_API_ID: ${{ secrets.YUMEIRO_TG_API_ID }}
+          YUMEIRO_TG_API_HASH: ${{ secrets.YUMEIRO_TG_API_HASH }}
+        run: ./gradlew --no-daemon assemble${{ matrix.device.flavor }}Debug assemble${{ matrix.device.flavor }}DebugAndroidTest
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          # F-02: scripts/device-check.sh runs `gradlew install...` again, which rebuilds BuildConfig; without the
+          # keys here the installed build had none (device run 44875721952). Never echoed.
+          YUMEIRO_TG_API_ID: ${{ secrets.YUMEIRO_TG_API_ID }}
+          YUMEIRO_TG_API_HASH: ${{ secrets.YUMEIRO_TG_API_HASH }}
+          TEST_FILTER: ${{ github.event.inputs.test || (inputs.tv && 'dev.asfakul.yumeiro.HomeNavigationDeviceTest,dev.asfakul.yumeiro.BackNavigationDeviceTest,dev.asfakul.yumeiro.StabilityStressDeviceTest' || '') }}
+          FLAVOR: ${{ matrix.device.flavor }}
+          REPEAT: ${{ github.event.inputs.repeat || '1' }}
+          HPROF: ${{ inputs.hprof && 'true' || 'false' }}
+          GATE1_BASELINE: ${{ inputs.gate1_baseline && 'true' || 'false' }}
+          PASSES: ${{ inputs.passes && 'true' || 'false' }}
+          PASSES_ONCE: ${{ inputs.once && 'true' || 'false' }}
+        with:
+          api-level: ${{ matrix.device.api }}
+          target: ${{ matrix.device.target }}
+          arch: ${{ matrix.device.arch }}
+          profile: ${{ matrix.device.profile }}
+          ram-size: ${{ matrix.device.ram }}
+          heap-size: ${{ matrix.device.heap }}
+          disable-animations: true
+          emulator-options: -no-window -gpu ${{ inputs.gpu || 'swiftshader_indirect' }} -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/device-check.sh
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-check-${{ matrix.device.name }}-${{ matrix.shard }}
+          path: |
+            stress/
+            logcat.txt
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+      - name: Fail if tests failed
+        run: test ! -f failed.txt

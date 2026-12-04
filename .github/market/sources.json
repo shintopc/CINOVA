@@ -1,0 +1,32 @@
+{
+  "comment": "Playlist Market catalog. The 'Playlist market' workflow (.github/workflows/playlist-market.yml) reads this file every 3 days, discovers more IPTV playlists on GitHub, repairs and validates them, and publishes them to the 'market' branch (market/index.json). The app's Market page reads that index. 'playlists' = curated single files, 'repos' = repositories scanned for .m3u/.m3u8 files, 'search' = GitHub repository searches for new sources.",
+  "limits": { "maxEntries": 400, "maxFileBytes": 25000000, "minChannels": 3, "healthSamples": 8 },
+  "playlists": [
+    { "id": "zilla_combined", "name": "IPTV Scraper Zilla", "category": "Global TV", "description": "Combined free TV from Pluto, Plex, Samsung TV Plus, LG, Roku, Xumo, Tubi and more", "repo": "abusaeeidx/IPTV-Scraper-Zilla", "url": "https://raw.githubusercontent.com/abusaeeidx/IPTV-Scraper-Zilla/main/combined-playlist.m3u" },
+    { "id": "movies_bangla", "name": "Bangla Movies", "category": "Movies", "description": "Auto-updated movie collection", "repo": "abusaeeidx/Movie-Playlist-Auto-update", "url": "https://raw.githubusercontent.com/abusaeeidx/Movie-Playlist-Auto-update/main/Bangla_Movies.m3u" },
+    { "id": "bdxtv_events", "name": "BDxTV Live Events", "category": "Live events", "description": "Live sports and event streams", "repo": "abusaeeidx/BDxTV", "url": "https://raw.githubusercontent.com/abusaeeidx/BDxTV/main/strmcntr.m3u" },
+    { "id": "yupptv", "name": "YuppTV", "category": "Indian TV", "description": "YuppTV channels", "repo": "abusaeeidx/Yupptv-Playlist", "url": "https://raw.githubusercontent.com/abusaeeidx/Yupptv-Playlist/main/playlist.m3u" },
+    { "id": "tsports", "name": "T Sports", "category": "Sports", "description": "T Sports (Bangladesh) live", "repo": "abusaeeidx/T-Sports-Playlist-Auto-Update", "url": "https://raw.githubusercontent.com/abusaeeidx/T-Sports-Playlist-Auto-Update/main/combine_playlist.m3u" },
+    { "id": "crichd", "name": "CricHD", "category": "Sports", "description": "Cricket streams", "repo": "abusaeeidx/CricHD-Scraper-V2", "url": "https://raw.githubusercontent.com/abusaeeidx/CricHD-Scraper-V2/main/playlist.m3u" },
+    { "id": "crestsport", "name": "CrestSport Collection", "category": "Sports", "description": "Sports channels collection", "repo": "abusaeeidx/CrestSport-IPTV-Collection", "url": "https://raw.githubusercontent.com/abusaeeidx/CrestSport-IPTV-Collection/main/default.m3u" },
+    { "id": "mrgify_bdix", "name": "Mrgify BDIX", "category": "Bangladesh", "description": "BDIX IPTV channels (Bangladesh)", "repo": "abusaeeidx/Mrgify-BDIX-IPTV", "url": "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u" },
+    { "id": "free_tv", "name": "Free-TV", "category": "Global TV", "description": "Curated free-to-air channels from around the world", "repo": "Free-TV/IPTV", "url": "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8" }
+  ],
+  "repos": [
+    { "repo": "iptv-org/iptv", "paths": ["streams/"], "category": "Country", "namePrefix": "iptv-org", "max": 340, "countryFiles": true, "fillFromIptvOrg": true }
+  ],
+  "search": {
+    "queries": [
+      "topic:iptv-playlist",
+      "topic:m3u-playlist",
+      "topic:iptv topic:m3u",
+      "topic:bdix-iptv",
+      "topic:iptv-m3u"
+    ],
+    "minStars": 15,
+    "pushedWithinDays": 45,
+    "maxRepos": 20,
+    "filesPerRepo": 3,
+    "exclude": ["iptv-org/iptv", "iptv-org/database", "iptv-org/epg"]
+  }
+}

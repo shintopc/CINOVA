@@ -4,7 +4,7 @@
 set -euo pipefail
 
 version="$1"; code="$2"; prev="${3:-}"; apk="$4"; sha="$5"
-repo="${GITHUB_REPOSITORY:-siamform/yumeiro}"
+repo="${GITHUB_REPOSITORY:-shintopc/CINOVA}"
 server="${GITHUB_SERVER_URL:-https://github.com}"
 
 range="HEAD"; [ -n "$prev" ] && range="$prev..HEAD"
@@ -27,7 +27,7 @@ while IFS=$'\x1f' read -r subject short author; do
   bucket[$section]+="- ${msg^} ([\`$short\`]($server/$repo/commit/$short)) — $author"$'\n'
 done < <(git log "$range" --no-merges --format="%s%x1f%h%x1f%an")
 
-echo "## Yumeiro v$version"
+echo "## CINOVA v$version"
 echo
 # The written notes for this version in CHANGELOG.md win over the commit list. v1.9.0 had 1,150 commits since
 # v1.8.1 and the commit list passed GitHub's 125,000-character limit for a release body (run 44694112925).

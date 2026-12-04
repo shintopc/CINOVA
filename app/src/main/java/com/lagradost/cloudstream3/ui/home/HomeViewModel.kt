@@ -5,7 +5,7 @@ package com.lagradost.cloudstream3.ui.home
 import androidx.lifecycle.ViewModel
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.utils.DataStoreHelper
-import dev.asfakul.yumeiro.online.OnlineHistory
+import com.shintopc.cinova.online.OnlineHistory
 
 // Precompiled once (never during composition, scrolling or per call): see docs/STABILITY-R15.md.
 private val RX_HOMEVIEWMODEL_1 = Regex("""(?i)\bE(?:p(?:isode)?)?\s*(\d+)""")

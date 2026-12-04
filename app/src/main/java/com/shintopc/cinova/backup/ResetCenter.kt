@@ -1,0 +1,118 @@
+/*
+ * Yumeiro — Copyright (C) 2026 siamform
+ * Licensed under the GNU General Public License v3.0 or later. See LICENSE and TRADEMARKS.md.
+ * Do not remove or alter this notice.
+ */
+package com.shintopc.cinova.backup
+
+import android.app.ActivityManager
+import android.content.Context
+import android.webkit.CookieManager
+import com.shintopc.cinova.network.NetworkClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Reset options, from gentle to complete. Cache and cookies are cleared on the spot; resets that
+ * touch data the app holds in memory (history, settings, extensions) are staged and applied at
+ * the next launch by [PendingRestore], the same safe path a restore takes. Every reset offers a
+ * backup first.
+ */
+object ResetCenter {
+    enum class Scope(val id: String, val label: String, val hint: String, val needsRestart: Boolean) {
+        CACHE("cache", "Clear cache", "Saved pages, posters and temporary files. Everything loads fresh once", false),
+        COOKIES("cookies", "Clear cookies", "Website sign-ins and Cloudflare checks. Some sources may ask for a check again", false),
+        HISTORY("history", "Clear watch and search history", "Continue watching, recent searches, play counts", true),
+        SETTINGS("settings", "Reset settings", "Every switch back to default. Your library, sources and extensions stay", true),
+        EXTENSIONS("extensions", "Remove all extensions and sources", "Extensions, repositories, playlists, servers, add-ons", true),
+    }
+
+    fun labelOf(id: String) = Scope.entries.firstOrNull { it.id == id }?.label?.lowercase() ?: id
+
+    private val historyFiles = listOf("online_history.json", com.shintopc.cinova.player.LastPlayed.QUEUE_FILE) // G6-QP: Continue queue
+    private val sourceDirs = listOf("extensions", "tachiyomi", "js", "stremio", "streams", "servers")
+
+    /** Clears caches now; returns the bytes freed. */
+    suspend fun clearCache(context: Context): Long = withContext(Dispatchers.IO) {
+        val c = context.applicationContext
+        var freed = 0L
+        listOfNotNull(c.cacheDir, c.externalCacheDir, c.codeCacheDir.takeIf { false }).forEach { root ->
+            root.listFiles()?.forEach { f -> freed += sizeOf(f); f.deleteRecursively() }
+        }
+        runCatching { com.shintopc.cinova.cache.DataCache.clearMemory() }
+        runCatching { com.shintopc.cinova.sources.manga.MangaTranslate.clear(c) } // F-11: in-memory page translations too
+        freed
+    }
+
+    fun clearCookies() {
+        NetworkClient.cookies.clear()
+        // WebView's cookie store wants the main thread on some Android versions.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush() }
+        }
+    }
+
+    fun sizeOf(f: File): Long = if (f.isFile) f.length() else f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    suspend fun cacheBytes(context: Context): Long = withContext(Dispatchers.IO) {
+        listOfNotNull(context.cacheDir, context.externalCacheDir).sumOf { sizeOf(it) }
+    }
+
+    /** Stages the data resets for the next launch. The caller makes a safety backup first, then restarts. */
+    fun stage(context: Context, scopes: Set<Scope>) {
+        scopes.filter { !it.needsRestart }.forEach { s -> if (s == Scope.COOKIES) clearCookies() }
+        val staged = scopes.filter { it.needsRestart }.map { it.id }.toSet()
+        if (staged.isNotEmpty()) PendingRestore.writePlan(context, PendingRestore.Plan(reset = staged))
+    }
+
+    /** Runs at launch, before anything loads (from [PendingRestore]). */
+    internal fun applyNow(context: Context, ids: Set<String>) {
+        val files = context.filesDir
+        // R17 (G9 S24): both resets go value by value through [PrefSections]. Before, "Reset
+        // settings" cleared whole files, so playlists, favourites and resume points kept in the
+        // player's files went with the switches, and the history reset left device resume points,
+        // recently played songs, Jump back in and online searches behind.
+        val prefNames = Backup.prefsDir(context).listFiles()?.filter { it.extension == "xml" }?.map { it.nameWithoutExtension }
+            ?.filter { Backup.prefIncluded(it) }.orEmpty()
+        if ("history" in ids) {
+            historyFiles.forEach { File(files, it).delete() }
+            File(files, "profiles").listFiles()?.forEach { dir -> historyFiles.forEach { File(dir, it).delete() } } // PR-1
+            prefNames.forEach { name -> removeWhere(context, name) { k -> PrefSections.isHistory(name, k) } }
+        }
+        if ("extensions" in ids) {
+            sourceDirs.forEach { d -> File(files, d).walkBottomUp().forEach { it.setWritable(true); it.delete() } }
+            context.getSharedPreferences("tachiyomi_bridge", Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences("provider_overrides", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        if ("settings" in ids) {
+            // Library, sources and device-bound files (never in [prefNames]) survive; so do the
+            // first-run guides, which would otherwise run again.
+            val keep = setOf("setup_guide", "starter_extensions")
+            prefNames.filter { it !in keep }.forEach { name ->
+                removeWhere(context, name) { k -> PrefSections.sectionOf(name, k) == Backup.Section.SETTINGS }
+            }
+            // NBUG-13: the proxy settings went with mt_network; its sealed password goes too.
+            context.getSharedPreferences(com.shintopc.cinova.network.AppProxy.SECRET_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    private fun removeWhere(context: Context, name: String, test: (String) -> Boolean) {
+        val p = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val gone = p.all.keys.filter(test)
+        if (gone.isEmpty()) return
+        val ed = p.edit()
+        gone.forEach { ed.remove(it) }
+        ed.commit()
+    }
+
+    /** Erases everything, like a fresh install (Android closes the app). */
+    fun eraseEverything(context: Context) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am?.clearApplicationUserData() != true) {
+            // Fallback (should not happen): wipe our folders and restart.
+            listOf(context.filesDir, context.cacheDir, Backup.prefsDir(context)).forEach { d -> d.listFiles()?.forEach { it.deleteRecursively() } }
+            Restart.now(context)
+        }
+    }
+}

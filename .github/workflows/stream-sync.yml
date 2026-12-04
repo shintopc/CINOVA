@@ -56,20 +56,18 @@ jobs:
       # E2 / ADR-055: curated, probed Live TV per country (out/curated/). Off until the
       # repository variable YUMEIRO_CURATED_LIVE is "true" (kill switch: unset it).
       - name: Curate and probe Live TV
-        if: ${{ vars.YUMEIRO_CURATED_LIVE == 'true' || inputs.dry_run }}
+        if: ${{ vars.CINOVA_CURATED_LIVE == 'true' || inputs.dry_run }}
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_curate_live.py'
           python3 .github/scripts/curate_live.py out
 
-      # E2-ALL (owner 2026-11-22): "Yumeiro Live", one all-in-one list from iptv-org, probed every run,
-      # 3-strike dead-stream remover (out/live/state.json). On by default; kill switch: set the
-      # repository variable YUMEIRO_LIVE_ALL to "false". A failed build keeps the previous list.
-      - name: Build and check Yumeiro Live
-        if: ${{ vars.YUMEIRO_LIVE_ALL != 'false' }}
+      # CINOVA Live: one all-in-one list from iptv-org, probed every run.
+      - name: Build and check CINOVA Live
+        if: ${{ vars.CINOVA_LIVE_ALL != 'false' }}
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_build_live_all.py'
-          python3 .github/scripts/build_live_all.py out || echo "::warning::Yumeiro Live build failed; the previous list stays"
-          [ -f out/live/report.json ] && { echo "### Yumeiro Live"; cat out/live/report.json; } >> "$GITHUB_STEP_SUMMARY" || true
+          python3 .github/scripts/build_live_all.py out || echo "::warning::CINOVA Live build failed; the previous list stays"
+          [ -f out/live/report.json ] && { echo "### CINOVA Live"; cat out/live/report.json; } >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload curated lists (dry run)
         if: ${{ inputs.dry_run }}
@@ -103,7 +101,7 @@ jobs:
 
           Mirrored every 3 days by the `Stream playlist sync` workflow from the sources in
           `.github/streams/sources.json` on `main`. Do not edit by hand; this branch is
-          rewritten on every sync. The Yumeiro app reads `index.json`.
+          rewritten on every sync. The CINOVA app reads `index.json`.
           MD
           sed -i 's/^          //' README.md
           git init -q -b streams

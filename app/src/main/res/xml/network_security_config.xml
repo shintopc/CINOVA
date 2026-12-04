@@ -25,7 +25,6 @@
         <domain includeSubdomains="true">audioscrobbler.com</domain>
         <domain includeSubdomains="true">last.fm</domain>
         <domain includeSubdomains="true">lrclib.net</domain>
-        <domain includeSubdomains="true">yumeiro.click</domain>
         <!-- Account sign-in and token hosts: a token must never travel over plain HTTP. -->
         <domain includeSubdomains="true">trakt.tv</domain>
         <domain includeSubdomains="true">anilist.co</domain>

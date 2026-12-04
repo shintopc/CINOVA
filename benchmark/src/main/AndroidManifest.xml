@@ -2,6 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Package visibility (API 30+): the benchmark starts and inspects the preview app. -->
     <queries>
-        <package android:name="dev.asfakul.yumeiro.preview" />
+        <package android:name="com.shintopc.cinova.preview" />
     </queries>
 </manifest>

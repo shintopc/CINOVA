@@ -7,7 +7,7 @@ set -euo pipefail
 run=$1; out=${2:-docs/evidence/final/apk-check-$run.txt}
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=/tmp/apk-$run; rm -rf "$dir"; mkdir -p "$dir"
-gh run download "$run" -R siamform/yumeiro -n yumeiro-review-apk -D "$dir/art" >/dev/null
+gh run download "$run" -R "${GITHUB_REPOSITORY:-shintopc/CINOVA}" -n cinova-review-apk -D "$dir/art" >/dev/null
 {
   echo "# APK checks for run $run ($(date -u +%FT%TZ))"
   (cd "$dir/art" && ls -1 && echo "-- sha256sum -c SHA256SUMS.txt" && sha256sum -c SHA256SUMS.txt)

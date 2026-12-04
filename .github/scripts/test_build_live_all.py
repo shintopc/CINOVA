@@ -74,7 +74,7 @@ class BuildLiveAllTest(unittest.TestCase):
             idx = json.load(open(os.path.join(out, "index.json")))
             self.assertEqual([p["id"] for p in idx["playlists"]], ["mrgify_bdix", la.ID])
             e = idx["playlists"][1]
-            self.assertEqual(e["url"], "https://raw.githubusercontent.com/siamform/yumeiro/streams/playlists/yumeiro_live.m3u")
+            self.assertEqual(e["url"], "https://raw.githubusercontent.com/shintopc/CINOVA/streams/playlists/yumeiro_live.m3u")
             self.assertEqual(e["channels"], 122)
             self.assertTrue(os.path.exists(os.path.join(out, "playlists", "yumeiro_live.m3u")))
             self.assertIn("streams", json.load(open(os.path.join(out, "live", "state.json"))))

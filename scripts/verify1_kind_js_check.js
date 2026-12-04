@@ -4,7 +4,7 @@ const { JSDOM } = require('jsdom');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(root, 'app/src/main/java/dev/asfakul/yumeiro/online/ExtensionCheckWindows.kt'), 'utf8');
+const src = fs.readFileSync(path.join(root, 'app/src/main/java/com/shintopc/cinova/online/ExtensionCheckWindows.kt'), 'utf8');
 const block = src.split('const val KIND_JS =')[1].split('\n\n')[0];
 const js = [...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]).join('').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
 const cases = [

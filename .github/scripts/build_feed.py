@@ -7,7 +7,7 @@ Usage: build_feed.py <out_dir>
 workflow's read-only GITHUB_TOKEN:
   - extensions/index.json on the 'extensions' branch -> "N new extensions"
   - index.json on the 'market' branch                -> "N new stream playlists"
-  - published GitHub releases                        -> "Yumeiro vX is out"
+  - published GitHub releases                        -> "CINOVA vX is out"
   - .github/feed/announcements.json on main          -> hand-written news
 The first run only records a baseline (plus the latest release and announcements),
 so users are never flooded. Only the newest MAX_ITEMS items are kept.
@@ -21,7 +21,7 @@ import sys
 import urllib.request
 
 MAX_ITEMS = 50
-REPO = os.environ.get("GITHUB_REPOSITORY", "siamform/yumeiro")
+REPO = os.environ.get("GITHUB_REPOSITORY", "shintopc/CINOVA")
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
 ACTIONS = {"update", "extensions", "market", "streams", "support"}
 
@@ -133,7 +133,7 @@ def main():
     for r in (rels[:1] if first else rels):
         tag = r.get("tag_name", "")
         if tag and tag not in state.get("releases", []):
-            add({"id": f"release-{tag}", "kind": "release", "title": f"Yumeiro {tag} is out",
+            add({"id": f"release-{tag}", "kind": "release", "title": f"CINOVA {tag} is out",
                  "body": clean(r.get("body") or r.get("name"), 280) or "A new version is ready.",
                  "at": r.get("published_at") or stamp, "link": "update"})
     state["releases"] = sorted({*state.get("releases", []), *[r.get("tag_name") for r in rels if r.get("tag_name")]})[-30:]

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONFIG = os.path.join(ROOT, ".github", "streams", "curated.json")
 API = "https://iptv-org.github.io/api"
-UA = "Mozilla/5.0 (Linux; Android 14) Yumeiro-live-probe/1.0"
+UA = "Mozilla/5.0 (Linux; Android 14) CINOVA-live-probe/1.0"
 PROBE_TIMEOUT = 8
 PROBE_BYTES = 64 * 1024
 QUALITY = re.compile(r"(\d+)p")

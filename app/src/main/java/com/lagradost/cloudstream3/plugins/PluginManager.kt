@@ -5,10 +5,10 @@ import android.content.Context
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
-import dev.asfakul.yumeiro.online.ExtensionManager
-import dev.asfakul.yumeiro.online.ExtensionSources
-import dev.asfakul.yumeiro.online.InstalledExtension
-import dev.asfakul.yumeiro.online.RemoteExtension
+import com.shintopc.cinova.online.ExtensionManager
+import com.shintopc.cinova.online.ExtensionSources
+import com.shintopc.cinova.online.InstalledExtension
+import com.shintopc.cinova.online.RemoteExtension
 import java.io.File
 
 /** An installed extension (CloudStream-compatible). */
@@ -74,14 +74,14 @@ object PluginManager {
                 repoUrl = repositoryUrl, repoName = runCatching { ExtensionSources.fetchRepo(repositoryUrl).name }.getOrDefault(repositoryUrl),
                 origin = "community",
             ),
-            dev.asfakul.yumeiro.online.ExtensionReview.Mode.IF_RISKY,
+            com.shintopc.cinova.online.ExtensionReview.Mode.IF_RISKY,
         )
         true
     }.getOrDefault(false)
 
     suspend fun downloadPlugin(
         activity: Activity, pluginUrl: String, pluginHash: String?, internalName: String, file: File, loadPlugin: Boolean,
-    ): Boolean = runCatching { ExtensionManager.installFromUrl(activity.applicationContext, pluginUrl, dev.asfakul.yumeiro.online.ExtensionReview.Mode.IF_RISKY); true }.getOrDefault(false)
+    ): Boolean = runCatching { ExtensionManager.installFromUrl(activity.applicationContext, pluginUrl, com.shintopc.cinova.online.ExtensionReview.Mode.IF_RISKY); true }.getOrDefault(false)
 
     suspend fun deletePlugin(file: File): Boolean {
         val c = ctx ?: return false

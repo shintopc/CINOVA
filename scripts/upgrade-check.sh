@@ -9,7 +9,7 @@
 #      no welcome guide again, the clip's saved position kept and resumed, no crash in our process.
 # Output: upgrade/ (snapshots, ui dumps, screenshots, logcat) and UPGRADE_* lines in the log.
 set -u
-P=dev.asfakul.yumeiro
+P=com.shintopc.cinova
 OLD=${OLD_APK:-old.apk}
 NEW=${NEW_APK:-new.apk}
 # TV builds start from the Leanback launcher; phones from the normal one.

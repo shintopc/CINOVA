@@ -1,37 +1,33 @@
-Yumeiro
-Copyright (C) 2026 siamform
+CINOVA
+Copyright (C) 2026 Shinto PC (shintopc)
+Based on Yumeiro — Copyright (C) 2026 siamform
 
-This program is free software: you can redistribute it and/or modify it under the terms of the
-GNU General Public License as published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version. See LICENSE.
+CINOVA is an independent fork licensed under the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version. See LICENSE.
 
-Additional terms under GPL v3 section 7:
-  (b) Modified versions must preserve this notice and the author attribution shown in the app's
-      About / Developer section.
-  (c) Modified versions must be marked as changed and must not be represented as the original.
-  (e) No rights are granted to use the "Yumeiro" name, logo or icon; see TRADEMARKS.md.
+Additional terms preserved under GPL v3 section 7:
+  (b) Modified versions must preserve this notice and the upstream attribution shown in the app's About section.
+  (c) Modified versions must be marked as changed and must not be represented as the original upstream project.
+  (e) Downstream forks must not reuse protected upstream or CINOVA project names, logos, or icons; see TRADEMARKS.md.
+
+Changes made in CINOVA:
+  - Migrated Android applicationId, namespace, OAuth URI schemes, updater targets, CI/CD workflows, storage paths,
+    and brand visuals from Yumeiro (dev.asfakul.yumeiro) to independent CINOVA (com.shintopc.cinova).
+  - Removed built-in YouTube, novels, reading/manga tab, and Telegram features; added Regional Language filter and
+    Universal Source Repository Directory; integrated Google Cast (CastContext, CastMediaProxy, CastSubtitleServer)
+    and DLNA TV casting with Media3 playback.
 
 Third-party code included in this repository:
+  - Yumeiro upstream base — GPL-3.0 — https://github.com/siamform/yumeiro — Copyright (C) 2026 siamform
   - CloudStream plugin API (com.lagradost.cloudstream3) — GPL-3.0 — https://github.com/recloudstream/cloudstream
-    Files under app/src/main/java/com/lagradost/ are adapted from CloudStream and were modified by
-    siamform (2026) to run as a compatibility layer inside Yumeiro (GPL-3.0 section 5(a)).
-  - NewPipe Extractor — GPL-3.0 — https://github.com/TeamNewPipe/NewPipeExtractor
+    Files under app/src/main/java/com/lagradost/ are adapted from CloudStream and modified to run as a compatibility layer (GPL-3.0 section 5(a)).
   - Manrope and Unbounded fonts — SIL OFL 1.1 — see licenses/
   - Aniyomi source API and extensions-lib stubs (eu.kanade.tachiyomi.*, tachiyomi.*, mihon.*) —
     Apache-2.0 — https://github.com/aniyomiorg/aniyomi and https://github.com/mihonapp/mihon
-    Copyright the Aniyomi, Mihon and Tachiyomi open source projects. Files under
-    app/src/main/java/eu/, app/src/main/java/tachiyomi/ and app/src/main/java/mihon/ are taken from
-    those projects; some were trimmed by siamform (2026) so extension APKs can run inside Yumeiro.
-    License text: licenses/Apache-2.0.txt
+    Copyright the Aniyomi, Mihon and Tachiyomi open source projects. License text: licenses/Apache-2.0.txt
   - Mangayomi JavaScript runtime shims (app/src/main/assets/js/mangayomi_runtime.js) — Apache-2.0 —
-    https://github.com/kodjodevf/mangayomi — Copyright Moustapha Kodjo Amadou. Adapted by siamform (2026).
-  - LNReader novel plugin harness (app/src/main/assets/js/lnreader_harness.js) — GPL-3.0 — from Zangetsu,
-    https://github.com/Spyou/Zangetsu (commit 4aae490). Changed by siamform (2026): requests go through Kotlin.
-  - Bundled JavaScript in app/src/main/assets/js/lnreader_cheerio.js (built by Zangetsu): cheerio (MIT),
-    htmlparser2 / domhandler / domutils / entities (BSD-2-Clause), dayjs (MIT), @noble/ciphers (MIT).
-    LNReader plugins themselves are downloaded by the user from repositories they add (not included).
-  - AdChain link-shortener walk (app/src/main/java/dev/asfakul/yumeiro/adchain/) — adapted by siamform (2026)
-    from the contribution at https://github.com/wanxtaexe-ai/legendary-octo-fishstick (yumeiro-adchain).
+    https://github.com/kodjodevf/mangayomi — Copyright Moustapha Kodjo Amadou.
+  - AdChain link-shortener walk (app/src/main/java/com/shintopc/cinova/adchain/) — GPL-3.0.
   - Kitsu public OAuth client id, as published in Aniyomi's Kitsu tracker — Apache-2.0.
   - Libraries used at runtime (not vendored): quickjs-kt (Apache-2.0, https://github.com/dokar3/quickjs-kt),
     smbj (Apache-2.0, https://github.com/hierynomus/smbj), NanoHTTPD (BSD-3-Clause),

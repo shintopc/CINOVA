@@ -1,4 +1,4 @@
-# GATE-1-FTL: the GATE-1 walk (GateOneFtlSuite) on real phones in Firebase Test Lab, project yumeiro-ab29e.
+# GATE-1-FTL: the GATE-1 walk on real phones in Firebase Test Lab (configure CINOVA_GCP_PROJECT in CI variables).
 # Manual only (workflow_dispatch). Spark quota: 5 physical-device runs a day; each device x variant is one
 # run, so the default (2 phones x current + baseline) uses 4. Needs repo secret FIREBASE_SERVICE_ACCOUNT_JSON
 # with the Editor role (or Firebase Test Lab Admin + Storage Object Admin) and the Cloud Testing API and
@@ -36,8 +36,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Build APKs
         env:
-          YUMEIRO_TG_API_ID: ${{ secrets.YUMEIRO_TG_API_ID }}
-          YUMEIRO_TG_API_HASH: ${{ secrets.YUMEIRO_TG_API_HASH }}
+          CINOVA_TG_API_ID: ${{ secrets.CINOVA_TG_API_ID }}
+          CINOVA_TG_API_HASH: ${{ secrets.CINOVA_TG_API_HASH }}
         run: ./gradlew --no-daemon assembleMobileDebug assembleMobileDebugAndroidTest
       - name: Google Cloud CLI
         run: |
@@ -52,7 +52,7 @@ jobs:
           test -n "$SA" || { echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON is not set"; exit 1; }
           umask 077; printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
-          gcloud config set project yumeiro-ab29e --quiet
+          gcloud config set project "${{ vars.CINOVA_FIREBASE_PROJECT }}" --quiet
       - name: Run the gate in Test Lab
         env:
           MODELS: ${{ inputs.models }}

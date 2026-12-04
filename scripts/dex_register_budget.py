@@ -6,7 +6,7 @@ R8 emitted invalid register types (ART "Verifier rejected class", the video play
 open) in VideoPlayerModalContent twice: FINAL-46 at 255 registers and FINAL-49 at 262. Methods
 over 255 registers need the /from16 and /range spill forms where that bug lives, so the budget is
 a hard limit on our own code. Our methods are found by the Compose trace key string
-"dev.asfakul.yumeiro.<function> (<File>.kt:<line>)" kept in release builds.
+"com.shintopc.cinova.<function> (<File>.kt:<line>)" kept in release builds.
 
 Usage: dex_register_budget.py <apk> [limit]
 """
@@ -22,7 +22,7 @@ try:  # androguard logs every parsed map item at DEBUG through loguru
 except Exception:  # pragma: no cover
     pass
 
-KEY = re.compile(r'"(dev\.asfakul\.yumeiro\.[^"]* \([A-Za-z0-9_]+\.kt:\d+\))"')
+KEY = re.compile(r'"(com\.shintopc\.cinova\.[^"]* \([A-Za-z0-9_]+\.kt:\d+\))"')
 
 
 def main() -> int:

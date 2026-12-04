@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.network.interceptor
 
 import android.webkit.CookieManager
-import dev.asfakul.yumeiro.online.web.BrowserCheck
+import com.shintopc.cinova.online.web.BrowserCheck
 import okhttp3.Interceptor
 import okhttp3.Response
 

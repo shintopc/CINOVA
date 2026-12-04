@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static link audit for CloudStream extensions (.cs3) against a built Yumeiro APK.
+"""Static link audit for CloudStream extensions (.cs3) against a built CINOVA APK.
 
 For every .cs3 in a folder, reads the plugin's own dex files, collects every class and
 member it references, and reports those that neither the plugin, the Android platform nor

@@ -43,8 +43,8 @@ val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKe
 // ---------------------------------------------------------------------------------------------
 // In-app updater configuration (GitHub Releases)
 // ---------------------------------------------------------------------------------------------
-val updateRepoOwner = secret("MT_UPDATE_REPO_OWNER", "updateRepoOwner") ?: "siamform"
-val updateRepoName = secret("MT_UPDATE_REPO_NAME", "updateRepoName") ?: "yumeiro"
+val updateRepoOwner = secret("MT_UPDATE_REPO_OWNER", "updateRepoOwner") ?: "shintopc"
+val updateRepoName = secret("MT_UPDATE_REPO_NAME", "updateRepoName") ?: "CINOVA"
 
 // Optional read-only token so the updater keeps working once the repository becomes private.
 // It is injected at build time only (never committed) and lightly obfuscated in the binary.
@@ -89,40 +89,46 @@ fun fcmFromJson(pkg: String): Pair<String, String>? {
 }
 fun fcmProp(prop: String, env: String): String = providers.gradleProperty(prop).orNull ?: System.getenv(env) ?: ""
 val fcmProjectInfo = fcmJson?.get("project_info") as? Map<*, *>
-val fcmProjectId: String = fcmSafe(fcmProp("fcmProjectId", "YUMEIRO_FCM_PROJECT_ID").ifBlank { fcmProjectInfo?.get("project_id") as? String ?: "" })
-val fcmSenderId: String = fcmSafe(fcmProp("fcmSenderId", "YUMEIRO_FCM_SENDER_ID").ifBlank { fcmProjectInfo?.get("project_number") as? String ?: "" })
+val fcmProjectId: String = fcmSafe(fcmProp("fcmProjectId", "CINOVA_FCM_PROJECT_ID").ifBlank { fcmProp("fcmProjectId", "YUMEIRO_FCM_PROJECT_ID") }.ifBlank { fcmProjectInfo?.get("project_id") as? String ?: "" })
+val fcmSenderId: String = fcmSafe(fcmProp("fcmSenderId", "CINOVA_FCM_SENDER_ID").ifBlank { fcmProp("fcmSenderId", "YUMEIRO_FCM_SENDER_ID") }.ifBlank { fcmProjectInfo?.get("project_number") as? String ?: "" })
 /** (appId, apiKey) for a package; props/env override the JSON, so CI needs no file. */
 fun fcmClient(pkg: String, suffix: String): Pair<String, String> {
   // A Firebase project often registers only the store package. Preview/debug builds then reuse that
   // client (same project, same key): their topics are channel-prefixed (`preview-…`, `debug-…`), so a
   // test build never receives or sends real-user broadcasts. A dedicated client always wins.
-  val json = fcmFromJson(pkg) ?: fcmFromJson("dev.asfakul.yumeiro")
-  val appId = fcmProp("fcmAppId$suffix", "YUMEIRO_FCM_APP_ID${suffix.uppercase().let { if (it.isEmpty()) "" else "_$it" }}").ifBlank { json?.first ?: "" }
-  val key = fcmProp("fcmApiKey", "YUMEIRO_FCM_API_KEY").ifBlank { json?.second ?: "" }
+  val json = fcmFromJson(pkg) ?: fcmFromJson("com.shintopc.cinova")
+  val suffixEnv = suffix.uppercase().let { if (it.isEmpty()) "" else "_$it" }
+  val appId = fcmProp("fcmAppId$suffix", "CINOVA_FCM_APP_ID$suffixEnv")
+    .ifBlank { fcmProp("fcmAppId$suffix", "YUMEIRO_FCM_APP_ID$suffixEnv") }
+    .ifBlank { json?.first ?: "" }
+  val key = fcmProp("fcmApiKey", "CINOVA_FCM_API_KEY")
+    .ifBlank { fcmProp("fcmApiKey", "YUMEIRO_FCM_API_KEY") }
+    .ifBlank { json?.second ?: "" }
   return fcmSafe(appId) to fcmSafe(key)
 }
 
 fun buildConfigSafe(value: String): String = value.trim().filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }
 
-val yumeiroAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-val abiSplits = providers.gradleProperty("yumeiro.abiSplits").orNull == "true"
+val cinovaAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val abiSplits = providers.gradleProperty("cinova.abiSplits").orNull == "true" ||
+  providers.gradleProperty("yumeiro.abiSplits").orNull == "true"
 
 android {
-  namespace = "dev.asfakul.yumeiro"
+  namespace = "com.shintopc.cinova"
   compileSdk { version = release(37) }
 
   defaultConfig {
-    applicationId = "dev.asfakul.yumeiro"
-    // Round 13: phones need Android 9 (API 28); Yumeiro TV keeps Android 7.0 (API 24) for TV boxes
+    applicationId = "com.shintopc.cinova"
+    // Phones need Android 9 (API 28); CINOVA TV keeps Android 7.0 (API 24) for TV boxes
     // and Fire TV sticks (Fire OS 6 = Android 7.1), set on the tv flavor below. API 26–28 calls
     // stay guarded (OsCompat, PipController, Privacy); java.time is desugared.
     minSdk = 28
     targetSdk = 37 // Android 17
     versionCode = appVersionCode
     versionName = appVersionName
-    // Round 13: one universal APK with native code for every Android processor. With E3 ABI splits
-    // on (-Pyumeiro.abiSplits=true) the processors come from splits.abi instead (AGP rejects both).
-    if (!abiSplits) ndk { abiFilters += yumeiroAbis }
+    // One universal APK with native code for every Android processor. With ABI splits
+    // on (-Pcinova.abiSplits=true) the processors come from splits.abi instead (AGP rejects both).
+    if (!abiSplits) ndk { abiFilters += cinovaAbis }
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -152,12 +158,11 @@ android {
     // SEC-LFM (ADR-048): no Last.fm shared secret in the APK; Yumeiro Cloud signs the built-in key's calls.
     buildConfigField("String", "LRCLIB_APP_ID", "\"${optionalKey("lrclibAppId", "LRCLIB_APP_ID")}\"")
     buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"${optionalKey("opensubtitlesApiKey", "OPENSUBTITLES_API_KEY")}\"")
-    // F-02 login (owner decision 2026-11-21): Telegram app id / hash for TDLib sign-in. Repo secrets
-    // YUMEIRO_TG_API_ID / YUMEIRO_TG_API_HASH; blank = Telegram sign-in hidden. Never committed.
-    buildConfigField("String", "TG_API_ID", "\"${optionalKey("tgApiId", "YUMEIRO_TG_API_ID")}\"")
-    buildConfigField("String", "TG_API_HASH", "\"${optionalKey("tgApiHash", "YUMEIRO_TG_API_HASH")}\"")
-    // Yumeiro Cloud (server/): host of the tiny wake-up server. Blank turns the feature off.
-    buildConfigField("String", "CLOUD_HOST", "\"${(providers.gradleProperty("cloudHost").orNull ?: System.getenv("YUMEIRO_CLOUD_HOST") ?: "api.yumeiro.click").let(::buildConfigSafe)}\"")
+    // Telegram app id / hash (optional; blank keeps Telegram sign-in hidden). Never committed.
+    buildConfigField("String", "TG_API_ID", "\"${optionalKey("tgApiId", "CINOVA_TG_API_ID").ifBlank { optionalKey("tgApiId", "YUMEIRO_TG_API_ID") }}\"")
+    buildConfigField("String", "TG_API_HASH", "\"${optionalKey("tgApiHash", "CINOVA_TG_API_HASH").ifBlank { optionalKey("tgApiHash", "YUMEIRO_TG_API_HASH") }}\"")
+    // Optional self-hosted CINOVA Cloud Worker host; blank safely disables upstream/private cloud dependencies.
+    buildConfigField("String", "CLOUD_HOST", "\"${(providers.gradleProperty("cloudHost").orNull ?: System.getenv("CINOVA_CLOUD_HOST") ?: "").let(::buildConfigSafe)}\"")
 
     // Push (FCM). Per-build-type app id/key are set in buildTypes below.
     buildConfigField("String", "FCM_PROJECT_ID", "\"$fcmProjectId\"")
@@ -186,7 +191,7 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
       buildConfigField("boolean", "AUTO_UPDATE_CHECK", "true")
-      fcmClient("dev.asfakul.yumeiro", "").let { (id, key) ->
+      fcmClient("com.shintopc.cinova", "").let { (id, key) ->
         buildConfigField("String", "FCM_APP_ID", "\"$id\"")
         buildConfigField("String", "FCM_API_KEY", "\"$key\"")
       }
@@ -202,7 +207,7 @@ android {
       signingConfig = signingConfigs.getByName("debug")
       matchingFallbacks += listOf("release")
       buildConfigField("boolean", "AUTO_UPDATE_CHECK", "false")
-      fcmClient("dev.asfakul.yumeiro.preview", "Preview").let { (id, key) ->
+      fcmClient("com.shintopc.cinova.preview", "Preview").let { (id, key) ->
         buildConfigField("String", "FCM_APP_ID", "\"$id\"")
         buildConfigField("String", "FCM_API_KEY", "\"$key\"")
       }
@@ -217,7 +222,7 @@ android {
       applicationIdSuffix = ".debug"
       versionNameSuffix = "-debug"
       buildConfigField("boolean", "AUTO_UPDATE_CHECK", "false")
-      fcmClient("dev.asfakul.yumeiro.debug", "Debug").let { (id, key) ->
+      fcmClient("com.shintopc.cinova.debug", "Debug").let { (id, key) ->
         buildConfigField("String", "FCM_APP_ID", "\"$id\"")
         buildConfigField("String", "FCM_API_KEY", "\"$key\"")
       }
@@ -264,7 +269,7 @@ android {
     abi {
       isEnable = abiSplits
       reset()
-      include(*yumeiroAbis.toTypedArray())
+      include(*cinovaAbis.toTypedArray())
       isUniversalApk = true
     }
   }

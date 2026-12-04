@@ -1,18 +1,14 @@
-# Yumeiro name and logo
+# CINOVA Name & Identity
 
-The source code of Yumeiro is free software under the [GNU GPL v3](LICENSE). The licence covers the
-code — it does **not** grant rights to the project's identity.
+The source code of CINOVA is free software under the [GNU GPL v3](LICENSE). The licence covers the source code;
+it does not grant trademark rights to the **CINOVA** project identity.
 
-The name **"Yumeiro"**, the moon-and-play logo and the app icon are the identity of the official
-project by [@siamform](https://github.com/siamform). Under section 7(e) of the GPL v3 the
-licence does not grant permission to use them, so:
+The name **"CINOVA"**, the tagline **"YOUR ENTERTAINMENT UNIVERSE"**, the cinematic C/play emblem, and the package
+identity `com.shintopc.cinova` belong to the CINOVA project by Shinto PC ([@shintopc](https://github.com/shintopc/CINOVA)).
 
-- **Forks are welcome**, but a published fork must use a different name, a different icon and a
-  different `applicationId`, and must not present itself as the official Yumeiro.
-- **Do not re-upload the official APK** (or a re-signed copy of it) to app stores, Telegram
-  channels or mirror sites. Re-signed copies are detected by the app and labelled "Unofficial build".
-- You may use the name and logo to *refer* to the project (reviews, articles, videos, links).
+- **Forks are welcome** under GPL-3.0, provided downstream forks use a distinct name, app icon, and `applicationId`
+  (GPL-3.0 section 7(e)), while preserving required copyright notices in [NOTICE](NOTICE) and source files.
+- **Official builds**: [github.com/shintopc/CINOVA/releases](https://github.com/shintopc/CINOVA/releases).
 
-The only official downloads are the [GitHub Releases](https://github.com/siamform/yumeiro/releases)
-of this repository, signed with the certificate whose SHA-256 is published in
-[`.github/release-signing-cert.sha256`](.github/release-signing-cert.sha256).
+Note: Upstream **Yumeiro** name and moon-and-play logo remain the marks of upstream author `siamform`; CINOVA does not
+use upstream Yumeiro trademarks as its brand identity.

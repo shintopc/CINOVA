@@ -154,7 +154,7 @@ object DataStoreHelper {
     fun setAccount(account: Account) { selectedKeyIndex = account.keyIndex }
     fun setAccount(account: Account, showToast: Boolean) = setAccount(account)
     fun getDefaultAccount(context: Context): Account =
-        accounts.firstOrNull { it.keyIndex == 0 } ?: Account(keyIndex = 0, name = "Yumeiro", defaultImageIndex = 0)
+        accounts.firstOrNull { it.keyIndex == 0 } ?: Account(keyIndex = 0, name = "CINOVA", defaultImageIndex = 0)
     fun getAccounts(context: Context): List<Account> = accounts.toMutableList().apply {
         if (none { it.keyIndex == 0 }) add(0, getDefaultAccount(context))
     }

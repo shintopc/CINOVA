@@ -6,8 +6,8 @@
 -renamesourcefileattribute SourceFile
 
 # Manifest-declared components are kept automatically; keep updater receivers explicit for clarity.
--keep class dev.asfakul.yumeiro.update.DownloadCompleteReceiver { <init>(); }
--keep class dev.asfakul.yumeiro.update.InstallResultReceiver { <init>(); }
+-keep class com.shintopc.cinova.update.DownloadCompleteReceiver { <init>(); }
+-keep class com.shintopc.cinova.update.InstallResultReceiver { <init>(); }
 
 # ---- Online extensions (CloudStream .cs3 plugins) ----
 # Extensions are separate dex files compiled against the CloudStream library and its dependencies.
@@ -71,9 +71,11 @@
 -keep,allowoptimization class androidx.compose.runtime.**, androidx.compose.ui.**, androidx.compose.foundation.**, androidx.compose.material3.**, androidx.compose.material.**, androidx.compose.animation.** { public protected *; }
 -keep class androidx.constraintlayout.** { *; }
 -keep class com.google.android.material.** { *; }
--keep class dev.asfakul.yumeiro.online.web.** { *; }
+-keep class com.shintopc.cinova.online.web.** { *; }
 -keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
--keep class dev.asfakul.yumeiro.cast.CastOptionsProvider { <init>(); }
+-keep class com.shintopc.cinova.cast.** { *; }
+-keep class com.google.android.gms.cast.** { *; }
+-keep class androidx.mediarouter.** { *; }
 -dontwarn androidx.**
 -dontwarn com.google.android.material.**
 
@@ -106,11 +108,7 @@
 -keep class androidx.compose.ui.platform.ComposeView { *; }
 -keep class androidx.media3.common.Player { *; }
 -keep class androidx.media3.ui.PlayerView { *; }
--keep class androidx.mediarouter.app.MediaRouteChooserDialog { *; }
--keep class androidx.mediarouter.media.MediaRouteSelector { *; }
--keep class androidx.mediarouter.media.MediaRouteSelector$Builder { *; }
--keep class androidx.mediarouter.media.MediaRouter { *; }
--keep class androidx.mediarouter.media.MediaRouter$RouteInfo { *; }
+# Cast / MediaRouter classes kept above via -keep class androidx.mediarouter.** { *; }
 -keep class androidx.compose.runtime.internal.ComposableLambda* { *; }
 -keep class androidx.compose.runtime.Composer* { *; }
 
@@ -164,11 +162,11 @@
 -dontwarn javax.el.**
 -dontwarn org.slf4j.**
 # Our @Serializable models used by backup and the source bridges.
--keepclassmembers class dev.asfakul.yumeiro.** {
+-keepclassmembers class com.shintopc.cinova.** {
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep class dev.asfakul.yumeiro.widget.ContinueWidget { <init>(); }
+-keep class com.shintopc.cinova.widget.ContinueWidget { <init>(); }
 
 # NextLib FFmpeg decoders: JNI looks these up by name.
 -keep class io.github.anilbeesetti.nextlib.media3ext.ffdecoder.** { *; }

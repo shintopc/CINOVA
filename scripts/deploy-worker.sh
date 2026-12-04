@@ -39,7 +39,7 @@ has_column fcm_devices follows_v || need+=(0005_fcm_follows.sql)
 
 echo "Production D1: $(d1 'SELECT (SELECT count(*) FROM fcm_devices) fcm, (SELECT count(*) FROM devices) up, (SELECT count(*) FROM follows) follows, (SELECT count(*) FROM airing) airing')"
 echo "Migrations still needed (in order): ${need[*]:-none}"
-echo "Worker secrets present: $(curl -sf "$API/accounts/$ACCOUNT/workers/scripts/yumeiro-cloud/secrets" -H "$AUTH" | python3 -c 'import sys,json;print(sorted(s["name"] for s in json.load(sys.stdin)["result"]))')"
+echo "Worker secrets present: $(curl -sf "$API/accounts/$ACCOUNT/workers/scripts/cinova-cloud/secrets" -H "$AUTH" | python3 -c 'import sys,json;print(sorted(s["name"] for s in json.load(sys.stdin)["result"]))')"
 
 if [[ $GO -eq 0 ]]; then
   echo "Dry run only. Re-run with --go after the owner's go. Plan: migrations above, then 'wrangler deploy', then the Last.fm signing secrets (ADR-048)."
@@ -53,7 +53,7 @@ NODE_OPTIONS=--experimental-sqlite npm test    # the deploy stops if the Worker 
 npm run -s typecheck
 for m in "${need[@]}"; do
   echo "Applying $m"
-  npx wrangler d1 execute yumeiro --remote --file="migrations/$m"
+  npx wrangler d1 execute cinova --remote --file="migrations/$m"
 done
 npx wrangler deploy
 # SEC-LFM (ADR-048): Last.fm signs on the Worker, so the APK carries no shared secret. Values come from
@@ -68,4 +68,4 @@ if [[ -n "${TMDB_API_KEY:-}" ]]; then
   printf '%s' "$TMDB_API_KEY" | npx wrangler secret put TMDB_TOKEN >/dev/null
   echo "TMDB token set."
 fi
-echo "Deployed. Watch: npx wrangler tail yumeiro-cloud --format pretty (look for 'wake' queue sends after the next */10 cron)."
+echo "Deployed. Watch: npx wrangler tail cinova-cloud --format pretty (look for 'wake' queue sends after the next */10 cron)."

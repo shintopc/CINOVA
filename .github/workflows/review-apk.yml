@@ -37,8 +37,9 @@ jobs:
       - name: Build signed release APKs (same inputs as release.yml)
         env:
           MT_KEYSTORE_PASSWORD: ${{ secrets.MT_KEYSTORE_PASSWORD }}
-          MT_KEY_ALIAS: ${{ secrets.MT_KEY_ALIAS }}
-          MT_KEY_PASSWORD: ${{ secrets.MT_KEY_PASSWORD }}
+          MT_KEYSTORE_PASSWORD: ${{ secrets.CINOVA_KEYSTORE_PASSWORD }}
+          MT_KEY_ALIAS: ${{ secrets.CINOVA_KEY_ALIAS }}
+          MT_KEY_PASSWORD: ${{ secrets.CINOVA_KEY_PASSWORD }}
           ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
@@ -46,12 +47,12 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LRCLIB_APP_ID: ${{ secrets.LRCLIB_APP_ID }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-          YUMEIRO_TG_API_ID: ${{ secrets.YUMEIRO_TG_API_ID }}
-          YUMEIRO_TG_API_HASH: ${{ secrets.YUMEIRO_TG_API_HASH }}
-          YUMEIRO_FCM_PROJECT_ID: ${{ secrets.YUMEIRO_FCM_PROJECT_ID }}
-          YUMEIRO_FCM_SENDER_ID: ${{ secrets.YUMEIRO_FCM_SENDER_ID }}
-          YUMEIRO_FCM_API_KEY: ${{ secrets.YUMEIRO_FCM_API_KEY }}
-          YUMEIRO_FCM_APP_ID: ${{ secrets.YUMEIRO_FCM_APP_ID }}
+          CINOVA_TG_API_ID: ${{ secrets.CINOVA_TG_API_ID }}
+          CINOVA_TG_API_HASH: ${{ secrets.CINOVA_TG_API_HASH }}
+          CINOVA_FCM_PROJECT_ID: ${{ secrets.CINOVA_FCM_PROJECT_ID }}
+          CINOVA_FCM_SENDER_ID: ${{ secrets.CINOVA_FCM_SENDER_ID }}
+          CINOVA_FCM_API_KEY: ${{ secrets.CINOVA_FCM_API_KEY }}
+          CINOVA_FCM_APP_ID: ${{ secrets.CINOVA_FCM_APP_ID }}
           MT_UPDATER_TOKEN: ${{ github.event.repository.private && secrets.MT_UPDATER_TOKEN || '' }}
         # CI-MAVEN-404: run 44944975133 got "Could not find org.libtorrent4j:libtorrent4j:2.1.0-39" from
         # Maven Central although the artifact is published (HTTP 200 minutes later). Retry once, only for a
@@ -81,8 +82,8 @@ jobs:
           mkdir -p review
           SRC=$(ls app/build/outputs/apk/mobile/release/*.apk | grep -v unsigned | head -1)
           TV=$(ls app/build/outputs/apk/tv/release/*.apk | grep -v unsigned | head -1)
-          cp "$SRC" "review/yumeiro-$V-$H-review.apk"
-          cp "$TV" "review/yumeiro-tv-$V-$H-review.apk"
+          cp "$SRC" "review/cinova-$V-$H-review.apk"
+          cp "$TV" "review/cinova-tv-$V-$H-review.apk"
           for F in review/*.apk; do
             echo "== $F"
             "$BT/apksigner" verify --verbose --print-certs "$F" | grep -E "Verified using|Signer #1 certificate (DN|SHA-256)" | tee -a review/INTEGRITY.txt
@@ -111,6 +112,6 @@ jobs:
       - name: Upload review APKs (artifact only, not published)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: yumeiro-review-apk
+          name: cinova-review-apk
           path: review/
           retention-days: 30

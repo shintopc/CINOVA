@@ -8,7 +8,7 @@ adb logcat -c || true
 # sit above the app and swallow test input. Hide them; every ANR is still in logcat ("ANR in")
 # and /data/anr, which the evidence step below collects.
 adb shell settings put global hide_error_dialogs 1 || true
-FILTER="${TEST_FILTER:-dev.asfakul.yumeiro.StabilityStressDeviceTest,dev.asfakul.yumeiro.PlayerSwitchDeviceTest,dev.asfakul.yumeiro.OnlinePlaybackDeviceTest,dev.asfakul.yumeiro.SurfaceModeDeviceTest,dev.asfakul.yumeiro.ForceDownloadDeviceTest,dev.asfakul.yumeiro.PlaybackSessionDeviceTest,dev.asfakul.yumeiro.DramaPlaybackDeviceTest,dev.asfakul.yumeiro.FeedPositionDeviceTest,dev.asfakul.yumeiro.QualityListDeviceTest,dev.asfakul.yumeiro.PinnedExtensionsDeviceTest,dev.asfakul.yumeiro.HomeNavigationDeviceTest,dev.asfakul.yumeiro.BackNavigationDeviceTest,dev.asfakul.yumeiro.ExtensionsDeviceTest,dev.asfakul.yumeiro.LocalPlayerDeviceTest,dev.asfakul.yumeiro.HeaderStreamDeviceTest,dev.asfakul.yumeiro.YumixDeviceTest,dev.asfakul.yumeiro.LibraryDeviceTest,dev.asfakul.yumeiro.DownloadResumeDeviceTest,dev.asfakul.yumeiro.BackupDeviceTest,dev.asfakul.yumeiro.AniSkipDeviceTest,dev.asfakul.yumeiro.AccessibilityDeviceTest,dev.asfakul.yumeiro.HeatGuardDeviceTest,dev.asfakul.yumeiro.ClosedAppAlertDeviceTest,dev.asfakul.yumeiro.CrashUiDeviceTest}" 
+FILTER="${TEST_FILTER:-com.shintopc.cinova.StabilityStressDeviceTest,com.shintopc.cinova.PlayerSwitchDeviceTest,com.shintopc.cinova.OnlinePlaybackDeviceTest,com.shintopc.cinova.SurfaceModeDeviceTest,com.shintopc.cinova.ForceDownloadDeviceTest,com.shintopc.cinova.PlaybackSessionDeviceTest,com.shintopc.cinova.DramaPlaybackDeviceTest,com.shintopc.cinova.FeedPositionDeviceTest,com.shintopc.cinova.QualityListDeviceTest,com.shintopc.cinova.PinnedExtensionsDeviceTest,com.shintopc.cinova.HomeNavigationDeviceTest,com.shintopc.cinova.BackNavigationDeviceTest,com.shintopc.cinova.ExtensionsDeviceTest,com.shintopc.cinova.LocalPlayerDeviceTest,com.shintopc.cinova.HeaderStreamDeviceTest,com.shintopc.cinova.YumixDeviceTest,com.shintopc.cinova.LibraryDeviceTest,com.shintopc.cinova.DownloadResumeDeviceTest,com.shintopc.cinova.BackupDeviceTest,com.shintopc.cinova.AniSkipDeviceTest,com.shintopc.cinova.AccessibilityDeviceTest,com.shintopc.cinova.HeatGuardDeviceTest,com.shintopc.cinova.ClosedAppAlertDeviceTest,com.shintopc.cinova.CrashUiDeviceTest}" 
 case "$FILTER" in *[!A-Za-z0-9._,#]*) echo "::error::Invalid test filter"; exit 1;; esac
 R=6; H="${HPROF:-false}"; case "$H" in true|false) ;; *) H=false;; esac
 # GATE-1-AB: GATE1_BASELINE=true runs the gate walk with the GATE-1 app fixes off (GateOneVariant).
@@ -94,25 +94,25 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
   adb_alive || break 2
   # R16: repeats start from cleared app data, like a fresh install.
   if [ "$PASSES" = "true" ]; then
-    adb shell am force-stop dev.asfakul.yumeiro.debug > /dev/null 2>&1
-    [ "$N" -eq 1 ] && adb shell pm clear dev.asfakul.yumeiro.debug > /dev/null 2>&1
+    adb shell am force-stop com.shintopc.cinova.debug > /dev/null 2>&1
+    [ "$N" -eq 1 ] && adb shell pm clear com.shintopc.cinova.debug > /dev/null 2>&1
   else
-    [ "$N" -gt 1 ] && adb shell pm clear dev.asfakul.yumeiro.debug > /dev/null 2>&1
+    [ "$N" -gt 1 ] && adb shell pm clear com.shintopc.cinova.debug > /dev/null 2>&1
   fi
   # G12 X9: Android 7–8 (TV app) asks for storage at start, before a test can grant it, and
   # UiAutomation.grantRuntimePermission only exists from API 28 (run 43759794246). Grant it first.
   if [ "$SDK" -lt 28 ]; then
-    for PERM in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do adb shell pm grant dev.asfakul.yumeiro.debug android.permission.$PERM > /dev/null 2>&1; done
+    for PERM in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do adb shell pm grant com.shintopc.cinova.debug android.permission.$PERM > /dev/null 2>&1; done
   fi
   recover_system_anr
   echo "::group::$C (run $N/$REPEAT)"
   # GATE-1-PREPARE-COLD: the first start after install is measured on a settled CPU too, so a stall there
   # (4-6 s while Play Services ran in 44984838999 / 44985820433) can be told apart from CPU starvation.
-  [ "$C" = "dev.asfakul.yumeiro.GateOnePrepareDeviceTest" ] && gate_quiet
+  [ "$C" = "com.shintopc.cinova.GateOnePrepareDeviceTest" ] && gate_quiet
   L0=$(wc -l < logcat.txt)
-  if [ "$C" = "dev.asfakul.yumeiro.HomeTraceDeviceTest" ]; then
+  if [ "$C" = "com.shintopc.cinova.HomeTraceDeviceTest" ]; then
     # ST-18: prepare (guide answered), then three traced cold starts to Home.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 300 adb shell am instrument -w -r -e class "$C#a_prepare" $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C.txt" 2>&1; RC=$?
     mkdir -p stress/trace
     for T in 1 2 3; do
@@ -121,7 +121,7 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
       adb shell "perfetto --txt -c - -o /data/misc/perfetto-traces/home-$T.pftrace --background" < scripts/home-trace.pbtxt > stress/trace/perfetto-$T.txt 2>&1 || true
       sleep 2
       adb shell dumpsys gfxinfo $P reset > /dev/null 2>&1 || true
-      adb shell am start -W -n $P/dev.asfakul.yumeiro.MainActivity > stress/trace/start-$T.txt 2>&1 || true
+      adb shell am start -W -n $P/com.shintopc.cinova.MainActivity > stress/trace/start-$T.txt 2>&1 || true
       echo "HOME_TRACE start $T $(grep -E 'TotalTime|WaitTime' stress/trace/start-$T.txt | tr -d '\r' | tr '\n' ' ')"
       sleep 19
       adb shell dumpsys gfxinfo $P > stress/trace/gfxinfo-$T.txt 2>&1 || true
@@ -129,9 +129,9 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
       adb pull /data/misc/perfetto-traces/home-$T.pftrace stress/trace/ > /dev/null 2>&1 || echo "HOME_TRACE no trace $T: $(cat stress/trace/perfetto-$T.txt | head -3)"
     done
     ls -la stress/trace | sed 's/^/HOME_TRACE file /'
-  elif [ "$C" = "dev.asfakul.yumeiro.MainThreadStallRealClockDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.MainThreadStallRealClockDeviceTest" ]; then
     # GATE-1: the walk runs under a Perfetto trace (main + RenderThread + HWUI) so a long frame can be read.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     mkdir -p stress/trace
     gate_quiet
     adb shell rm -f /data/misc/perfetto-traces/gate.pftrace > /dev/null 2>&1
@@ -145,10 +145,10 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     adb shell killall -INT perfetto > /dev/null 2>&1 || true
     sleep 4
     adb pull /data/misc/perfetto-traces/gate.pftrace stress/trace/ > /dev/null 2>&1 || echo "GATE_TRACE no trace: $(head -3 stress/trace/perfetto-gate.txt)"
-  elif [ "$C" = "dev.asfakul.yumeiro.UpdateFeedDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.UpdateFeedDeviceTest" ]; then
     # FE-Q1 / FE-Q2: a installs extensions and saves homes; b = relaunch; c = after an in-place update
     # (`adb install -r` of the same debug APK: new code path, data kept, like a store update).
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 600 adb shell am instrument -w -r -e class "$C#a_installAndSaveHomes" $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     adb shell am force-stop $P; sleep 2
     timeout 400 adb shell am instrument -w -r -e class "$C#b_relaunchBeforeUpdate" $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-b.txt" 2>&1
@@ -168,9 +168,9 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     cat "inst-$C-a.txt" "inst-$C-b.txt" "inst-$C-c.txt" > "inst-$C.txt"
     # All three phases must report OK.
     [ "$(grep -c '^OK (' "inst-$C.txt")" -eq 3 ] || sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"
-  elif [ "$C" = "dev.asfakul.yumeiro.ClosedAppAlertDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.ClosedAppAlertDeviceTest" ]; then
     # G12 X5: queue (phase a), then Home, kill, deep Doze, wait for the alarm to post it, then check (phase b).
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 300 adb shell am instrument -w -r -e class "$C#a_queueAndArm" $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     TITLE=$(sed -n 's/.*CLOSED_A title=\(.*\) pid=.*/\1/p' logcat.txt | tail -1)
     adb shell input keyevent 3; adb shell am kill $P; sleep 2
@@ -187,36 +187,36 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     cat "inst-$C-a.txt" "inst-$C-b.txt" > "inst-$C.txt"
     # Both phases must report OK.
     [ "$(grep -c '^OK (' "inst-$C.txt")" -eq 2 ] || sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"
-  elif [ "$C" = "dev.asfakul.yumeiro.ResumeAcrossProcessDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.ResumeAcrossProcessDeviceTest" ]; then
     # BUG-1: phase a plays, pauses, seeks to 8 s and kills its own process (no ON_STOP, no dispose;
     # its own result is "Process crashed" by design); phase b, a new process, reopens from Home.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 300 adb shell am instrument -w -r -e class "$C#a_playSeekThenDie" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     sleep 2
     echo "YuResumeScript after phase a: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-a.txt") crash lines"
     timeout 300 adb shell am instrument -w -r -e class "$C#b_reopenFromHomeJumpBackIn" -e phase b $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C.txt" 2>&1; RC=$?
-  elif [ "$C" = "dev.asfakul.yumeiro.Bug1YumixRestoreDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.Bug1YumixRestoreDeviceTest" ]; then
     # BUG-1 follow-through: phase a records Yumix progress and kills its own process ("Process
     # crashed" by design); phase b, a new process, checks Home Jump back in, Yumix Continue and the banner.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 400 adb shell am instrument -w -r -e class "$C#a_recordThenDie" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     sleep 2
     echo "YuBug1YumixScript after phase a: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-a.txt") crash lines; failures in a: $(grep -c 'FAILURES' "inst-$C-a.txt")"
     timeout 400 adb shell am instrument -w -r -e class "$C#b_newProcessShowsItEverywhere" -e phase b $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C.txt" 2>&1; RC=$?
-  elif [ "$C" = "dev.asfakul.yumeiro.LibraryPersistDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.LibraryPersistDeviceTest" ]; then
     # G5 (LB-8, LB-3): phase a saves likes and playlists, damages one entry, kills its own process
     # ("Process crashed" by design); phase b, a new process, checks what came back.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 300 adb shell am instrument -w -r -e class "$C#a_saveThenDie" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     sleep 2
     echo "YuLibPersistScript after phase a: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-a.txt") crash lines; failures in a: $(grep -c 'FAILURES' "inst-$C-a.txt")"
     timeout 300 adb shell am instrument -w -r -e class "$C#b_newProcessKeepsOrderAndGoodPlaylists" -e phase b $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-b.txt" 2>&1; RC=$?
     if grep -q 'FAILURES' "inst-$C-a.txt"; then cat "inst-$C-a.txt" "inst-$C-b.txt" > "inst-$C.txt"; sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"; else cp "inst-$C-b.txt" "inst-$C.txt"; fi
-  elif [ "$C" = "dev.asfakul.yumeiro.LibraryEmptyProfileDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.LibraryEmptyProfileDeviceTest" ]; then
     # G5 from an empty profile: pm clear, then phase a likes, plays a queue (pause, seek, screen
     # destroyed mid-queue) and kills its own process ("Process crashed" by design); phase b, a new
     # process, checks counts, order, play time and Jump back in.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     adb shell pm clear $P > /dev/null 2>&1
     for PERM in READ_MEDIA_AUDIO READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$PERM > /dev/null 2>&1; done
     timeout 400 adb shell am instrument -w -r -e class "$C#a_emptyProfileLikeAddPlayThenDie" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
@@ -224,10 +224,10 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     echo "YuEmptyProfileScript after phase a: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-a.txt") crash lines; failures in a: $(grep -c 'FAILURES' "inst-$C-a.txt")"
     timeout 300 adb shell am instrument -w -r -e class "$C#b_newProcessShowsHistoryRightAway" -e phase b $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-b.txt" 2>&1; RC=$?
     if grep -q 'FAILURES' "inst-$C-a.txt"; then cat "inst-$C-a.txt" "inst-$C-b.txt" > "inst-$C.txt"; sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"; else cp "inst-$C-b.txt" "inst-$C.txt"; fi
-  elif [ "$C" = "dev.asfakul.yumeiro.QueuePersistenceDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.QueuePersistenceDeviceTest" ]; then
     # G6-QP: pm clear, then phase a queues five songs, skips to song 2 and kills its own process
     # ("Process crashed" by design); phase b, a new process, plays Home Continue and checks all five.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     adb shell pm clear $P > /dev/null 2>&1
     for PERM in READ_MEDIA_AUDIO READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$PERM > /dev/null 2>&1; done
     timeout 300 adb shell am instrument -w -r -e class "$C#a_queueFiveThenDie" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
@@ -235,29 +235,29 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     echo "YuQueuePersistScript after phase a: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-a.txt") crash lines; failures in a: $(grep -c 'FAILURES' "inst-$C-a.txt")"
     timeout 300 adb shell am instrument -w -r -e class "$C#b_reopenContinueBringsAllFive" -e phase b $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-b.txt" 2>&1; RC=$?
     if grep -q 'FAILURES' "inst-$C-a.txt"; then cat "inst-$C-a.txt" "inst-$C-b.txt" > "inst-$C.txt"; sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"; else cp "inst-$C-b.txt" "inst-$C.txt"; fi
-  elif [ "$C" = "dev.asfakul.yumeiro.DownloadKillDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.DownloadKillDeviceTest" ]; then
     # G8: phase a downloads to 25 % and kills its own process ("Process crashed" by design);
     # phase b, a new process, checks the download finished by itself, then the delete case.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 400 adb shell am instrument -w -r -e class "$C#a_startThenDie" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     sleep 2
     echo "YuDlKillScript after phase a: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-a.txt") crash lines"
     timeout 900 adb shell am instrument -w -r -e class "$C#b_continuesAfterProcessDeath,$C#c_deleteMidDownloadLeavesNoFiles" -e phase b $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C.txt" 2>&1; RC=$?
-  elif [ "$C" = "dev.asfakul.yumeiro.SettingsWalkDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.SettingsWalkDeviceTest" ]; then
     # G9: phase a flips every Settings switch and kills its own process ("Process crashed" by
     # design); phase b, a new process, checks each kept its new value and puts it back.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 900 adb shell am instrument -w -r -e class "$C#a_flipEverySwitchThenDie" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     sleep 2
     echo "YuSettingsWalkScript after phase a: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-a.txt") crash lines; failures in a: $(grep -c 'FAILURES' "inst-$C-a.txt")"
     timeout 900 adb shell am instrument -w -r -e class "$C#b_everySwitchKeptItsValue" -e phase b $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-b.txt" 2>&1; RC=$?
     # A failure in phase a (a switch that did not move) must fail the run too.
     if grep -q 'FAILURES' "inst-$C-a.txt"; then cat "inst-$C-a.txt" "inst-$C-b.txt" > "inst-$C.txt"; sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"; else cp "inst-$C-b.txt" "inst-$C.txt"; fi
-  elif [ "$C" = "dev.asfakul.yumeiro.PermissionFlowDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.PermissionFlowDeviceTest" ]; then
     # G10: phase a gets past first run; the script then takes the notification permission away
     # and clears "asked before" (revoking kills the app, so it cannot happen inside a test);
     # phase b, a new process, denies once, denies again, and follows the message to Android settings.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 300 adb shell am instrument -w -r -e class "$C#a_seedFirstRun" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     adb shell am force-stop $P; adb shell pm revoke $P android.permission.POST_NOTIFICATIONS 2>&1 | sed 's/^/YuPermScript revoke: /'
     adb shell pm clear-permission-flags $P android.permission.POST_NOTIFICATIONS user-set user-fixed 2>&1 | sed 's/^/YuPermScript flags: /'
@@ -287,12 +287,12 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     done
     echo "YuPermScript restored for the next class: $(adb shell dumpsys package $P | grep -m1 'POST_NOTIFICATIONS: granted' | tr -d '\r')"
     if grep -q '^OK (' "inst-$C-a.txt"; then cp "inst-$C-b.txt" "inst-$C.txt"; else cat "inst-$C-a.txt" "inst-$C-b.txt" > "inst-$C.txt"; sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"; fi
-  elif [ "$C" = "dev.asfakul.yumeiro.MusicAccessDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.MusicAccessDeviceTest" ]; then
     # G6-SP1 (Android 13+): a song pushed by the shell (not owned by the app); phase a gets past
     # first run with everything allowed; the script takes music access away (videos stay) and
     # phase b, a new process, expects the "Music access is off" card and Android's dialog from it;
     # the script allows music and phase c expects no card and the song listed.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     SONG=/sdcard/Music/YuAccess/yu_access_song.m4a
     adb shell mkdir -p /sdcard/Music/YuAccess
     adb push app/src/androidTest/assets/yt_audio_only.m4a $SONG > /dev/null 2>&1
@@ -309,13 +309,13 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     timeout 400 adb shell am instrument -w -r -e class "$C#c_audioAllowed" -e phase c $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-c.txt" 2>&1; RC=$?
     adb shell rm -rf /sdcard/Music/YuAccess
     if grep -q '^OK (' "inst-$C-a.txt" && grep -q '^OK (' "inst-$C-b.txt"; then cp "inst-$C-c.txt" "inst-$C.txt"; else cat "inst-$C-a.txt" "inst-$C-b.txt" "inst-$C-c.txt" > "inst-$C.txt"; sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"; fi
-  elif [ "$C" = "dev.asfakul.yumeiro.RestoreAfterClearDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.RestoreAfterClearDeviceTest" ]; then
     # G9 (NBUG-7): pm clear; phase a installs CloudStream extensions and a JS source from a local
     # repo and makes a default backup (no extension files) in files/; the script copies it out, runs
     # the real "Clear all data" (pm clear) and puts the backup back; phase b stages the restore and
     # kills its own process ("Process crashed" by design); phase c, a new process, expects every
     # source back without restarting the app.
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     adb shell pm clear $P > /dev/null 2>&1
     for PERM in READ_MEDIA_AUDIO READ_MEDIA_VIDEO READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$PERM > /dev/null 2>&1; done
     timeout 400 adb shell am instrument -w -r -e class "$C#a_installThenBackUp" -e phase a $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
@@ -333,17 +333,17 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
     echo "YuRestoreClearScript after phase b: pidof='$(adb shell pidof $P | tr -d '\r')' $(grep -c 'Process crashed' "inst-$C-b.txt") crash lines; failures in a: $(grep -c 'FAILURES' "inst-$C-a.txt"), in b: $(grep -c 'FAILURES' "inst-$C-b.txt")"
     timeout 600 adb shell am instrument -w -r -e class "$C#c_everySourceComesBack" -e phase c $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-c.txt" 2>&1; RC=$?
     if grep -q '^OK (' "inst-$C-a.txt" && ! grep -q 'FAILURES' "inst-$C-b.txt"; then cp "inst-$C-c.txt" "inst-$C.txt"; else cat "inst-$C-a.txt" "inst-$C-b.txt" "inst-$C-c.txt" > "inst-$C.txt"; sed -i 's/^OK (/PHASE_OK (/' "inst-$C.txt"; fi
-  elif [ "$C" = "dev.asfakul.yumeiro.CrashUiDeviceTest" ]; then
+  elif [ "$C" = "com.shintopc.cinova.CrashUiDeviceTest" ]; then
     # G12 X6: phase a really crashes the app (its own result is "Process crashed" by design).
-    P=dev.asfakul.yumeiro.debug
+    P=com.shintopc.cinova.debug
     timeout 120 adb shell am instrument -w -r -e class "$C#a_crashForReal" -e crash 1 $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C-a.txt" 2>&1
     echo "YuCrashUiScript phase a: $(grep -cE 'Process crashed|IllegalStateException: YuCrashUi' "inst-$C-a.txt") crash lines · pidof='$(adb shell pidof $P | tr -d '\r')'"
     timeout 600 adb shell am instrument -w -r -e class "$C#b_readShareAndDelete" -e crashed 1 $P.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C.txt" 2>&1; RC=$?
   else
-  timeout 900 adb shell am instrument -w -r -e class "$C" -e rounds $R -e hprof $H -e gate1Baseline "$GB" dev.asfakul.yumeiro.debug.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C.txt" 2>&1; RC=$?
+  timeout 900 adb shell am instrument -w -r -e class "$C" -e rounds $R -e hprof $H -e gate1Baseline "$GB" com.shintopc.cinova.debug.test/androidx.test.runner.AndroidJUnitRunner > "inst-$C.txt" 2>&1; RC=$?
   fi
   grep -E "INSTRUMENTATION_STATUS: (class|test|stack)=|INSTRUMENTATION_STATUS_CODE|INSTRUMENTATION_CODE|OK \(|FAILURES|Tests run" "inst-$C.txt" | cut -c1-400 | tail -150
-  if [ $RC -eq 124 ]; then echo "TIMEOUT in $C (last test started above)"; echo "TESTS_FAILED" > failed.txt; adb shell am force-stop dev.asfakul.yumeiro.debug || true; fi
+  if [ $RC -eq 124 ]; then echo "TIMEOUT in $C (last test started above)"; echo "TESTS_FAILED" > failed.txt; adb shell am force-stop com.shintopc.cinova.debug || true; fi
   # Only this class's lines; crash blocks (AndroidRuntime) and foreground-service decisions included.
   tail -n +$((L0 + 1)) logcat.txt | grep -E "YuStress|YuResume|YuChannel|YuYtQuality|YuWidgetTest|YuDecoderFault|YuAnime4k|YuRtl|YuA11y|YuHeat|YuClosed|YuCrashUi|YuLibraryTest|YuEmptyProfile|YuDownloadTest|YuSettingsWalk|YuBackupTest|YuRestoreClear|YuSharedFile|YuNbug9|YuBackdropTest|YuPlayerFx|YuNotifyFx|YuPermFlow|YuPermScript|YuNetState|YuDialogs|YuLowStorage|YuMessages|YuBgFx|YuFeedPos|YuQualityTest|YuPinTest|YuExtTest|YuLocalPlayer|YuStart|YuGate|YuStall|YuMemory|YuPlayerTest|YuSurfaceTest|YuHang|YuSession|YuStartup|MTDeviceTest|ANR in|FATAL|OutOfMemory|AndroidRuntime|MediaSessionService|MediaNotification|ForegroundService|startForeground|ActiveServices" | cut -c1-300 | tail -260 || true
   # Full stack of every failing test (the line filter above keeps only its first line).
@@ -362,7 +362,7 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
   cp "inst-$C.txt" "inst-$C-run$N.txt" 2>/dev/null || true
   # Final test §10: keep each class's screenshots (FirstRun.shot) before the next class clears the
   # app data, so the images in docs/assets/final come from the final passes themselves.
-  SHOTS=/sdcard/Android/data/dev.asfakul.yumeiro.debug/files/shots
+  SHOTS=/sdcard/Android/data/com.shintopc.cinova.debug/files/shots
   if timeout 30 adb shell "[ -d $SHOTS ]" > /dev/null 2>&1; then
     mkdir -p "stress/shots-P$N/${C##*.}"
     timeout 120 adb pull "$SHOTS/." "stress/shots-P$N/${C##*.}/" > /dev/null 2>&1 || true
@@ -371,11 +371,11 @@ for C in $(echo "$FILTER" | tr ',' ' '); do
   echo "::endgroup::"
 done
 done
-mkdir -p stress && timeout 120 adb pull /sdcard/Android/data/dev.asfakul.yumeiro.debug/files/stress stress/ || true
-timeout 120 adb pull /sdcard/Android/data/dev.asfakul.yumeiro.debug/files/shots stress/ || true
-timeout 120 adb pull /sdcard/Android/data/dev.asfakul.yumeiro.debug/files/feedpos stress/ || true
-timeout 60 adb shell dumpsys meminfo dev.asfakul.yumeiro.debug > stress/meminfo.txt || true
-timeout 60 adb shell dumpsys activity exit-info dev.asfakul.yumeiro.debug > stress/exit-info.txt || true
+mkdir -p stress && timeout 120 adb pull /sdcard/Android/data/com.shintopc.cinova.debug/files/stress stress/ || true
+timeout 120 adb pull /sdcard/Android/data/com.shintopc.cinova.debug/files/shots stress/ || true
+timeout 120 adb pull /sdcard/Android/data/com.shintopc.cinova.debug/files/feedpos stress/ || true
+timeout 60 adb shell dumpsys meminfo com.shintopc.cinova.debug > stress/meminfo.txt || true
+timeout 60 adb shell dumpsys activity exit-info com.shintopc.cinova.debug > stress/exit-info.txt || true
 timeout 60 adb shell ls /data/anr > stress/anr-list.txt 2>&1 || true
 grep -E "YuStress|YuResume|YuChannel|YuYtQuality|YuWidgetTest|YuDecoderFault|YuAnime4k|YuRtl|YuA11y|YuHeat|YuClosed|YuCrashUi|YuLibraryTest|YuEmptyProfile|YuDownloadTest|YuBackupTest|YuFeedPos|YuQualityTest|YuPinTest|YuExtTest|YuLocalPlayer|YuStart|YuGate|YuStall|YuMemory|YuPlayerTest|YuSurfaceTest|YuHang|YuSession|MTDeviceTest|StrictMode|ANR in|FATAL|OutOfMemory|lowmemorykiller" logcat.txt > stress/logcat-key.txt || true
 cp inst-*.txt repeat-results.txt stress/ 2>/dev/null || true

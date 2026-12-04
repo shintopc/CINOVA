@@ -29,14 +29,14 @@ open class MainActivity : AppCompatActivity() {
         CommonActivity.setActivityInstance(this)
         // Must be set before super.onCreate restores saved fragments: extension dialogs live in the
         // extension's class loader, not the app's (G12 X8-3, crash in device run 43762090588).
-        supportFragmentManager.fragmentFactory = dev.asfakul.yumeiro.online.ExtensionFragmentFactory
+        supportFragmentManager.fragmentFactory = com.shintopc.cinova.online.ExtensionFragmentFactory
         super.onCreate(savedInstanceState)
     }
 
     /**
      * G12 X2-3: every Context keeps its own name-to-file map for preferences, so the first
      * `getSharedPreferences(name)` on this Activity checked the disk on the main thread even when
-     * [dev.asfakul.yumeiro.startup.PrefsWarmup] had already loaded the file through the application
+     * [com.shintopc.cinova.startup.PrefsWarmup] had already loaded the file through the application
      * context (StrictMode DiskReadViolation in `SubtitleStyleSettings.init`, device run 43763558754).
      * Code in composition gets this Activity from `LocalContext`, so hand every lookup to the
      * application context, which shares the warmed cache. Same files, same instances.
@@ -46,7 +46,7 @@ open class MainActivity : AppCompatActivity() {
         // ST-20: the application context applies the extension guard (ExtensionPrefs), so a file
         // extension code opens through this Activity is wrapped there once.
         if (app != null && app !== this) return app.getSharedPreferences(name, mode)
-        return dev.asfakul.yumeiro.online.ExtensionPrefs.wrapIfExtension(name, super.getSharedPreferences(name, mode), MainActivity::class.java.classLoader!!)
+        return com.shintopc.cinova.online.ExtensionPrefs.wrapIfExtension(name, super.getSharedPreferences(name, mode), MainActivity::class.java.classLoader!!)
     }
 
     override fun onResume() {

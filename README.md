@@ -4,6 +4,8 @@
 
 # CINOVA
 
+**YOUR ENTERTAINMENT UNIVERSE**
+
 ### Online streaming hub for Android phones & Android TV — focused on Indian cinema & regional content.
 
 **Tamil · Malayalam · Hindi · English**
@@ -65,7 +67,7 @@ It combines a built-in **Universal Source Repository Directory** with a Media3 /
 
 ## Build from Source
 
-Requirements: JDK 17+ and Android SDK (compileSdk 37).
+Requirements: JDK 17+ and Android SDK (compileSdk 37). Application ID: `com.shintopc.cinova` (`cinova://anilist-login`, `cinova://mal-login`).
 
 ```bash
 git clone https://github.com/shintopc/CINOVA.git

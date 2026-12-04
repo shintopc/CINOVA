@@ -32,9 +32,9 @@ from datetime import datetime, timezone
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out-src"
 CONFIG = os.environ.get("EXT_CONFIG", ".github/extensions/sources.json")
-REPO = os.environ.get("GITHUB_REPOSITORY", "siamform/yumeiro")
+REPO = os.environ.get("GITHUB_REPOSITORY", "shintopc/CINOVA")
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
-UA = "Yumeiro-source-market/1.0 (+https://github.com/%s)" % REPO
+UA = "CINOVA-source-market/1.0 (+https://github.com/%s)" % REPO
 NOW = datetime.now(timezone.utc)
 STALE_DAYS = 730          # repos not updated for 2 years are left out
 PER_KIND = 80             # repositories kept per kind

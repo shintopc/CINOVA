@@ -3,14 +3,14 @@
 
 Usage: final_stability.py <artifact dir>...   (dirs from `gh run download <run>`)
 
-Counts, for the app's processes only (pids from "Start proc <pid>:dev.asfakul.yumeiro"):
-crashes (FATAL EXCEPTION with Process: dev.asfakul.yumeiro), ANRs ("ANR in dev.asfakul.yumeiro"),
+Counts, for the app's processes only (pids from "Start proc <pid>:com.shintopc.cinova"):
+crashes (FATAL EXCEPTION with Process: com.shintopc.cinova), ANRs ("ANR in com.shintopc.cinova"),
 YuStall lines, and StrictMode violations grouped by kind and first app frame.
 Prints a Markdown summary. Read-only; never edits evidence.
 """
 import collections, os, re, sys
 
-APP = "dev.asfakul.yumeiro"
+APP = "com.shintopc.cinova"
 START = re.compile(r"Start proc (\d+):(" + re.escape(APP) + r"[^/ ]*)")
 PID = re.compile(r"^\S+ \S+\s+(?:\w/[^(]*\(\s*(\d+)\)|\s*(\d+)\s+\d+ \w )")
 

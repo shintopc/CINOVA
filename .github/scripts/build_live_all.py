@@ -26,7 +26,7 @@ ID = "yumeiro_live"
 STRIKES = 3
 PER_CHANNEL = 2  # streams tried per channel, best ranked first
 WORKERS = 48
-MIRROR = "https://raw.githubusercontent.com/siamform/yumeiro/streams"
+MIRROR = "https://raw.githubusercontent.com/shintopc/CINOVA/streams"
 ADULT = re.compile(r"\b(xxx|adult|porn\w*|erotic\w*|18\+|sex\w*|hentai|playboy|nsfw)\b", re.I)
 SPACES = re.compile(r"[^a-z0-9]+")
 # Xtream-Codes style panel links carry a reseller's user + password in the path: paid IPTV resold, not free TV.
@@ -170,7 +170,7 @@ def main(argv):
     chosen = pick(cands, state)
     passed = sum(1 for ok in results.values() if ok)
     removed = sum(1 for e in state.values() if e.get("passed") and e["fails"] >= STRIKES)
-    print(f"Yumeiro Live: {len(cands)} channels, {len(urls)} streams probed, {passed} alive, "
+    print(f"CINOVA Live: {len(cands)} channels, {len(urls)} streams probed, {passed} alive, "
           f"{len(chosen)} shipped, {removed} removed after {STRIKES} strikes")
     if len(chosen) < 100:
         sys.exit(f"only {len(chosen)} channels alive; keeping the previous list")
@@ -185,7 +185,7 @@ def main(argv):
         json.dump(report, f, indent=2)
     raw = body.encode("utf-8")
     ch = {c["id"]: c for c in api["channels"]}
-    entry = {"id": ID, "builder": "build_live_all", "name": "Yumeiro Live", "category": "Live TV",
+    entry = {"id": ID, "builder": "build_live_all", "name": "CINOVA Live", "category": "Live TV",
              "description": "All-in-one free Live TV: every country, checked every run, dead channels removed",
              "repo": "iptv-org/iptv", "source": "https://iptv-org.github.io/iptv/index.m3u",
              "url": f"{MIRROR}/playlists/{ID}.m3u", "updated": now, "sha256": hashlib.sha256(raw).hexdigest(),
@@ -196,7 +196,7 @@ def main(argv):
         with open(index_path, encoding="utf-8") as f:
             index = json.load(f)
     except (OSError, ValueError):
-        index = {"version": 1, "repo": "siamform/yumeiro", "branch": "streams", "playlists": []}
+        index = {"version": 1, "repo": "shintopc/CINOVA", "branch": "streams", "playlists": []}
     index["playlists"] = [p for p in index.get("playlists", []) if p.get("id") != ID] + [entry]
     index["generated"] = now
     with open(index_path, "w", encoding="utf-8") as f:

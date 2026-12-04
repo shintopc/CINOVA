@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-  namespace = "dev.asfakul.yumeiro.benchmark"
+  namespace = "com.shintopc.cinova.benchmark"
   compileSdk { version = release(37) }
 
   defaultConfig {

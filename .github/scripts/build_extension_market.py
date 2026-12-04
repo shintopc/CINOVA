@@ -31,14 +31,14 @@ CONFIG = os.environ.get("EXT_CONFIG", ".github/extensions/sources.json")
 # against the app's CloudStream layer (and CloudStream itself); the app shows it before install.
 COMPAT = os.environ.get("EXT_COMPAT", ".github/extensions/compat.json")
 FOREIGN_PREFIXES = ("com.popcornplay.",)
-REPO = os.environ.get("GITHUB_REPOSITORY", "siamform/yumeiro")
+REPO = os.environ.get("GITHUB_REPOSITORY", "shintopc/CINOVA")
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
 DISCOVERY = os.environ.get("DISCOVERY", "1") != "0"
 BRANCH = "extensions"
 MIRROR = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
 COMMUNITY_DB = "https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos-db.json"
 NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,120}$")
-UA = "Yumeiro-extension-market/2.0 (+https://github.com/%s)" % REPO
+UA = "CINOVA-extension-market/2.0 (+https://github.com/%s)" % REPO
 NOW = datetime.now(timezone.utc)
 now = lambda: NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
 GH_LOCK = threading.Lock()

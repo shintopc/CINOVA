@@ -1,0 +1,197 @@
+==================================================
+CINOVA – REPOSITORY DIRECTORY
+==================================================
+
+[ECOSYSTEM: CLOUDSTREAM]
+Format: repo.json
+
+1. CloudStream Providers Official
+https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json
+
+2. MegaRepo
+https://raw.githubusercontent.com/self-similarity/MegaRepo/builds/repo.json
+
+3. Phisher Repo
+https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/refs/heads/builds/repo.json
+
+4. Megix / CSX
+https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/CS.json
+
+5. CloudX
+https://raw.githubusercontent.com/Asm0d3usX/CloudX/builds/repo.json
+
+6. Raghav Repo
+https://raw.githubusercontent.com/KSHITIJ8473/raghav/builds/repo.json
+
+7. doGior's Had Enough
+https://raw.githubusercontent.com/doGior/doGiorsHadEnough/refs/heads/builds/repo.json
+
+8. cs-Karma
+https://raw.githubusercontent.com/Kraptor123/cs-Karma/refs/heads/master/repo.json
+
+9. ReflexRepo
+https://raw.githubusercontent.com/Reflex755/ReflexRepo/refs/heads/builds/repo.json
+
+10. FLUMMOX Repo
+https://raw.githubusercontent.com/FlummoxGamer/FLUMMOX-Repo/builds/repo.json
+
+11. Aniyomi Compatibility Extensions
+https://raw.githubusercontent.com/CranberrySoup/AniyomiCompatExtension/master/repo.json
+
+12. SkillShare Repo
+https://raw.githubusercontent.com/techtanic/SkillShare-Repo/builds/repo.json
+
+13. CNCVerse
+https://raw.githubusercontent.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/refs/heads/builds/CNC.json
+
+14. Luna712
+https://raw.githubusercontent.com/Luna712/Luna712-CloudStream-Extensions/master/repo.json
+
+15. Redowan CloudStream
+https://raw.githubusercontent.com/redowan99/Redowan-CloudStream/master/repo.json
+
+16. Re-Arabi
+https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json
+
+17. Saimuel Repo
+https://raw.githubusercontent.com/saimuelbr/saimuelrepo/refs/heads/main/builds/repo.json
+
+18. Storm Extensions
+https://raw.githubusercontent.com/redblacker8/storm-ext/refs/heads/builds/repo.json
+
+19. Cinephile
+https://raw.githubusercontent.com/rockhero1234/cinephile/refs/heads/builds/repo.json
+
+20. Cartoony Repo
+https://raw.githubusercontent.com/med1245/cartoonyrepo/builds/repo.json
+
+21. Yorik CloudStream
+https://raw.githubusercontent.com/yorik100/Cloudstream/refs/heads/builds/repo.json
+
+22. All For U
+https://raw.githubusercontent.com/RVRBEAST76/allforu-repo/builds/repo.json
+
+23. Ayu CloudStream Games
+https://raw.githubusercontent.com/errorcode26/Ayu-CloudStream-Games/builds/repo.json
+
+24. Desi Repo
+https://raw.githubusercontent.com/Faisal0786/Desi/main/repo.json
+
+25. Eclipsia
+https://cs.eclipsia.dpdns.org/repo.json
+
+26. Aslafy CloudStream Plugins
+https://github.com/aslafy-z/cloudstream-plugins/releases/download/catalog-stable/repo.json
+
+27. Sagemoon Repo
+https://raw.githubusercontent.com/sagemoon1996/cloudstream-repo/builds/repo.json
+
+28. Indflix
+https://raw.githubusercontent.com/dipender98/Indflix/main/repo.json
+
+29. BigBullApp
+https://raw.githubusercontent.com/F0Rextasy/bigbullapp-cs/master/repo.json
+
+30. Mamun CloudStream BDIX
+https://raw.githubusercontent.com/Mamun015/mamun015-cloudstream-bdix/master/repo.json
+
+31. PlavioHD
+https://raw.githubusercontent.com/kotlinsyd/plaviohd/builds/repo.json
+
+32. North
+https://raw.githubusercontent.com/sealinwater/north/builds/repo.json
+
+33. AnimeSFHD
+https://raw.githubusercontent.com/animesfhd/cloudstream-extensions/main/builds/repo.json
+
+CLOUDSTREAM COMMUNITY DATABASE
+https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos-db.json
+
+
+==================================================
+[ECOSYSTEM: SKYSTREAM]
+==================================================
+
+1. Sky Universe
+https://github.com/akashdh11/sky-universe
+
+Sky Universe Repository JSON
+https://raw.githubusercontent.com/akashdh11/sky-universe/main/mega_repo.json
+
+2. MiraiExt SkyStream
+https://github.com/arranoust/MiraiExt-SkyStream
+
+MiraiExt Repository JSON
+https://raw.githubusercontent.com/arranoust/MiraiExt-SkyStream/main/repo.json
+
+
+==================================================
+[ECOSYSTEM: NUVIO]
+==================================================
+
+1. All-in-One Nuvio
+https://raw.githubusercontent.com/NuvioPlugin/All-in-One-Nuvio/refs/heads/main/manifest.json
+
+2. Yoruix Nuvio Providers
+https://raw.githubusercontent.com/yoruix/nuvio-providers/refs/heads/main/manifest.json
+
+3. Phisher Nuvio Providers
+https://raw.githubusercontent.com/phisher98/phisher-nuvio-providers/refs/heads/main/manifest.json
+
+4. NuvioRepo – Abinanthankv
+https://raw.githubusercontent.com/Abinanthankv/NuvioRepo/refs/heads/master/manifest.json
+
+5. Saimuel Nuvio Repo
+https://raw.githubusercontent.com/saimuelbr/saimuel-nuvio-repo/refs/heads/main/manifest.json
+
+6. D3adlyRocket All-in-One
+https://raw.githubusercontent.com/D3adlyRocket/All-in-One-Nuvio/refs/heads/main/manifest.json
+
+7. Michat88 Nuvio Providers
+https://raw.githubusercontent.com/michat88/nuvio-providers/refs/heads/main/manifest.json
+
+8. D3adlyRocket Anime Nuvio
+https://github.com/D3adlyRocket/Anime-Nuvio
+
+9. D3adlyRocket Hindi Nuvio
+https://github.com/D3adlyRocket/Hindi-Nuvio
+
+10. Nuvio TV
+https://github.com/D3adlyRocket/Nuvio-TV
+
+11. Showbox TV
+https://github.com/D3adlyRocket/ShowboxTV
+
+12. Nuvio Community Plugins
+https://github.com/NuvioCommunity/plugins
+
+NUVIO PLUGIN LIBRARY
+https://nuvio-plugin-library.vercel.app/
+
+
+==================================================
+[ECOSYSTEM: STREMIO]
+==================================================
+
+1. Stremio Addons Directory
+https://stremio-addons.net/
+
+2. Stremio Community GitHub
+https://github.com/Stremio-Community
+
+3. Stremio Community Add-ons List
+https://github.com/stremio-community/stremio-addons-list
+
+4. Stremio Add-on SDK
+https://github.com/Stremio/stremio-addon-sdk
+
+5. Stremio Add-on Manifest Validator
+https://github.com/stremio-community/stremio-addon-manifest-validator
+
+6. Torrentio
+https://torrentio.strem.fun/configure
+
+
+==================================================
+END OF CINOVA REPOSITORY DIRECTORY
+==================================================

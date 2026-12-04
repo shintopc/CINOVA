@@ -25,7 +25,7 @@ for V in $VS; do
   [ ${#DEV[@]} -gt 0 ] || { echo "::error::no Test Lab device found"; exit 1; }
   echo "::group::Test Lab $V"
   gcloud firebase test android run --type instrumentation --app "$APP" --test "$TEST" "${DEV[@]}" \
-    --test-targets "class dev.asfakul.yumeiro.GateOneFtlSuite" --use-orchestrator \
+    --test-targets "class com.shintopc.cinova.GateOneFtlSuite" --use-orchestrator \
     --environment-variables "clearPackageData=false,gate1Baseline=$B" \
     --timeout 15m --num-flaky-test-attempts 0 --no-record-video --no-performance-metrics \
     --results-dir "gate-$GITHUB_RUN_ID-$V" --format=json > "ftl/result-$V.json" 2> "ftl/run-$V.txt" || RC=1

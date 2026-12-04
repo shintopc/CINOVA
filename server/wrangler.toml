@@ -1,21 +1,21 @@
-# Yumeiro Cloud: one free Cloudflare Worker. See server/README.md for setup.
-name = "yumeiro-cloud"
+# Self-hosted CINOVA Cloud Worker template. Configure your own domain, D1 id, and secrets before deploying.
+name = "cinova-cloud"
 main = "src/index.ts"
 compatibility_date = "2026-05-01"
 
-routes = [{ pattern = "api.yumeiro.click", custom_domain = true }]
+# routes = [{ pattern = "your-worker.example.com", custom_domain = true }]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "yumeiro"
-database_id = "beb118e1-ba0e-4b6b-84d8-d76b42037d7c" # not a secret; forks: `npx wrangler d1 create yumeiro`
+database_name = "cinova"
+# database_id = "<your-d1-database-id>" # run `npx wrangler d1 create cinova`
 
 [[queues.producers]]
 binding = "WAKES"
-queue = "yumeiro-wakes"
+queue = "cinova-wakes"
 
 [[queues.consumers]]
-queue = "yumeiro-wakes"
+queue = "cinova-wakes"
 max_batch_size = 1  # one message = up to 40 pushes, under the 50-subrequest limit
 max_batch_timeout = 5
 max_retries = 0

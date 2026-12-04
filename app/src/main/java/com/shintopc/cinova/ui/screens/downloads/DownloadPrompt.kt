@@ -1,0 +1,377 @@
+/*
+ * Yumeiro — Copyright (C) 2026 siamform
+ * Licensed under the GNU General Public License v3.0 or later. See LICENSE and TRADEMARKS.md.
+ * Do not remove or alter this notice.
+ */
+package com.shintopc.cinova.ui.screens.downloads
+
+import com.shintopc.cinova.ui.components.TsukiDialog
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.shintopc.cinova.online.download.DownloadSettings
+import com.shintopc.cinova.online.download.OnlineDownloads
+import com.shintopc.cinova.ui.components.AppMessages
+import com.shintopc.cinova.ui.theme.GlassFill
+import com.shintopc.cinova.ui.theme.SpotifyGreen
+import com.shintopc.cinova.ui.theme.TextPrimary
+import com.shintopc.cinova.ui.theme.TextSecondary
+import com.shintopc.cinova.ui.theme.TextTertiary
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Opens the Downloads page from anywhere (snackbar action, notification, Home, Library). */
+object DownloadsNav {
+    private val _requests = MutableStateFlow(0L)
+    /** Bumped on every open request; the app's NavHost navigates when it changes. */
+    val requests: StateFlow<Long> = _requests.asStateFlow()
+    fun open() { _requests.value = System.nanoTime() }
+    /** Called after navigating, so a re-created NavHost doesn't open it again. */
+    fun consumed() { _requests.value = 0L }
+}
+
+/**
+ * The step before every download: what is saved, in which quality, where it goes, and whether it
+ * stays permanently or is an offline copy the auto-delete timer clears. Shown by [DownloadPromptHost];
+ * "Don't ask again" turns it off (Settings → Downloads turns it back on).
+ */
+object DownloadPrompt {
+    enum class Type { EPISODES, MOVIE, CURRENT, YT_VIDEO, YT_AUDIO, /** OL-4: a website, link or Telegram video. */ LINK }
+
+    data class Request(
+        val type: Type,
+        /** Title of the show / video. */
+        val title: String,
+        /** "12 episodes", "Episode 3", "1080p video", "Audio 160 kbps". */
+        val what: String,
+        val count: Int,
+        /** Folder inside Downloads. */
+        val folder: String,
+        val quality: String,
+        val sizeBytes: Long = 0,
+        val defaultKeep: Boolean,
+        /**
+         * NF-2b: when set, the prompt offers Best / 1080p / 720p / 480p / 360p for this download and starts it
+         * with the picked height (-1 = the Settings value) instead of [start].
+         */
+        val startAt: ((keep: Boolean, maxHeight: Int) -> String?)? = null,
+        /** OL-5: quality / audio / subtitle choices this source has (null = none to offer). */
+        val offer: com.shintopc.cinova.online.download.DownloadTracks.Offer? = null,
+        /** OL-5: starts with everything picked in the popup; used instead of [startAt] / [start] when set. */
+        val startWith: ((keep: Boolean, pick: com.shintopc.cinova.online.download.DownloadTracks.Pick) -> String?)? = null,
+        /** OWN-11: show the popup even with "Ask before download" off (a YouTube video: Video or Audio only). */
+        val alwaysAsk: Boolean = false,
+        /**
+         * OWN-18: finds the size for the picked quality (max height, <= 0 = best) when [sizeBytes] is not known.
+         * Blocking network allowed: the popup runs it off the main thread with a timeout.
+         */
+        val sizeFor: ((maxHeight: Int) -> com.shintopc.cinova.online.download.DownloadSize.Size?)? = null,
+        /** OWN-18: what else the user should see before saving: "Sub", "Dub", "Hindi audio", "HLS stream", source name. */
+        val facts: List<String> = emptyList(),
+        /** OWN-18: why there is no size (a batch whose links are fetched only when each item starts). */
+        val sizeNote: String? = null,
+        /** Starts the download; returns an error text or null. */
+        val start: (keep: Boolean) -> String?,
+    )
+
+    /** Whether [ask] shows the popup (true) or starts at once. */
+    internal fun shows(askFirst: Boolean, request: Request, hosts: Int): Boolean = (askFirst || request.alwaysAsk) && hosts > 0
+
+    private val _current = MutableStateFlow<Request?>(null)
+    val current: StateFlow<Request?> = _current.asStateFlow()
+    @Volatile internal var hosts = 0
+
+    fun ask(context: Context, request: Request) {
+        DownloadSettings.init(context)
+        if (shows(DownloadSettings.askFirst.value, request, hosts)) _current.value = request
+        else run(context, request, request.defaultKeep)
+    }
+
+    internal fun dismiss() { _current.value = null }
+
+    internal fun run(context: Context, r: Request, keep: Boolean, maxHeight: Int = -1, tracks: com.shintopc.cinova.online.download.DownloadTracks.Pick? = null) {
+        _current.value = null
+        val pick = r.startAt
+        val with = r.startWith
+        val err = when {
+            with != null -> with(keep, tracks ?: com.shintopc.cinova.online.download.DownloadTracks.Pick(maxHeight = maxHeight))
+            pick != null -> pick(keep, maxHeight)
+            else -> r.start(keep)
+        }
+        if (err != null) { AppMessages.error(context, err); return }
+        val mode = if (keep) "Permanent" else "Offline"
+        AppMessages.show(context, "Downloading ${r.what} · $mode", AppMessages.Kind.SUCCESS, "View downloads") { DownloadsNav.open() }
+    }
+
+    fun sizeText(b: Long): String = when {
+        b <= 0 -> ""
+        b >= 1L shl 30 -> String.format(java.util.Locale.US, "%.1f GB", b / 1073741824.0)
+        else -> String.format(java.util.Locale.US, "%.0f MB", (b / 1048576.0).coerceAtLeast(1.0))
+    }
+}
+
+/** Renders [DownloadPrompt] requests. Add once near the app root. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DownloadPromptHost() {
+    val context = LocalContext.current
+    DisposableEffect(Unit) { DownloadPrompt.hosts++; onDispose { DownloadPrompt.hosts-- } }
+    val r by DownloadPrompt.current.collectAsState()
+    val req = r ?: return
+    var keep by remember(req) { mutableStateOf(req.defaultKeep) }
+    var dontAsk by remember(req) { mutableStateOf(false) }
+    var height by remember(req) { mutableStateOf(DownloadSettings.quality.value) }
+    // OL-5: audio track and subtitles for this download.
+    val offer = req.offer?.takeIf { it.hasChoices }
+    var audio by remember(req) { mutableStateOf<String?>(null) }
+    var subs by remember(req) { mutableStateOf(com.shintopc.cinova.online.download.DownloadTracks.SUBS_NONE) }
+    val start = {
+        if (dontAsk) DownloadSettings.setAskFirst(context, false)
+        DownloadPrompt.run(context, req, keep, if (req.startAt != null || req.startWith != null) height else -1,
+            com.shintopc.cinova.online.download.DownloadTracks.Pick(maxHeight = if (req.startAt != null || req.startWith != null || offer != null) height else -1, audio = audio, subtitles = subs))
+    }
+    // OL-6: the redesigned popup (bottom sheet on phones, dialog on TV / wide screens).
+    if (com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.DOWNLOAD_SHEET)) {
+        DownloadSheetHost(req, offer, height, { height = it }, audio, { audio = it }, subs, { subs = it }, keep, { keep = it }, dontAsk, { dontAsk = it }, start)
+        return
+    }
+
+    TsukiDialog(
+        tone = com.shintopc.cinova.ui.components.DialogTone.INFO,
+        onDismissRequest = { DownloadPrompt.dismiss() },
+        modifier = Modifier.testTag("download_confirm"),
+        icon = { Icon(Icons.Default.Download, null) },
+        title = { Text("Download ${req.what}?", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                if (offer != null && offer.heights.size > 1) TrackChips("Quality for this download", "download_track_quality", listOf(0 to "Best") + offer.heights.map { it to "${it}p" }, height) { height = it }
+                else if (req.startAt != null || req.startWith != null) QualityPicker(height) { height = it }
+                // OL-5: many tracks scroll in their own box so the Offline / Permanent choice stays in view.
+                if (offer != null) Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { TrackPicker(offer, audio, { audio = it }, subs, { subs = it }) }
+                DownloadConfirmBody(req, keep, { keep = it }, dontAsk, { dontAsk = it })
+            }
+        },
+        confirmButton = {
+            com.shintopc.cinova.ui.components.DialogConfirmButton(
+                if (req.count > 1) "Download ${req.count}" else "Download",
+                onClick = { start() },
+                modifier = Modifier.testTag("download_confirm_start"),
+            )
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { DownloadPrompt.dismiss(); DownloadsNav.open() }) { Text("Settings") }
+                TextButton(onClick = { DownloadPrompt.dismiss() }) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+/** OL-5: one row of choice chips (quality heights, audio tracks, subtitles). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> TrackChips(title: String, tag: String, options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    Column(Modifier.padding(bottom = 8.dp).testTag(tag)) {
+        Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEachIndexed { i, (v, label) ->
+                FilterChip(selected = selected == v, onClick = { onPick(v) }, label = { Text(label, maxLines = 1) }, modifier = Modifier.testTag("${tag}_$i"))
+            }
+        }
+    }
+}
+
+/** OL-5: audio track (when the stream has more than one) and subtitles to save with the video. */
+@Composable
+internal fun TrackPicker(
+    offer: com.shintopc.cinova.online.download.DownloadTracks.Offer,
+    audio: String?, onAudio: (String?) -> Unit, subs: String, onSubs: (String) -> Unit,
+) {
+    val T = com.shintopc.cinova.online.download.DownloadTracks
+    T.audioRow(offer)?.let { (title, chips) -> TrackChips(title, "download_track_audio", chips, audio, onAudio) }
+    if (offer.subtitles.isNotEmpty()) TrackChips("Subtitles", "download_track_subs",
+        listOf(T.SUBS_NONE to "None") + offer.subtitles.map { it to it } + if (offer.subtitles.size > 1) listOf(T.SUBS_ALL to "All") else emptyList(), subs, onSubs)
+    else if (offer.subtitlesLater) TrackChips("Subtitles", "download_track_subs",
+        listOf(T.SUBS_NONE to "None") + offer.subtitleLanguages.map { it to it } + listOf(T.SUBS_ALL to "Save all the source has"), subs, onSubs)
+}
+
+/** NF-2b: quality for this download only (Settings → Downloads → Quality stays the default). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QualityPicker(selected: Int, onPick: (Int) -> Unit) {
+    Column(Modifier.padding(bottom = 8.dp).testTag("download_quality")) {
+        Text("Quality for this download", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (h in DownloadSettings.QUALITY_CHOICES) FilterChip(
+                selected = selected == h, onClick = { onPick(h) },
+                label = { Text(if (h == 0) "Best" else "Up to ${h}p") },
+                modifier = Modifier.testTag("download_quality_$h"),
+            )
+        }
+    }
+}
+
+/** Body of the download confirmation (separate so it can be previewed and tested). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DownloadConfirmBody(req: DownloadPrompt.Request, keep: Boolean, onKeep: (Boolean) -> Unit, dontAsk: Boolean, onDontAsk: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    remember { DownloadSettings.init(context); true }
+    val days by DownloadSettings.autoDeleteDays.collectAsState()
+    val toPhone by DownloadSettings.saveYouTubeToPhone.collectAsState()
+    val free by rememberFreeBytes(context, req)
+    val phonePath by rememberStoragePath(context, req.folder)
+    val yt = req.type == DownloadPrompt.Type.YT_VIDEO || req.type == DownloadPrompt.Type.YT_AUDIO
+    val audio = req.type == DownloadPrompt.Type.YT_AUDIO
+    Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+        Text(req.title, color = TextSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(12.dp))
+
+        // What + space
+        InfoLine(Icons.Default.SdStorage, listOfNotNull(
+            "Quality: ${req.quality}",
+            DownloadPrompt.sizeText(req.sizeBytes).takeIf { it.isNotBlank() }?.let { "about $it" },
+            if (free > 0) "${DownloadPrompt.sizeText(free)} free" else null,
+        ).joinToString(" · "))
+        if (req.sizeBytes > 0 && free in 1 until req.sizeBytes)
+            Text("Not enough free space for this download.", color = if (com.shintopc.cinova.ui.theme.LocalMtPalette.current.isDark) Color(0xFFFF8A80) else Color(0xFFB3261E), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.padding(start = 26.dp, top = 2.dp))
+
+        // Where
+        Spacer(Modifier.height(10.dp))
+        Text("Where it goes", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.height(4.dp))
+        InfoLine(Icons.Default.Folder, "Downloads → ${req.folder}  (open it from Home or Library → Videos)")
+        if (yt && toPhone) InfoLine(Icons.Default.PhoneAndroid, "Phone: ${if (audio) "Music" else "Movies"}/CINOVA, so your gallery and other players see it too")
+        else InfoLine(Icons.Default.PhoneAndroid, "Phone: ${phonePath ?: "app storage"} (private to CINOVA)", small = true)
+
+        // Keep as
+        Spacer(Modifier.height(12.dp))
+        Text("Keep as", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
+        KeepOption(
+            selected = !keep, icon = Icons.Default.Schedule, title = "Offline copy",
+            body = if (days > 0) "Deleted automatically ${DownloadSettings.autoDeleteLabel(days)} after it finishes. Good for watch-once episodes."
+            else "Auto-delete is off, so it stays until you delete it. Pick a timer below.",
+            tag = "download_mode_offline",
+        ) { onKeep(false) }
+        if (!keep) FlowRow(Modifier.padding(start = 8.dp, top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DownloadSettings.AUTO_DELETE_CHOICES.forEach { d ->
+                FilterChip(selected = d == days, onClick = { DownloadSettings.setAutoDeleteDays(context, d) },
+                    label = { Text(if (d == 0) "Never" else DownloadSettings.autoDeleteLabel(d), fontSize = 12.sp) })
+            }
+        }
+        KeepOption(
+            selected = keep, icon = Icons.Default.PushPin, title = "Permanent",
+            body = "Kept forever, the timer never touches it. You can switch any time in Downloads.",
+            tag = "download_mode_permanent",
+        ) { onKeep(true) }
+
+        // Tips
+        Spacer(Modifier.height(12.dp))
+        Surface(shape = RoundedCornerShape(12.dp), color = GlassFill, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Lightbulb, null, tint = SpotifyGreen, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Tips", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+                tipsFor(req.type).forEach { Text("• $it", color = TextTertiary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp)) }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { onDontAsk(!dontAsk) }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(dontAsk, onDontAsk, modifier = Modifier.testTag("download_dont_ask"))
+            Text("Don't ask again (turn it back on in Settings → Downloads)", color = TextSecondary, fontSize = 12.sp)
+        }
+    }
+}
+
+internal fun tipsFor(type: DownloadPrompt.Type): List<String> = buildList {
+    add("Downloads keep going in the background. Progress shows in your notifications and in Downloads.")
+    when (type) {
+        DownloadPrompt.Type.EPISODES, DownloadPrompt.Type.MOVIE, DownloadPrompt.Type.CURRENT -> {
+            add("One episode per extension downloads at a time, so the site doesn't block you.")
+            add("A fresh link is found when each episode starts, so long queues don't expire.")
+        }
+        DownloadPrompt.Type.YT_VIDEO -> add("HD video and its sound download separately and are joined on your phone.")
+        DownloadPrompt.Type.YT_AUDIO -> add("Audio only is the smallest download and plays like any song.")
+        DownloadPrompt.Type.LINK -> add("Saved as one video file. Streams (HLS, DASH) are fetched piece by piece and joined on your phone.")
+    }
+    add("Uses mobile data when Wi-Fi is off. Quality and parallel downloads are in Settings → Downloads.")
+}
+
+@Composable
+private fun InfoLine(icon: ImageVector, text: String, small: Boolean = false) {
+    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.Top) {
+        Icon(icon, null, tint = TextTertiary, modifier = Modifier.padding(top = 1.dp).size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = if (small) TextTertiary else TextSecondary, fontSize = if (small) 11.sp else 13.sp, lineHeight = if (small) 14.sp else 17.sp)
+    }
+}
+
+@Composable
+private fun KeepOption(selected: Boolean, icon: ImageVector, title: String, body: String, tag: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp), color = if (selected) SpotifyGreen.copy(alpha = 0.12f) else GlassFill,
+        border = if (selected) BorderStroke(1.dp, SpotifyGreen.copy(alpha = 0.6f)) else null,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable(onClick = onClick).testTag(tag),
+    ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected, onClick)
+            Icon(icon, null, tint = if (selected) SpotifyGreen else TextTertiary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(body, color = TextTertiary, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+        }
+    }
+}

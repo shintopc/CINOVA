@@ -13,12 +13,12 @@ on:
         type: string
         required: true
       tv:
-        description: "Upgrade the TV edition (published Yumeiro-TV-*.tv.apk → this TV build) on an Android TV emulator"
+        description: "Upgrade the TV edition (published CINOVA-TV-*.tv.apk → this TV build) on an Android TV emulator"
         type: boolean
         required: false
         default: false
       new_apk_run:
-        description: "ci.yml run whose yumeiro-review-apk artifact holds the phone APK to install (empty = build one here)"
+        description: "ci.yml run whose cinova-review-apk artifact holds the phone APK to install (empty = build one here)"
         type: string
         required: false
         default: ""
@@ -44,7 +44,7 @@ jobs:
           TV: ${{ inputs.tv }}
         run: |
           mkdir -p rel
-          if [ "$TV" = true ]; then PAT='Yumeiro-TV-*.tv.apk'; else PAT='release-Yumeiro-*.apk'; fi
+          if [ "$TV" = true ]; then PAT='CINOVA-TV-*.tv.apk'; else PAT='CINOVA-v*.apk'; fi
           gh release download "$FROM" -R "$GITHUB_REPOSITORY" -D rel -p "$PAT" -p 'SHA256SUMS.txt'
           (cd rel && sha256sum -c --ignore-missing SHA256SUMS.txt)
           cp rel/$PAT old.apk
@@ -52,34 +52,32 @@ jobs:
       - name: Restore constant release keystore
         if: ${{ inputs.new_apk_run == '' }}
         env:
-          MT_KEYSTORE_BASE64: ${{ secrets.MT_KEYSTORE_BASE64 }}
+          CINOVA_KEYSTORE_BASE64: ${{ secrets.CINOVA_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$MT_KEYSTORE_BASE64" ]; then echo "::error::MT_KEYSTORE_BASE64 secret is missing"; exit 1; fi
+          if [ -z "$CINOVA_KEYSTORE_BASE64" ]; then echo "::error::CINOVA_KEYSTORE_BASE64 secret is missing"; exit 1; fi
           umask 077
-          printf '%s' "$MT_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          printf '%s' "$CINOVA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "MT_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Build this branch's release APK (test build, not published)
         if: ${{ inputs.new_apk_run == '' }}
         env:
-          MT_KEYSTORE_PASSWORD: ${{ secrets.MT_KEYSTORE_PASSWORD }}
-          MT_KEY_ALIAS: ${{ secrets.MT_KEY_ALIAS }}
-          MT_KEY_PASSWORD: ${{ secrets.MT_KEY_PASSWORD }}
+          MT_KEYSTORE_PASSWORD: ${{ secrets.CINOVA_KEYSTORE_PASSWORD }}
+          MT_KEY_ALIAS: ${{ secrets.CINOVA_KEY_ALIAS }}
+          MT_KEY_PASSWORD: ${{ secrets.CINOVA_KEY_PASSWORD }}
           ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
-          # FINAL-46: the same build inputs as review-apk.yml / release.yml. Without these four groups R8
-          # folded the empty values and emitted a class ART rejected (run 44681019595).
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LRCLIB_APP_ID: ${{ secrets.LRCLIB_APP_ID }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-          YUMEIRO_TG_API_ID: ${{ secrets.YUMEIRO_TG_API_ID }}
-          YUMEIRO_TG_API_HASH: ${{ secrets.YUMEIRO_TG_API_HASH }}
-          YUMEIRO_FCM_PROJECT_ID: ${{ secrets.YUMEIRO_FCM_PROJECT_ID }}
-          YUMEIRO_FCM_SENDER_ID: ${{ secrets.YUMEIRO_FCM_SENDER_ID }}
-          YUMEIRO_FCM_API_KEY: ${{ secrets.YUMEIRO_FCM_API_KEY }}
-          YUMEIRO_FCM_APP_ID: ${{ secrets.YUMEIRO_FCM_APP_ID }}
+          CINOVA_TG_API_ID: ${{ secrets.CINOVA_TG_API_ID }}
+          CINOVA_TG_API_HASH: ${{ secrets.CINOVA_TG_API_HASH }}
+          CINOVA_FCM_PROJECT_ID: ${{ secrets.CINOVA_FCM_PROJECT_ID }}
+          CINOVA_FCM_SENDER_ID: ${{ secrets.CINOVA_FCM_SENDER_ID }}
+          CINOVA_FCM_API_KEY: ${{ secrets.CINOVA_FCM_API_KEY }}
+          CINOVA_FCM_APP_ID: ${{ secrets.CINOVA_FCM_APP_ID }}
           MT_UPDATER_TOKEN: ${{ github.event.repository.private && secrets.MT_UPDATER_TOKEN || '' }}
         run: ./gradlew --no-daemon --no-configuration-cache --no-build-cache ${{ inputs.tv && 'assembleTvRelease' || 'assembleMobileRelease' }}
 
@@ -98,10 +96,10 @@ jobs:
           RUN: ${{ inputs.new_apk_run }}
           TV: ${{ inputs.tv }}
         run: |
-          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n yumeiro-review-apk -D review
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n cinova-review-apk -D review
           (cd review && sha256sum -c SHA256SUMS.txt)
-          if [ "$TV" = true ]; then cp "$(ls review/yumeiro-tv-*-review.apk | head -1)" new.apk
-          else cp "$(ls review/yumeiro-*-review.apk | grep -v -- '-tv-' | head -1)" new.apk; fi
+          if [ "$TV" = true ]; then cp "$(ls review/cinova-tv-*-review.apk | head -1)" new.apk
+          else cp "$(ls review/cinova-*-review.apk | grep -v -- '-tv-' | head -1)" new.apk; fi
           echo "UPGRADE new.apk from review run $RUN sha256=$(sha256sum new.apk | cut -d' ' -f1)"
 
       - name: Same signing certificate on both APKs; versionCode goes up

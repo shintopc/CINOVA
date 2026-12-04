@@ -7,7 +7,7 @@ Writes docs/evidence/round3/settings-effects.md. Run from the repo root.
 """
 import os, re, subprocess
 
-MAIN = "app/src/main/java/dev/asfakul/yumeiro"
+MAIN = "app/src/main/java/com/shintopc/cinova"
 SETTINGS_UI = "ui/screens/settings/"
 TOGGLE = re.compile(r'SettingsToggleRow\(\s*"((?:[^"\\]|\\.)*)"(.*?)"(setting_[a-z0-9_]+|[a-z0-9_]+_toggle|[a-z0-9_]+)"\s*(?:,|\))', re.S)
 SETTER = re.compile(r'([A-Z][A-Za-z0-9]+)\.(set[A-Z][A-Za-z0-9]*)\(')

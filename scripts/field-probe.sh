@@ -8,7 +8,7 @@
 #      STEPS (scenario, ';'-separated: skip | tour | wait N | tap TEXT | xy X Y | find TEXT | field [N] | type TEXT | top | dismiss | rec NAME | recpull NAME | back | home | shot NAME | gesturenav | buttonnav | swipeback | edgeback | anim N | quick X Y | rec NAME SECS | seal | tgphone | tgcode [MIN] | tgpass [MIN] | secret K [MIN] (sealed only) | key N | paste TEXT | sh CMD),
 #      NET (none | edge | umts | lte), OUT (default probe).
 set -u
-P=dev.asfakul.yumeiro
+P=com.shintopc.cinova
 OUT=${OUT:-probe}
 mkdir -p "$OUT"
 T0=$(date +%s%3N)
@@ -189,9 +189,9 @@ PY
       night*) # night yes|no: system dark theme on / off (SPLASH-2 light and dark cold starts)
         v=${s#night }; adb shell cmd uimode night "$v" > /dev/null 2>&1; sleep 2; note "night mode $v: $(adb shell cmd uimode night | tr -d '\r')" ;;
       pic) # put one picture in the gallery (a screenshot of the screen now), for photo-picker probes (PROFILE-PIC-1)
-        adb shell mkdir -p /sdcard/Pictures; adb shell screencap -p /sdcard/Pictures/yumeiro-probe.png
+        adb shell mkdir -p /sdcard/Pictures; adb shell screencap -p /sdcard/Pictures/cinova-probe.png
         adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1 || true
-        adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/yumeiro-probe.png > /dev/null 2>&1 || true
+        adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/cinova-probe.png > /dev/null 2>&1 || true
         sleep 2; note "picture added to the gallery" ;;
       relaunch) # the app is closed (as after a swipe away) and opened again, to see what it shows from its saved state
         adb shell am force-stop "$P"; sleep 2; launch again; sleep 2 ;;

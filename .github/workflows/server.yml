@@ -1,6 +1,6 @@
 name: Server
 
-# Yumeiro Cloud (server/): unit tests + type check. Runs only when server files change (~30 s).
+# Optional self-hosted Cloud Worker template (`server/`): unit tests + type check.
 # Deploying is manual (`npx wrangler deploy`, see docs/SERVER.md), so this needs no secrets.
 on:
   pull_request:

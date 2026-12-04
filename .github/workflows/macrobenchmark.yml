@@ -51,7 +51,7 @@ jobs:
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
-          CLASS: ${{ inputs.what == 'profile' && 'dev.asfakul.yumeiro.benchmark.BaselineProfileGenerator' || (inputs.what == 'jank' && 'dev.asfakul.yumeiro.benchmark.FrameTimingBenchmark' || (inputs.what == 'restore' && 'dev.asfakul.yumeiro.benchmark.ProcessDeathRestoreTest' || 'dev.asfakul.yumeiro.benchmark.StartupBenchmark')) }}
+          CLASS: ${{ inputs.what == 'profile' && 'com.shintopc.cinova.benchmark.BaselineProfileGenerator' || (inputs.what == 'jank' && 'com.shintopc.cinova.benchmark.FrameTimingBenchmark' || (inputs.what == 'restore' && 'com.shintopc.cinova.benchmark.ProcessDeathRestoreTest' || 'com.shintopc.cinova.benchmark.StartupBenchmark')) }}
         with:
           api-level: ${{ matrix.device.api }}
           target: google_apis

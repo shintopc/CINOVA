@@ -1,33 +1,23 @@
-Yumeiro (夢色, "dream-coloured") is a free, open-source entertainment hub for Android. No account, no login, no ads, no tracking.
+CINOVA is a dark, midnight-themed open-source streaming player for Android phones and Android TV.
 
 <b>What it plays</b>
 <ul>
-<li>Local music and video with gestures, subtitles, resume, equalizer, lyrics and a sleep timer</li>
-<li>YouTube and YouTube Music without a Google account, with background play</li>
-<li>Anime, movies, web series and sports through community CloudStream (.cs3) repositories</li>
-<li>Aniyomi anime and Mihon/Tachiyomi manga extensions</li>
-<li>Stremio add-ons (catalogs, metadata and HTTP streams)</li>
-<li>Mangayomi-style JavaScript sources</li>
-<li>Your own Jellyfin, Emby, Plex, DLNA/UPnP, WebDAV and SMB servers</li>
-<li>Live TV from M3U playlists</li>
+<li>Online streaming sources via CloudStream (.cs3), Stremio add-ons, Aniyomi, and Mangayomi/SkyStream JavaScript sources</li>
+<li>Personal media servers: Jellyfin, Emby, Plex, DLNA/UPnP, WebDAV, and SMB</li>
+<li>Live TV from public M3U / IPTV playlists</li>
+<li>Media3 / ExoPlayer with HLS, DASH, RTSP, Anime4K enhancement, subtitle styling, and Picture-in-Picture</li>
+<li>Chromecast / Google Cast and DLNA Smart TV casting with automatic local stream proxy &amp; subtitle conversion</li>
 </ul>
 
-<b>Tracking, backup and privacy</b>
+<b>Privacy &amp; backup</b>
 <ul>
-<li>AniList, MyAnimeList, Kitsu and Trakt tracking</li>
-<li>Backup and restore of settings, history, repositories and library</li>
-<li>App lock with the device screen lock, and an incognito mode that records nothing</li>
+<li>No account required, no ads, no analytics, and no donations</li>
+<li>Optional AniList, MyAnimeList, Kitsu, Trakt, and Simkl progress sync</li>
+<li>Local ZIP backup and restore of settings, history, repositories, and sources</li>
+<li>Biometric/device app lock and incognito mode</li>
 </ul>
 
-<b>Watching</b>
-<ul>
-<li>Offline downloads with one folder per series and an auto-delete timer</li>
-<li>Watch-together rooms on the same Wi-Fi, no server needed</li>
-<li>A "continue watching" home-screen widget and an Android TV launcher entry</li>
-<li>Source status check that tells you which of your sources work right now</li>
-</ul>
+CINOVA does not host, upload, or distribute any media content. All sources are added or chosen by the user.
 
-Yumeiro does not host, upload or index any content. Extensions and repositories are made by third parties and you choose which to add.
-
-Source code: https://github.com/siamform/yumeiro
-Website: https://yumeiro.click/
+Source code: https://github.com/shintopc/CINOVA
+Releases: https://github.com/shintopc/CINOVA/releases

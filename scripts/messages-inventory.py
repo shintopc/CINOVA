@@ -11,7 +11,7 @@ Run from the repo root: python3 scripts/messages-inventory.py
 """
 import os, re
 
-ROOT = "app/src/main/java/dev/asfakul/yumeiro"
+ROOT = "app/src/main/java/com/shintopc/cinova"
 CALL = re.compile(r"AppMessages\.(show|error|success|info|warning)\(|Toast\.makeText\(")
 
 

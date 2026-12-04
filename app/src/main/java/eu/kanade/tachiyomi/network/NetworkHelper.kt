@@ -18,7 +18,7 @@ class NetworkHelper(private val context: Context) {
 
     val cookieJar = AndroidCookieJar()
 
-    val client: OkHttpClient = dev.asfakul.yumeiro.network.NetworkClient.get(context).newBuilder()
+    val client: OkHttpClient = com.shintopc.cinova.network.NetworkClient.get(context).newBuilder()
         .cookieJar(cookieJar)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -33,5 +33,5 @@ class NetworkHelper(private val context: Context) {
     @Suppress("UNUSED")
     val cloudflareClient: OkHttpClient = client
 
-    fun defaultUserAgentProvider(): String = dev.asfakul.yumeiro.online.web.BrowserCheck.userAgent()
+    fun defaultUserAgentProvider(): String = com.shintopc.cinova.online.web.BrowserCheck.userAgent()
 }

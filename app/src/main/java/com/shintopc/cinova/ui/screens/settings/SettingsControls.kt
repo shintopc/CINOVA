@@ -1,0 +1,334 @@
+/*
+ * Yumeiro — Copyright (C) 2026 siamform
+ * Licensed under the GNU General Public License v3.0 or later. See LICENSE and TRADEMARKS.md.
+ * Do not remove or alter this notice.
+ */
+package com.shintopc.cinova.ui.screens.settings
+
+import com.shintopc.cinova.ui.components.TsukiDialog
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.shintopc.cinova.notify.Inbox
+import com.shintopc.cinova.notify.NotifySettings
+import com.shintopc.cinova.notify.NotifySettings.Key
+import com.shintopc.cinova.notify.Reminders
+import com.shintopc.cinova.ui.components.AppMessages
+import com.shintopc.cinova.ui.screens.extras.AppPages
+import com.shintopc.cinova.ui.screens.extras.Links
+import com.shintopc.cinova.ui.screens.extras.PermissionCenter
+import com.shintopc.cinova.ui.theme.SpotifyGreen
+import com.shintopc.cinova.ui.theme.TextPrimary
+import com.shintopc.cinova.ui.theme.TextSecondary
+import com.shintopc.cinova.ui.theme.TextTertiary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+private fun keyState(k: Key) = NotifySettings.flow(k).collectAsState()
+
+/** A tappable row with a title, subtitle and a right-side status/arrow. */
+@Composable
+internal fun SettingsActionRow(
+    title: String, subtitle: String, testTag: String,
+    status: String? = null, ok: Boolean? = null, danger: Boolean = false, onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp).testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, color = if (danger) com.shintopc.cinova.ui.theme.WarnTone else TextPrimary)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, fontSize = 12.5.sp, lineHeight = 17.sp, color = TextTertiary)
+        }
+        Spacer(Modifier.width(10.dp))
+        when {
+            status != null -> StatusChip(status, ok)
+            ok != null -> Icon(
+                if (ok) Icons.Default.CheckCircle else Icons.Default.ErrorOutline, null,
+                tint = if (ok) SpotifyGreen else com.shintopc.cinova.ui.theme.WarnTone, modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(2.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TextTertiary)
+    }
+}
+
+@Composable
+fun NotificationSettingsCard() {
+    val context = LocalContext.current
+    remember(context) { NotifySettings.init(context); 0 }
+    val ns = NotifySettings
+    val enabled by keyState(Key.ENABLED)
+    val episodes by keyState(Key.EPISODES)
+    val ext by keyState(Key.EXTENSIONS)
+    val pl by keyState(Key.PLAYLISTS)
+    val news by keyState(Key.NEWS)
+    val nudge by keyState(Key.NUDGES)
+    val sound by keyState(Key.SOUND)
+    val reminders by keyState(Key.REMINDERS)
+    val service by keyState(Key.SERVICE)
+    val instant by keyState(Key.FCM)
+    val pushStatus by com.shintopc.cinova.notify.FcmPush.status.collectAsState()
+    val pushBuilt = remember { com.shintopc.cinova.notify.FcmPush.configured() }
+    val unread by Inbox.unread.collectAsState()
+    var systemOn by remember { mutableStateOf(PermissionCenter.notificationsAllowed(context)) }
+    var block by remember { mutableStateOf(com.shintopc.cinova.notify.AppNotifier.block(context)) }
+    LifecycleResumeEffect(Unit) {
+        systemOn = PermissionCenter.notificationsAllowed(context)
+        block = com.shintopc.cinova.notify.AppNotifier.block(context)
+        onPauseOrDispose { }
+    }
+    SettingsCard { }
+}
+
+@Composable
+fun BackgroundActivityCard() {
+    val context = LocalContext.current
+    remember(context) { NotifySettings.init(context); 0 }
+    val bg by keyState(Key.BACKGROUND)
+    val wifi by keyState(Key.WIFI_ONLY)
+    var battery by remember { mutableStateOf(PermissionCenter.batteryUnrestricted(context)) }
+    LifecycleResumeEffect(Unit) { battery = PermissionCenter.batteryUnrestricted(context); onPauseOrDispose { } }
+    SettingsCard {
+        SettingsToggleRow("Background checks", "Look for CINOVA news every 2 hours and new episodes every 4 hours, even when the app is closed. Opening the app catches up right away", bg,
+            { NotifySettings.set(context, Key.BACKGROUND, it) }, "toggle_background")
+        if (bg) {
+            SettingsDivider()
+            SettingsToggleRow("Wi-Fi only", "Skip background checks on mobile data", wifi,
+                { NotifySettings.set(context, Key.WIFI_ONLY, it) }, "toggle_background_wifi")
+        }
+        SettingsDivider()
+        SettingsActionRow(
+            "Battery optimisation",
+            if (battery) "Unrestricted. Tap for your phone's extra auto-start or battery page, if it has one" else "Optimised. Tap to allow in one step, so notifications arrive while the app is closed",
+            "settings_battery", status = if (battery) "Unrestricted" else "Optimised", ok = battery,
+            onClick = { PermissionCenter.openBatterySettings(context) },
+        )
+        // Round 2 (order 9): the full checklist plus this phone maker's own steps.
+        var guide by remember { mutableStateOf(false) }
+        var guideTick by remember { mutableStateOf(0) }
+        LifecycleResumeEffect(Unit) { guideTick++; onPauseOrDispose { } }
+        val gs = remember(guideTick, guide) { com.shintopc.cinova.notify.ReliabilityGuide.status(context) }
+        SettingsDivider()
+        SettingsActionRow(
+            "Keep notifications on time",
+            if (gs.vendor.aggressive) "Step-by-step for ${gs.vendor.name}: auto-start, battery and sleeping apps" else "Check everything that can hold notifications back",
+            "settings_reliability_guide", status = if (gs.allGood) "All set" else "Check", ok = gs.allGood,
+            onClick = { guide = true },
+        )
+        if (guide) com.shintopc.cinova.ui.screens.extras.ReliabilityGuideDialog(onClose = { guide = false })
+        Text(if (com.shintopc.cinova.notify.FcmPush.configured()) "News, updates and service alerts arrive instantly with Instant alerts. New episodes still rely on these checks being allowed to run; for on-time episode alerts, turn on Reliable alerts under Notifications (free, with ntfy)."
+            else "CINOVA has no push server of its own, so notifications rely on these checks being allowed to run. For on-time alerts, turn on Reliable alerts under Notifications (free, with ntfy).", color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+    }
+}
+
+@Composable
+fun PermissionsCard(onMediaGranted: () -> Unit) {
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
+    val notif = remember(tick) { PermissionCenter.notificationsAllowed(context) }
+    val media = remember(tick) { PermissionCenter.mediaAllowed(context) }
+    val install = remember(tick) { PermissionCenter.installAllowed(context) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        tick++
+        PermissionCenter.afterNotificationRequest(context, ok)
+    }
+    val mediaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        tick++
+        if (r.values.any { it }) onMediaGranted()
+        else PermissionCenter.explainDenied(context, PermissionCenter.mediaPermissions().first(), "Music & videos access")
+    }
+    SettingsCard {
+        SettingsActionRow("Notifications", "New episodes, extensions and app updates", "perm_notifications",
+            status = if (notif) "Allowed" else "Not allowed", ok = notif) {
+            if (notif) PermissionCenter.openNotificationSettings(context)
+            else if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else PermissionCenter.openNotificationSettings(context)
+        }
+        SettingsDivider()
+        SettingsActionRow("Music & videos", "Find the songs and videos on this device", "perm_media",
+            status = if (media) "Allowed" else "Not allowed", ok = media) {
+            if (media) PermissionCenter.openAppSettings(context) else mediaLauncher.launch(PermissionCenter.mediaPermissions())
+        }
+        SettingsDivider()
+        SettingsActionRow("Install app updates", "Lets CINOVA install its own updates after you tap Update", "perm_install",
+            status = if (install) "Allowed" else "Ask when needed", ok = if (install) true else null) {
+            PermissionCenter.openInstallSettings(context)
+        }
+        SettingsDivider()
+        SettingsActionRow("All app permissions", "Open CINOVA in Android settings", "perm_app_settings") {
+            PermissionCenter.openAppSettings(context)
+        }
+    }
+}
+
+private data class ClearAction(val title: String, val body: String, val done: String, val run: suspend () -> Unit)
+
+/** NB15D-OB1: what "Clear watch history" also removes: stream link and Live TV recents. */
+object WatchHistoryClear {
+    fun streams(context: android.content.Context) {
+        com.shintopc.cinova.stream.StreamRepository.clear(context)
+        com.shintopc.cinova.stream.StreamRepository.clearLive(context)
+    }
+}
+
+@Composable
+fun PrivacyDataCard(onClearWatchHistory: () -> Unit, onClearListeningHistory: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<ClearAction?>(null) }
+    val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
+
+    pending?.let { a ->
+        TsukiDialog(
+            tone = com.shintopc.cinova.ui.components.DialogTone.DANGER,
+            onDismissRequest = { pending = null },
+            title = { Text(a.title) },
+            text = { Text(a.body) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    scope.launch {
+                        runCatching { a.run() }
+                            .onSuccess { AppMessages.success(context, a.done) }
+                            .onFailure { AppMessages.error(context, "Couldn't clear. Try again") }
+                    }
+                }, modifier = Modifier.testTag("privacy_confirm")) { Text("Clear", color = com.shintopc.cinova.ui.theme.DangerTone) }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+        )
+    }
+    val io: suspend (() -> Unit) -> Unit = { f -> withContext(Dispatchers.IO) { f() } }
+    SettingsCard {
+        SettingsActionRow("Clear watch history", "Continue watching, resume points and watched marks (device, online and YouTube)", "privacy_clear_watch") {
+            pending = ClearAction("Clear watch history?", "Continue watching, resume positions and watched marks are removed everywhere.", "Watch history cleared") {
+                onClearWatchHistory()
+                io { com.shintopc.cinova.online.OnlineHistory.clear(context); com.shintopc.cinova.youtube.YtHistory.clear(context); WatchHistoryClear.streams(context) }
+            }
+        }
+        if (adultOn) {
+            SettingsDivider()
+            SettingsActionRow("Clear 18+ history", "Only the 18+ titles you watched. Everything else stays", "privacy_clear_adult") {
+                pending = ClearAction("Clear 18+ history?", "Every 18+ title is removed from your history. Other history stays.", "18+ history cleared") {
+                    io { com.shintopc.cinova.online.OnlineHistory.clearAdult(context) }
+                }
+            }
+        }
+        SettingsDivider()
+        SettingsActionRow("Clear listening history", "Recently played songs and play counts", "privacy_clear_listening") {
+            pending = ClearAction("Clear listening history?", "Recently played and play counts are reset. Playlists and favourites stay.", "Listening history cleared") {
+                onClearListeningHistory()
+            }
+        }
+        SettingsDivider()
+        SettingsActionRow("Clear search history", "Recent searches in every search box", "privacy_clear_search") {
+            pending = ClearAction("Clear search history?", "All recent searches are forgotten.", "Search history cleared") {
+                io { com.shintopc.cinova.ui.components.RecentSearches.clearAll(context); com.shintopc.cinova.ui.screens.online.SearchHistory.clear(context) }
+            }
+        }
+        SettingsDivider()
+        SettingsActionRow("Clear notifications", "Empty the notification inbox", "privacy_clear_inbox") {
+            pending = ClearAction("Clear notifications?", "The inbox is emptied. Notification settings stay the same.", "Notifications cleared") {
+                Inbox.clear(context)
+            }
+        }
+        SettingsDivider()
+        SettingsActionRow("Clear cache", "Thumbnails and temporary files. Frees space; nothing personal is lost", "privacy_clear_cache") {
+            pending = ClearAction("Clear cache?", "Images and temporary files are downloaded again when needed.", "Cache cleared") {
+                io { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+                com.shintopc.cinova.online.OnlineRepository.clearCaches()
+            }
+        }
+    }
+}
+
+@Composable
+fun SocialMediaCard() {
+    val context = LocalContext.current
+    SettingsCard {
+        Text(
+            "CINOVA is open source on GitHub (shintopc/CINOVA): browse releases, report issues, and star the repository.",
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        SocialLinkRow(com.shintopc.cinova.notify.SocialLinks.cinova, "social_")
+        SettingsDivider()
+        SettingsActionRow("Releases", "github.com/shintopc/CINOVA/releases", "social_releases_row") {
+            Links.open(context, Reminders.RELEASES_URL)
+        }
+        SettingsDivider()
+        SettingsActionRow("Star on GitHub", "github.com/shintopc/CINOVA", "social_github") {
+            if (Links.open(context, Reminders.GITHUB_URL)) Reminders.recordStar(context)
+            else AppMessages.error(context, "Couldn't open GitHub")
+        }
+    }
+}
+
+/** OL-13: a wrapping row of account buttons (brand icon over its name). [prefix] + id is each button's test tag. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun SocialLinkRow(links: List<com.shintopc.cinova.notify.SocialLinks.Link>, prefix: String) {
+    val context = LocalContext.current
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+    ) {
+        links.forEach { l ->
+            Column(
+                Modifier.width(72.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = "Open ${l.label}") { Links.open(context, l.url) }
+                    .padding(vertical = 6.dp).testTag(prefix + l.id),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(androidx.compose.ui.res.painterResource(l.icon), null, tint = TextPrimary, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(l.label.substringBefore(" ("), color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}

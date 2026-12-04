@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOURCES = os.path.join(ROOT, ".github", "streams", "sources.json")
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "out")
-REPO = os.environ.get("GITHUB_REPOSITORY", "siamform/yumeiro")
+REPO = os.environ.get("GITHUB_REPOSITORY", "shintopc/CINOVA")
 BRANCH = os.environ.get("STREAMS_BRANCH", "streams")
 RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
 MAX_BYTES = 40 * 1024 * 1024
@@ -22,7 +22,7 @@ URL_LINE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 
 
 def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Yumeiro-stream-sync/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "CINOVA-stream-sync/1.0"})
     for attempt in range(3):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:

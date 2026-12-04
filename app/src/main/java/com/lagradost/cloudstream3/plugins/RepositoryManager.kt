@@ -4,9 +4,9 @@ import android.content.Context
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
-import dev.asfakul.yumeiro.online.ExtensionManager
-import dev.asfakul.yumeiro.online.ExtensionSources
-import dev.asfakul.yumeiro.online.RemoteExtension
+import com.shintopc.cinova.online.ExtensionManager
+import com.shintopc.cinova.online.ExtensionSources
+import com.shintopc.cinova.online.RemoteExtension
 
 // Precompiled once (never during composition, scrolling or per call): see docs/STABILITY-R15.md.
 private val RX_REPOSITORYMANAGER_1 = Regex("^https?://github\\.com/([^/]+)/([^/]+)/blob/(.+)$")

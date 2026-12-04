@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "generated": "2026-12-04T08:18:32Z",
+ "items": [
+  {
+   "id": "news-welcome-inbox",
+   "kind": "news",
+   "title": "Meet your notification inbox",
+   "body": "New episodes, extensions, stream playlists and CINOVA news now land here. Choose what you hear about in Settings > Notifications.",
+   "at": "2026-11-07T12:00:00Z"
+  }
+ ]
+}

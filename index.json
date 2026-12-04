@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "generated": "2026-12-04T08:17:37Z",
+  "repo": "shintopc/CINOVA",
+  "branch": "streams",
+  "playlists": [
+    {
+      "id": "mrgify_bdix",
+      "name": "Mrgify BDIX",
+      "category": "Bangladesh TV",
+      "description": "BDIX IPTV channels (Bangladesh)",
+      "repo": "abusaeeidx/Mrgify-BDIX-IPTV",
+      "source": "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u",
+      "url": "https://raw.githubusercontent.com/shintopc/CINOVA/streams/playlists/mrgify_bdix.m3u",
+      "updated": "2026-12-04T08:17:37Z",
+      "sha256": "5ade838ae701f0243603762f8685df3bc1f2e74c50ed1dcf81e8b5114fa1b3ab",
+      "channels": 350,
+      "groups": 24,
+      "bytes": 100649,
+      "resolved": "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u",
+      "contentType": "text/plain; charset=utf-8",
+      "checked": "2026-12-04T08:17:37Z",
+      "ok": true
+    }
+  ]
+}

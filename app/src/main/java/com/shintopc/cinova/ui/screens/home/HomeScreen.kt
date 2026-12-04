@@ -9,6 +9,12 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import com.shintopc.cinova.ui.components.a11yLabel
 import com.shintopc.cinova.ui.feed.feedCard
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,7 +43,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Insights
@@ -86,6 +94,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -371,7 +386,7 @@ fun HomeScreen(
 
     val features = remember(stats.audioCount, stats.videoCount, huesCount, yumixSources, activeDownloads, mangaCount) {
         listOf(
-            Feature("quick_card_hues", "Yumix", yumixTileLabel(huesCount, yumixSources), com.shintopc.cinova.ui.components.YumixLogo.Icon, "彩", SpaceHues.Kobai, onOpenHues),
+            Feature("quick_card_hues", "Cinova", yumixTileLabel(huesCount, yumixSources), com.shintopc.cinova.ui.components.YumixLogo.Icon, "彩", SpaceHues.Kobai, onOpenHues),
             Feature("quick_card_store", "Extensions", if (huesCount > 0) "$huesCount on" else "Get some", Icons.Default.Extension, "拡", SpaceHues.Yamabuki, onOpenHueStore),
             Feature("quick_card_live", "Live TV", "IPTV · links", Icons.Default.LiveTv, "生", SpaceHues.Sora, onOpenLive),
             Feature("quick_card_sources", "Sources", "All sources", Icons.Default.Hub, "源", SpaceHues.Ai, onOpenSources),
@@ -393,7 +408,6 @@ fun HomeScreen(
             Feature("quick_card_search", "Search", "All sources", Icons.Default.Search, "探", SpaceHues.Sora, onClick = { onOpenShortcut(HomeShortcut.SEARCH) }),
             Feature("quick_card_mylist", "My List", "Saved titles", Icons.Default.Bookmarks, "栞", SpaceHues.Kobai, onClick = { onOpenShortcut(HomeShortcut.MY_LIST) }),
             Feature("quick_card_history", "History", "Keep watching", Icons.Default.History, "歴", SpaceHues.Fuji, onClick = { onOpenShortcut(HomeShortcut.HISTORY) }),
-            Feature("quick_card_market", "Market", "New extensions", Icons.Default.Storefront, "市", SpaceHues.Yamabuki, onClick = { onOpenShortcut(HomeShortcut.MARKET) }),
             Feature("quick_card_websites", "Websites", "Saved sites", Icons.Default.Language, "網", SpaceHues.Ai, onClick = { onOpenShortcut(HomeShortcut.WEBSITES) }),
             Feature("quick_card_health", "Source health", "What works now", Icons.Default.MonitorHeart, "診", SpaceHues.Wakatake, onClick = { onOpenShortcut(HomeShortcut.SOURCE_HEALTH) }),
             Feature("quick_card_together", "Together", "Watch in sync", Icons.Default.Groups, "共", SpaceHues.Kobai, onClick = { onOpenShortcut(HomeShortcut.TOGETHER) }),
@@ -404,14 +418,12 @@ fun HomeScreen(
     val moreSettings = remember(tvLayout) {
         listOfNotNull(
             Feature("quick_card_theme", "Theme", "Colours · look", Icons.Default.Palette, "色", SpaceHues.Fuji, onClick = { onOpenShortcut(HomeShortcut.THEME) }),
-            Feature("quick_card_dns", "DNS", "Smart DNS · unblock", Icons.Default.Dns, "護", SpaceHues.Ai, onClick = { onOpenShortcut(HomeShortcut.DNS) }),
-            Feature("quick_card_network", "Network", "VPN · blocked sites", Icons.Default.Wifi, "通", SpaceHues.Sora, onClick = { onOpenShortcut(HomeShortcut.NETWORK) }),
+            Feature("quick_card_network", "Network & DNS", "Smart DNS · blocked sites", Icons.Default.Dns, "護", SpaceHues.Ai, onClick = { onOpenShortcut(HomeShortcut.NETWORK) }),
             Feature("quick_card_tracking", "Tracking", "AniList · MAL", Icons.Default.TrackChanges, "記", SpaceHues.Shu, onClick = { onOpenShortcut(HomeShortcut.TRACKING) }),
             Feature("quick_card_player", "Player", "PiP · captions", Icons.Default.PlayCircle, "奏", SpaceHues.Wakatake, onClick = { onOpenShortcut(HomeShortcut.PLAYER) }),
             Feature("quick_card_navbar", "Nav bar", "Tabs · shortcuts", Icons.Default.SpaceDashboard, "道", SpaceHues.Yamabuki, onClick = { onOpenShortcut(HomeShortcut.NAV_BAR) }),
             Feature("quick_card_privacy", "Privacy", "Lock · incognito", Icons.Default.Lock, "錠", SpaceHues.Seiji, onClick = { onOpenShortcut(HomeShortcut.PRIVACY) }),
             Feature("quick_card_backup", "Backup", "Save · restore", Icons.Default.Backup, "蔵", SpaceHues.Ai, onClick = { onOpenShortcut(HomeShortcut.BACKUP) }),
-            if (tvLayout) null else Feature("quick_card_settings", "Settings", "Every option", Icons.Default.Settings, "設", SpaceHues.Sora, onClick = { onOpenShortcut(HomeShortcut.SETTINGS) }),
         )
     }
     var spacesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -437,6 +449,10 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize().testTag("home_list"),
             contentPadding = PaddingValues(start = Gutter, end = Gutter, top = 2.dp, bottom = 170.dp),
         ) {
+            item(key = "developer_banner", contentType = "developer_banner") {
+                DeveloperMarqueeBanner(Modifier.padding(top = 4.dp, bottom = 10.dp))
+            }
+
             contextLine?.let { line -> item(key = "context", contentType = "context") { ContextLine(line) } }
 
             // ---- Setup progress (until everything is ready or the card is dismissed) -----------
@@ -449,9 +465,6 @@ fun HomeScreen(
 
             // ---- 空間 Spaces: every feature in one grid ---------------------------------------------
             if ("spaces" !in hidden) {
-                item(key = "spaces_header", contentType = "header") {
-                    YuSection("空間", "Spaces", "Everything in CINOVA")
-                }
                 // One item for the whole grid, so the tour's spotlight frames every tile (not just row 1).
                 item(key = "spaces_grid", contentType = "spaces_grid") {
                     Column(Modifier.fillMaxWidth().tourTarget("home_spaces_grid")) {
@@ -632,7 +645,7 @@ fun HomeScreen(
             if ("random" !in hidden && channels.isNotEmpty()) {
                 item(key = "random_header", contentType = "header") {
                     YuSection(
-                        "乱", "Yumix random", "Endless picks, by extension",
+                        "乱", "Cinova random", "Endless picks, by extension",
                         modifier = Modifier.testTag("home_feed"),
                         trailing = {
                             GlassPill("Shuffle", onClick = { shuffleSeed = System.nanoTime(); HomeMemory.seed = shuffleSeed }, leading = Icons.Default.Shuffle, tag = "home_feed_shuffle", clickLabel = "Shuffle")
@@ -834,6 +847,131 @@ private fun EmptyArt(icon: ImageVector) {
 private fun Modifier.spacesRowFocus(): Modifier = this
     .focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) cancelFocusChange() } }
     .focusGroup()
+
+@Composable
+fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
+    val reduced = com.shintopc.cinova.ui.components.reducedMotion()
+    val orange = Color(0xFFFF7A00)
+    val orangeBright = Color(0xFFFF9100)
+    val shape = RoundedCornerShape(14.dp)
+
+    val transition = rememberInfiniteTransition(label = "devBanner")
+    val scrollProgress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "devMarquee",
+    )
+    val chevronAlpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "devChevron",
+    )
+
+    val label = remember {
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = Color(0xFFE4E4EC), fontWeight = FontWeight.SemiBold)) {
+                append("DEVELOPED BY ")
+            }
+            withStyle(SpanStyle(color = orangeBright, fontWeight = FontWeight.ExtraBold)) {
+                append("SHINTO PC")
+            }
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = orange.copy(alpha = 0.35f),
+                spotColor = orange.copy(alpha = 0.45f),
+            )
+            .clip(shape)
+            .background(Color(0xFF0C0D10))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        orange.copy(alpha = 0.12f),
+                        Color(0xFF0C0D10),
+                        orange.copy(alpha = 0.08f),
+                    ),
+                ),
+            )
+            .border(1.dp, orange.copy(alpha = 0.5f), shape)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(orange.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Code,
+                contentDescription = null,
+                tint = orangeBright,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(24.dp)
+                .clipToBounds(),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (reduced) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = label,
+                        fontSize = 13.sp,
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+                    val spacingPx = 48.dp.roundToPx()
+                    val first = subcompose("t1") {
+                        Text(text = label, fontSize = 13.sp, letterSpacing = 1.2.sp, maxLines = 1)
+                    }.first().measure(Constraints(maxHeight = constraints.maxHeight))
+                    val second = subcompose("t2") {
+                        Text(text = label, fontSize = 13.sp, letterSpacing = 1.2.sp, maxLines = 1)
+                    }.first().measure(Constraints(maxHeight = constraints.maxHeight))
+                    val cyclePx = (first.width + spacingPx).coerceAtLeast(1)
+                    val offsetPx = -(scrollProgress * cyclePx).toInt()
+                    val y = ((constraints.maxHeight - first.height) / 2).coerceAtLeast(0)
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        var x = offsetPx
+                        if (x + first.width > 0) first.placeRelative(x, y)
+                        x += cyclePx
+                        if (x < constraints.maxWidth) second.placeRelative(x, y)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.Default.KeyboardDoubleArrowRight,
+            contentDescription = null,
+            tint = orangeBright.copy(alpha = if (reduced) 0.7f else chevronAlpha),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
 
 @Composable
 private fun FeatureTile(f: Feature, modifier: Modifier) {

@@ -6,6 +6,11 @@
 package com.shintopc.cinova.ui.screens.video
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,8 +63,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.mediarouter.media.MediaRouter
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.shintopc.cinova.cast.CastConnectionState
+import com.shintopc.cinova.cast.CastDiscoveryState
 import com.shintopc.cinova.cast.CastMediaProxy
 import com.shintopc.cinova.cast.CastSubtitleServer
 import com.shintopc.cinova.cast.CastSupport
@@ -96,13 +106,66 @@ fun CastDeviceDialog(
     val p = LocalMtPalette.current
     val scope = rememberCoroutineScope()
     val castState by CastSupport.state.collectAsState()
+    val castRoutes by CastSupport.routes.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    var castRoutes by remember { mutableStateOf(CastSupport.discoverCastRoutes(context)) }
+    var hasLocalNetPerm by remember { mutableStateOf(CastSupport.hasLocalNetworkPermission(context)) }
+    var requestedPermOnce by rememberSaveable { mutableStateOf(false) }
+    var requestingPerm by remember { mutableStateOf(false) }
+    var permDeniedPermanently by remember { mutableStateOf(false) }
     var dlnaDevices by remember { mutableStateOf<List<DlnaCaster.Device>>(emptyList()) }
-    var scanningDlna by remember { mutableStateOf(true) }
+    var scanningDlna by remember { mutableStateOf(false) }
     var scanNonce by remember { mutableIntStateOf(0) }
     var loadingMessage by remember { mutableStateOf<String?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
+
+    // Never leave the dialog stuck on "Connecting..." when CastSupport reports ERROR or DISCONNECTED.
+    LaunchedEffect(castState.connectionState, castState.errorMessage) {
+        if (castState.connectionState == CastConnectionState.ERROR ||
+            castState.connectionState == CastConnectionState.DISCONNECTED
+        ) {
+            if (loadingMessage?.startsWith("Connecting") == true) {
+                loadingMessage = null
+            }
+        }
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        requestingPerm = false
+        hasLocalNetPerm = granted || !CastSupport.requiresLocalNetworkPermission()
+        permDeniedPermanently = !granted && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, CastSupport.LOCAL_NETWORK_PERMISSION)
+        CastSupport.onLocalNetworkPermissionResult(context, hasLocalNetPerm)
+        if (hasLocalNetPerm) {
+            scanNonce++
+        }
+    }
+
+    // Re-check local-network permission when returning from system Settings.
+    DisposableEffect(lifecycleOwner, context) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = CastSupport.hasLocalNetworkPermission(context)
+                if (nowGranted != hasLocalNetPerm) {
+                    hasLocalNetPerm = nowGranted
+                    if (nowGranted) permDeniedPermanently = false
+                    CastSupport.onLocalNetworkPermissionResult(context, nowGranted)
+                    if (nowGranted) scanNonce++
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    // Request Android 17 local-network access once when the sheet opens without permission.
+    LaunchedEffect(Unit) {
+        if (CastSupport.requiresLocalNetworkPermission() && !hasLocalNetPerm && !requestedPermOnce) {
+            requestedPermOnce = true
+            requestingPerm = true
+            permLauncher.launch(CastSupport.LOCAL_NETWORK_PERMISSION)
+        }
+    }
 
     val compatibility = remember(request.url, request.headers, request.drmScheme, request.isHls, request.isDash) {
         CastSupport.checkStreamCompatibility(
@@ -114,34 +177,22 @@ fun CastDeviceDialog(
         )
     }
 
-    // Always re-attach MediaRouter active scan once CastContext becomes ready.
-    DisposableEffect(context, castState.sdkReady, scanNonce) {
-        val cc = CastSupport.get(context)
-        val mr = runCatching { MediaRouter.getInstance(context.applicationContext) }.getOrNull()
-        val selector = cc?.mergedSelector
-        if (cc != null && selector != null) {
-            castRoutes = CastSupport.discoverCastRoutes(context)
-        }
-        val cb = object : MediaRouter.Callback() {
-            override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) {
-                castRoutes = CastSupport.discoverCastRoutes(context)
-            }
-            override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) {
-                castRoutes = CastSupport.discoverCastRoutes(context)
-            }
-            override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) {
-                castRoutes = CastSupport.discoverCastRoutes(context)
-            }
-        }
-        if (mr != null && selector != null) {
-            runCatching { mr.addCallback(selector, cb, MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN) }
+    // Centralized MediaRouter active scan tied to sheet visibility & permission state.
+    DisposableEffect(context, hasLocalNetPerm) {
+        if (hasLocalNetPerm) {
+            CastSupport.startDiscovery(context)
         }
         onDispose {
-            if (mr != null) runCatching { mr.removeCallback(cb) }
+            CastSupport.stopDiscovery(context)
         }
     }
 
-    LaunchedEffect(scanNonce) {
+    LaunchedEffect(scanNonce, hasLocalNetPerm) {
+        if (!hasLocalNetPerm) {
+            dlnaDevices = emptyList()
+            scanningDlna = false
+            return@LaunchedEffect
+        }
         scanningDlna = true
         dlnaDevices = DlnaCaster.discover(context)
         scanningDlna = false
@@ -246,16 +297,29 @@ fun CastDeviceDialog(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Cast to TV", color = p.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        val subStatus = when (castState.connectionState) {
-                            CastConnectionState.CONNECTED -> "Connected to ${castState.deviceName ?: "TV"}"
-                            CastConnectionState.CONNECTING -> "Connecting to ${castState.deviceName ?: "TV"}…"
-                            CastConnectionState.DISCONNECTING -> "Disconnecting…"
-                            CastConnectionState.ERROR -> "Connection error"
-                            CastConnectionState.DISCONNECTED -> if (scanningDlna || !castState.sdkReady) "Searching for devices…" else "Select a device"
+                        val subStatus = when {
+                            castState.connectionState == CastConnectionState.CONNECTED -> "Connected to ${castState.deviceName ?: "TV"}"
+                            castState.connectionState == CastConnectionState.CONNECTING -> "Connecting to ${castState.deviceName ?: "TV"}…"
+                            castState.connectionState == CastConnectionState.DISCONNECTING -> "Disconnecting…"
+                            castState.connectionState == CastConnectionState.ERROR -> "Connection error"
+                            requestingPerm -> "Requesting local-network permission…"
+                            !hasLocalNetPerm -> "Local-network permission required"
+                            castState.discoveryState == CastDiscoveryState.INITIALIZING -> "Initializing Chromecast…"
+                            castState.discoveryState == CastDiscoveryState.GMS_UNAVAILABLE -> "Google Play Services unavailable"
+                            castState.discoveryState == CastDiscoveryState.FAILED -> "Discovery failed"
+                            castRoutes.isNotEmpty() -> "${castRoutes.size} Chromecast device${if (castRoutes.size == 1) "" else "s"} available"
+                            scanningDlna || castState.discoveryState == CastDiscoveryState.SEARCHING -> "Searching for devices…"
+                            castState.discoveryState == CastDiscoveryState.NO_DEVICES_FOUND -> "No devices found"
+                            else -> "Select a device"
                         }
                         Text(subStatus, color = p.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = { localError = null; scanNonce++ }) {
+                    IconButton(onClick = {
+                        localError = null
+                        hasLocalNetPerm = CastSupport.hasLocalNetworkPermission(context)
+                        CastSupport.refreshDiscovery(context)
+                        scanNonce++
+                    }) {
                         Icon(Icons.Default.Refresh, "Rescan devices", tint = p.textSecondary)
                     }
                     IconButton(onClick = onDismiss) {
@@ -278,14 +342,42 @@ fun CastDeviceDialog(
                 }
 
                 effectiveError?.let { err ->
-                    BannerNotice(icon = Icons.Default.ErrorOutline, text = err, tint = Color(0xFFFF6B6B))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BannerNotice(icon = Icons.Default.ErrorOutline, text = err, tint = Color(0xFFFF6B6B))
+                        if (castState.connectionState == CastConnectionState.ERROR) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = {
+                                    localError = null
+                                    CastSupport.refreshDiscovery(context)
+                                    scanNonce++
+                                }) {
+                                    Text("Retry", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                TextButton(onClick = {
+                                    localError = null
+                                    loadingMessage = null
+                                    CastSupport.disconnect(context, stopCasting = true)
+                                }) {
+                                    Text("Reset connection", color = p.textSecondary, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                 }
 
                 statusBannerText?.let { msg ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = p.accent)
                         Spacer(Modifier.width(10.dp))
-                        Text(msg, color = p.textSecondary, fontSize = 13.sp)
+                        Text(msg, color = p.textSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        if (castState.connectionState == CastConnectionState.CONNECTING) {
+                            TextButton(onClick = {
+                                loadingMessage = null
+                                CastSupport.disconnect(context, stopCasting = true)
+                            }) {
+                                Text("Cancel", color = Color(0xFFFF6B6B), fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
 
@@ -313,13 +405,62 @@ fun CastDeviceDialog(
                 }
 
                 when {
-                    !castState.sdkAvailable -> Text(
-                        "Google Cast services unavailable on this device. Use DLNA or external cast below.",
+                    requestingPerm -> Text(
+                        "Requesting local-network permission to discover Chromecast and Smart TVs on Wi-Fi…",
                         color = p.textSecondary,
                         fontSize = 12.sp,
                     )
+                    !hasLocalNetPerm -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BannerNotice(
+                            icon = Icons.Default.Info,
+                            text = "Android 17 requires Local Network access so CINOVA can discover Chromecast and DLNA TVs on your Wi-Fi.",
+                            tint = Color(0xFFFFB74D),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!permDeniedPermanently) {
+                                TextButton(onClick = {
+                                    requestingPerm = true
+                                    permLauncher.launch(CastSupport.LOCAL_NETWORK_PERMISSION)
+                                }) {
+                                    Text("Grant permission", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                TextButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.fromParts("package", context.packageName, null)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            },
+                                        )
+                                    }
+                                }) {
+                                    Text("Open App Settings", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                    !castState.sdkAvailable || castState.discoveryState == CastDiscoveryState.GMS_UNAVAILABLE -> Text(
+                        "Google Play Services unavailable on this device. Use DLNA or external cast below.",
+                        color = p.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    castState.discoveryState == CastDiscoveryState.FAILED -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            castState.discoveryError ?: "Chromecast discovery failed.",
+                            color = Color(0xFFFF6B6B),
+                            fontSize = 12.sp,
+                        )
+                        TextButton(onClick = { CastSupport.refreshDiscovery(context) }) {
+                            Text("Retry Chromecast discovery", color = p.accent, fontSize = 12.sp)
+                        }
+                    }
                     castRoutes.isEmpty() -> Text(
-                        if (!castState.sdkReady) "Initializing Google Cast discovery…" else "Searching for Chromecast devices on Wi-Fi…",
+                        when (castState.discoveryState) {
+                            CastDiscoveryState.INITIALIZING -> "Initializing Chromecast…"
+                            CastDiscoveryState.NO_DEVICES_FOUND -> "No Chromecast devices found on Wi-Fi. Tap refresh or use the Google Cast system picker."
+                            else -> "Searching for Chromecast devices on Wi-Fi…"
+                        },
                         color = p.textSecondary,
                         fontSize = 12.sp,
                     )

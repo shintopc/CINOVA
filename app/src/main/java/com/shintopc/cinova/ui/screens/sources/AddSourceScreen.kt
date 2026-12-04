@@ -100,6 +100,9 @@ import com.shintopc.cinova.ui.theme.TextPrimary
 import com.shintopc.cinova.ui.theme.TextSecondary
 import com.shintopc.cinova.ui.theme.TextTertiary
 import com.shintopc.cinova.ui.tv.LocalTvMode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -328,12 +331,49 @@ fun AddSourceScreen(
                     val refreshedLabel = ready?.lastRefreshedAt?.takeIf { it > 0 }?.let {
                         " · Verified ${formatShortDate(it)}"
                     }.orEmpty()
-                    Text(
-                        text = "$countLabel$refreshedLabel",
-                        color = TextTertiary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.testTag("add_source_count"),
-                    )
+                    val unaddedInFilter = remember(filtered, addedKeySet) {
+                        filtered.filter {
+                            it.compatibility != Compatibility.UNSUPPORTED &&
+                                MySourcesStore.normalizeKey(it.url) !in addedKeySet
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "$countLabel$refreshedLabel",
+                            color = TextTertiary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.testTag("add_source_count"),
+                        )
+                        if (selectedEcosystem != null && unaddedInFilter.isNotEmpty()) {
+                            TextButton(
+                                enabled = addingUrls.isEmpty(),
+                                onClick = {
+                                    scope.launch {
+                                        var added = 0
+                                        for (batch in unaddedInFilter.chunked(8)) {
+                                            addingUrls = addingUrls + batch.map { it.url }
+                                            val ok = coroutineScope {
+                                                batch.map { repo ->
+                                                    async {
+                                                        MySourcesStore.addSource(context.applicationContext, repo.url, repo).isSuccess
+                                                    }
+                                                }.awaitAll()
+                                            }
+                                            added += ok.count { it }
+                                            addingUrls = addingUrls - batch.map { it.url }.toSet()
+                                        }
+                                        AppMessages.success(context, "Added $added of ${unaddedInFilter.size} sources")
+                                    }
+                                },
+                            ) {
+                                Text("Add all (${unaddedInFilter.size})", color = SpotifyGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
 

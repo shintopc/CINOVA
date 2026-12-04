@@ -6,8 +6,10 @@
 package com.shintopc.cinova.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
@@ -131,9 +133,9 @@ val bottomNavItems = listOf(
     ),
     BottomNavItem(
         route = Screen.Library.route,
-        label = "Library",
-        selectedIcon = Icons.Filled.LibraryMusic,
-        unselectedIcon = Icons.Outlined.LibraryMusic,
+        label = "My videos",
+        selectedIcon = Icons.Filled.Bookmarks,
+        unselectedIcon = Icons.Outlined.Bookmarks,
         testTag = "nav_tab_library"
     )
 )

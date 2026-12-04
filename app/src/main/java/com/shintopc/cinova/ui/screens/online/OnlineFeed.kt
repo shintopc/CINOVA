@@ -176,7 +176,7 @@ internal fun ChannelAvatar(name: String, selected: Boolean, size: androidx.compo
             Modifier.fillMaxSize().clip(CircleShape).background(if (mix) signature else Brush.linearGradient(listOf(art.start, art.end))),
             contentAlignment = Alignment.Center,
         ) {
-            if (mix) Icon(com.shintopc.cinova.ui.components.YumixLogo.Icon, "Yumix mix", tint = Color.White, modifier = Modifier.size(size * 0.46f))
+            if (mix) Icon(com.shintopc.cinova.ui.components.YumixLogo.Icon, "Cinova mix", tint = Color.White, modifier = Modifier.size(size * 0.46f))
             else {
                 // Fallback (and what shows while the logo loads): the Hue's initials.
                 Text(

@@ -8,10 +8,20 @@ package com.shintopc.cinova.cast
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.mediarouter.app.MediaRouteChooserDialog
+import androidx.mediarouter.app.MediaRouteControllerDialog
+import androidx.mediarouter.app.MediaRouteDialogFactory
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.Cast
+import com.google.android.gms.cast.CastDevice
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.CastStatusCodes
 import com.google.android.gms.cast.MediaError
@@ -88,6 +98,32 @@ enum class CastConnectionState {
     ERROR,
 }
 
+enum class CastDiscoveryState {
+    IDLE,
+    INITIALIZING,
+    PERMISSION_REQUIRED,
+    REQUESTING_PERMISSION,
+    SEARCHING,
+    DEVICES_AVAILABLE,
+    NO_DEVICES_FOUND,
+    GMS_UNAVAILABLE,
+    FAILED,
+}
+
+enum class CastPhase {
+    IDLE,
+    DISCOVERING,
+    DEVICE_FOUND,
+    CONNECTING,
+    STARTING_RECEIVER,
+    CONNECTED,
+    LOADING_MEDIA,
+    PLAYING,
+    CONNECTION_FAILED,
+    PLAYBACK_FAILED,
+    DISCONNECTED,
+}
+
 data class CastTrackInfo(
     val id: Long,
     val name: String,
@@ -117,6 +153,10 @@ data class CastUiState(
     val activeTrackIds: List<Long> = emptyList(),
     val lastSyncedPositionMs: Long = 0L,
     val lastSyncedUrl: String? = null,
+    val localNetworkGranted: Boolean = Build.VERSION.SDK_INT < 37,
+    val discoveryState: CastDiscoveryState = CastDiscoveryState.IDLE,
+    val discoveryError: String? = null,
+    val phase: CastPhase = CastPhase.IDLE,
 ) {
     val isConnected: Boolean get() = connectionState == CastConnectionState.CONNECTED
     val isConnecting: Boolean get() = connectionState == CastConnectionState.CONNECTING
@@ -130,10 +170,16 @@ data class CastUiState(
  * - Pre-cast stream compatibility diagnostics & detailed Cast error decoding
  */
 object CastSupport {
-    private const val TAG = "CastSupport"
+    private const val TAG = "CINOVA_CAST"
+    const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+    private const val DISCOVERY_TIMEOUT_MS = 6_000L
+    private const val CONNECTION_TIMEOUT_MS = 20_000L
 
     private val _state = MutableStateFlow(CastUiState())
     val state: StateFlow<CastUiState> = _state.asStateFlow()
+
+    private val _routes = MutableStateFlow<List<MediaRouter.RouteInfo>>(emptyList())
+    val routes: StateFlow<List<MediaRouter.RouteInfo>> = _routes.asStateFlow()
 
     private val _ready = MutableStateFlow(false)
 
@@ -142,7 +188,48 @@ object CastSupport {
     @Volatile private var starting = false
     @Volatile private var userInitiatedDisconnect = false
     private val globalSessionListenerAttached = AtomicBoolean(false)
-    private val executor by lazy { Executors.newSingleThreadExecutor() }
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    @Volatile private var discoveryActive = false
+    @Volatile private var discoveryContext: Context? = null
+    @Volatile private var connectingRouteId: String? = null
+    private val scanTimeoutRunnable = Runnable {
+        if (discoveryActive && _routes.value.isEmpty() && _state.value.discoveryState == CastDiscoveryState.SEARCHING) {
+            Log.i(TAG, "Cast discovery scan window elapsed with 0 matching routes")
+            _state.update { it.copy(discoveryState = CastDiscoveryState.NO_DEVICES_FOUND, phase = CastPhase.IDLE) }
+        }
+    }
+    private val connectTimeoutRunnable = Runnable {
+        val cur = _state.value
+        if (cur.connectionState == CastConnectionState.CONNECTING) {
+            val devName = cur.deviceName ?: "Cast device"
+            val routeId = connectingRouteId
+            val appId = CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
+            Log.w(
+                TAG,
+                "Connection timeout (${CONNECTION_TIMEOUT_MS}ms) for device='$devName' routeId=$routeId receiverAppId=$appId",
+            )
+            connectingRouteId = null
+            val appCtx = discoveryContext
+            if (appCtx != null) {
+                runCatching {
+                    castContext?.sessionManager?.endCurrentSession(true)
+                    MediaRouter.getInstance(appCtx).unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED)
+                }
+            }
+            val msg = "Timed out connecting to $devName. Ensure it supports Google Cast Receiver ($appId), or try DLNA / external cast if this is a non-Google-TV set-top box."
+            _state.update {
+                it.copy(
+                    connectionState = CastConnectionState.ERROR,
+                    phase = CastPhase.CONNECTION_FAILED,
+                    errorMessage = msg,
+                )
+            }
+            val errCb = pendingConnectError
+            pendingConnectAction = null
+            pendingConnectError = null
+            errCb?.invoke(msg)
+        }
+    }
 
     @Volatile private var activeClient: RemoteMediaClient? = null
     @Volatile private var activeSession: CastSession? = null
@@ -152,47 +239,137 @@ object CastSupport {
     @Volatile
     private var pendingConnectError: ((String) -> Unit)? = null
 
-    fun warm(ctx: Context) {
-        if (castContext != null || unavailable || starting) return
+    fun requiresLocalNetworkPermission(): Boolean = Build.VERSION.SDK_INT >= 37
+
+    fun hasLocalNetworkPermission(ctx: Context): Boolean {
+        if (!requiresLocalNetworkPermission()) return true
+        return ContextCompat.checkSelfPermission(ctx.applicationContext, LOCAL_NETWORK_PERMISSION) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    fun onLocalNetworkPermissionResult(ctx: Context, granted: Boolean) {
+        Log.i(TAG, "Local network permission result: granted=$granted (Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})")
+        _state.update {
+            it.copy(
+                localNetworkGranted = granted,
+                discoveryState = if (granted) CastDiscoveryState.SEARCHING else CastDiscoveryState.PERMISSION_REQUIRED,
+                discoveryError = if (granted) null else "Local-network permission is required to find Chromecast devices.",
+            )
+        }
+        if (granted) {
+            refreshDiscovery(ctx)
+        } else {
+            _routes.value = emptyList()
+        }
+    }
+
+    fun warm(ctx: Context, forceRetry: Boolean = false) {
+        val appCtx = ctx.applicationContext
+        val hasPerm = hasLocalNetworkPermission(appCtx)
+        _state.update { it.copy(localNetworkGranted = hasPerm) }
+        if (castContext != null) {
+            if (!_ready.value) _ready.value = true
+            return
+        }
+        if (starting) return
+        if (unavailable && !forceRetry) {
+            Log.d(TAG, "Cast warm skipped (marked unavailable; call with forceRetry=true to retry)")
+            return
+        }
+        if (forceRetry) {
+            unavailable = false
+        }
         starting = true
+        _state.update {
+            it.copy(
+                discoveryState = if (!hasPerm) CastDiscoveryState.PERMISSION_REQUIRED else CastDiscoveryState.INITIALIZING,
+                discoveryError = null,
+            )
+        }
         runCatching {
-            val gmsStatus = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx)
+            val gmsStatus = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(appCtx)
+            Log.i(
+                TAG,
+                "Warming CastContext: android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT} " +
+                    "localNetPerm=$hasPerm gmsStatus=$gmsStatus forceRetry=$forceRetry",
+            )
             if (gmsStatus != ConnectionResult.SUCCESS) {
                 Log.w(TAG, "Google Play Services unavailable (status=$gmsStatus)")
                 unavailable = true
                 starting = false
-                _state.update { it.copy(sdkAvailable = false, sdkReady = false) }
+                _state.update {
+                    it.copy(
+                        sdkAvailable = false,
+                        sdkReady = false,
+                        discoveryState = CastDiscoveryState.GMS_UNAVAILABLE,
+                        discoveryError = "Google Play Services unavailable (code $gmsStatus)",
+                    )
+                }
                 return
             }
-            val task = if (ctx is Activity) {
-                CastContext.getSharedInstance(ctx) { it.run() }
-            } else {
-                CastContext.getSharedInstance(ctx.applicationContext, executor)
-            }
-            task.addOnCompleteListener { t ->
+            val mainExec = ContextCompat.getMainExecutor(appCtx)
+            CastContext.getSharedInstance(appCtx, mainExec).addOnCompleteListener { t ->
                 val cc = if (t.isSuccessful) t.result else null
                 if (cc != null) {
                     castContext = cc
+                    unavailable = false
                     _ready.value = true
-                    _state.update { it.copy(sdkAvailable = true, sdkReady = true) }
-                    attachGlobalSessionListener(ctx.applicationContext, cc.sessionManager)
-                    syncFromSession(ctx.applicationContext, cc.sessionManager.currentCastSession)
+                    val hasSelector = cc.mergedSelector != null
+                    Log.i(TAG, "CastContext initialized successfully (mergedSelectorAvailable=$hasSelector)")
+                    _state.update {
+                        it.copy(
+                            sdkAvailable = true,
+                            sdkReady = true,
+                            discoveryError = null,
+                            discoveryState = when {
+                                !hasLocalNetworkPermission(appCtx) -> CastDiscoveryState.PERMISSION_REQUIRED
+                                discoveryActive -> CastDiscoveryState.SEARCHING
+                                else -> CastDiscoveryState.IDLE
+                            },
+                        )
+                    }
+                    attachGlobalSessionListener(appCtx, cc.sessionManager)
+                    syncFromSession(appCtx, cc.sessionManager.currentCastSession)
+                    if (discoveryActive && hasLocalNetworkPermission(appCtx)) {
+                        mainHandler.post { registerMediaRouterCallback(appCtx) }
+                    }
                 } else {
-                    Log.w(TAG, "CastContext init failed (will retry when requested)", t.exception)
+                    val errMsg = t.exception?.localizedMessage ?: "Failed to initialize Google Cast"
+                    Log.w(TAG, "CastContext init failed (will retry when requested): $errMsg", t.exception)
+                    _state.update {
+                        it.copy(
+                            sdkReady = false,
+                            discoveryState = CastDiscoveryState.FAILED,
+                            discoveryError = errMsg,
+                        )
+                    }
                 }
                 starting = false
             }
         }.onFailure {
             Log.w(TAG, "Cast warm error", it)
             starting = false
+            _state.update { s ->
+                s.copy(
+                    sdkReady = false,
+                    discoveryState = CastDiscoveryState.FAILED,
+                    discoveryError = it.localizedMessage ?: "Cast initialization error",
+                )
+            }
         }
     }
 
     /** Re-syncs session state on Activity resume or after backgrounding. */
     fun restoreSession(ctx: Context) {
-        val cc = get(ctx) ?: return
-        attachGlobalSessionListener(ctx.applicationContext, cc.sessionManager)
-        syncFromSession(ctx.applicationContext, cc.sessionManager.currentCastSession)
+        val appCtx = ctx.applicationContext
+        val hasPerm = hasLocalNetworkPermission(appCtx)
+        _state.update { it.copy(localNetworkGranted = hasPerm) }
+        val cc = get(appCtx, forceRetry = true) ?: return
+        attachGlobalSessionListener(appCtx, cc.sessionManager)
+        syncFromSession(appCtx, cc.sessionManager.currentCastSession)
+        if (discoveryActive && hasPerm) {
+            mainHandler.post { registerMediaRouterCallback(appCtx) }
+        }
     }
 
     fun ready(ctx: Context): StateFlow<Boolean> {
@@ -202,9 +379,9 @@ object CastSupport {
 
     fun available(ctx: Context): Boolean = get(ctx) != null
 
-    fun get(ctx: Context): CastContext? {
+    fun get(ctx: Context, forceRetry: Boolean = false): CastContext? {
         castContext?.let { return it }
-        warm(ctx)
+        warm(ctx, forceRetry = forceRetry)
         return castContext
     }
 
@@ -233,15 +410,35 @@ object CastSupport {
 
     /** Opens the official Cast device picker / controller dialog. */
     fun pickDevice(activity: Activity): Boolean {
-        val cc = get(activity) ?: return false
-        val selector = cc.mergedSelector ?: return false
+        val cc = get(activity, forceRetry = true) ?: run {
+            Log.w(TAG, "pickDevice: CastContext not ready yet")
+            return false
+        }
+        val selector = cc.mergedSelector ?: run {
+            Log.w(TAG, "pickDevice: CastContext.mergedSelector is null")
+            return false
+        }
+        val hasPerm = hasLocalNetworkPermission(activity)
+        Log.i(TAG, "pickDevice: opening official Cast dialog (localNetPerm=$hasPerm)")
         return runCatching {
+            val currentSession = runCatching { cc.sessionManager.currentCastSession }.getOrNull()
+            if (activity is FragmentActivity) {
+                val fm = activity.supportFragmentManager
+                if (currentSession != null && currentSession.isConnected) {
+                    val frag = MediaRouteDialogFactory.getDefault().onCreateControllerDialogFragment()
+                    frag.show(fm, "androidx.mediarouter:MediaRouteControllerDialogFragment")
+                } else {
+                    val frag = MediaRouteDialogFactory.getDefault().onCreateChooserDialogFragment()
+                    frag.routeSelector = selector
+                    frag.show(fm, "androidx.mediarouter:MediaRouteChooserDialogFragment")
+                }
+                return true
+            }
             val themed = android.view.ContextThemeWrapper(activity, androidx.appcompat.R.style.Theme_AppCompat_Dialog)
-            val btn = androidx.mediarouter.app.MediaRouteButton(themed)
-            CastButtonFactory.setUpMediaRouteButton(activity.applicationContext, btn)
-            btn.routeSelector = selector
-            if (!btn.showDialog()) {
-                androidx.mediarouter.app.MediaRouteChooserDialog(themed).apply {
+            if (currentSession != null && currentSession.isConnected) {
+                MediaRouteControllerDialog(themed).show()
+            } else {
+                MediaRouteChooserDialog(themed).apply {
                     routeSelector = selector
                     setOnDismissListener {
                         val session = runCatching { cc.sessionManager.currentCastSession }.getOrNull()
@@ -255,48 +452,249 @@ object CastSupport {
         }.onFailure { Log.w(TAG, "pickDevice failed", it) }.getOrDefault(false)
     }
 
+    private val mediaRouterCallback = object : MediaRouter.Callback() {
+        override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) {
+            val castDev = runCatching { CastDevice.getFromBundle(route.extras) }.getOrNull()
+            Log.d(
+                TAG,
+                "onRouteAdded: name=${route.name} id=${route.id} default=${route.isDefault} " +
+                    "castDevice=${castDev?.modelName ?: "none"} localNet=${castDev?.isOnLocalNetwork}",
+            )
+            updateDiscoveredRoutes(router)
+        }
+
+        override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) {
+            Log.d(TAG, "onRouteRemoved: name=${route.name} id=${route.id}")
+            updateDiscoveredRoutes(router)
+        }
+
+        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) {
+            Log.d(TAG, "onRouteChanged: name=${route.name} id=${route.id}")
+            updateDiscoveredRoutes(router)
+        }
+
+        override fun onRouteSelected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) {
+            val castDev = runCatching { CastDevice.getFromBundle(route.extras) }.getOrNull()
+            Log.i(
+                TAG,
+                "onRouteSelected: name=${route.name} id=${route.id} reason=$reason " +
+                    "castModel=${castDev?.modelName ?: "unknown"} receiverAppId=${CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID}",
+            )
+            if (!route.isDefault && _state.value.connectionState == CastConnectionState.CONNECTING) {
+                _state.update { it.copy(phase = CastPhase.STARTING_RECEIVER) }
+            }
+        }
+
+        override fun onRouteUnselected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) {
+            Log.w(TAG, "onRouteUnselected: name=${route.name} id=${route.id} reason=$reason userInitiated=$userInitiatedDisconnect")
+            if (!route.isDefault &&
+                _state.value.connectionState == CastConnectionState.CONNECTING &&
+                !userInitiatedDisconnect &&
+                (reason == MediaRouter.UNSELECT_REASON_STOPPED || reason == MediaRouter.UNSELECT_REASON_DISCONNECTED || reason == MediaRouter.UNSELECT_REASON_UNKNOWN)
+            ) {
+                mainHandler.removeCallbacks(connectTimeoutRunnable)
+                connectingRouteId = null
+                val msg = "Connection to ${route.name} failed at route selection (reason=$reason). Receiver may not support Google Cast."
+                _state.update {
+                    it.copy(
+                        connectionState = CastConnectionState.ERROR,
+                        phase = CastPhase.CONNECTION_FAILED,
+                        errorMessage = msg,
+                    )
+                }
+                val errCb = pendingConnectError
+                pendingConnectAction = null
+                pendingConnectError = null
+                errCb?.invoke(msg)
+            }
+        }
+    }
+
+    private fun updateDiscoveredRoutes(router: MediaRouter) {
+        val selector = castContext?.mergedSelector
+        val allRoutes = router.routes
+        val matching = if (selector != null) {
+            allRoutes.filter { !it.isDefault && it.matchesSelector(selector) }
+        } else {
+            emptyList()
+        }
+        Log.d(TAG, "MediaRouter snapshot: totalRoutes=${allRoutes.size}, matchingCastRoutes=${matching.size}")
+        _routes.value = matching
+        if (matching.isNotEmpty()) {
+            mainHandler.removeCallbacks(scanTimeoutRunnable)
+            _state.update { s ->
+                s.copy(
+                    discoveryState = CastDiscoveryState.DEVICES_AVAILABLE,
+                    discoveryError = null,
+                    phase = if (s.connectionState == CastConnectionState.DISCONNECTED) CastPhase.DEVICE_FOUND else s.phase,
+                )
+            }
+        } else if (discoveryActive && _state.value.discoveryState == CastDiscoveryState.DEVICES_AVAILABLE) {
+            _state.update { s ->
+                s.copy(
+                    discoveryState = CastDiscoveryState.SEARCHING,
+                    phase = if (s.connectionState == CastConnectionState.DISCONNECTED) CastPhase.DISCOVERING else s.phase,
+                )
+            }
+            mainHandler.removeCallbacks(scanTimeoutRunnable)
+            mainHandler.postDelayed(scanTimeoutRunnable, DISCOVERY_TIMEOUT_MS)
+        }
+    }
+
+    private fun registerMediaRouterCallback(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        val cc = castContext
+        if (cc == null) {
+            Log.d(TAG, "registerMediaRouterCallback deferred: CastContext not initialized")
+            return
+        }
+        val selector = cc.mergedSelector
+        if (selector == null) {
+            Log.w(TAG, "registerMediaRouterCallback aborted: mergedSelector is null")
+            _state.update { it.copy(discoveryState = CastDiscoveryState.FAILED, discoveryError = "Cast route selector unavailable") }
+            return
+        }
+        runCatching {
+            val mr = MediaRouter.getInstance(appCtx)
+            mr.removeCallback(mediaRouterCallback)
+            mr.addCallback(selector, mediaRouterCallback, MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN)
+            Log.i(TAG, "MediaRouter active scan started (routes=${mr.routes.size})")
+            updateDiscoveredRoutes(mr)
+            if (_routes.value.isEmpty()) {
+                _state.update { it.copy(discoveryState = CastDiscoveryState.SEARCHING, discoveryError = null) }
+                mainHandler.removeCallbacks(scanTimeoutRunnable)
+                mainHandler.postDelayed(scanTimeoutRunnable, DISCOVERY_TIMEOUT_MS)
+            }
+        }.onFailure {
+            Log.w(TAG, "registerMediaRouterCallback failed", it)
+            _state.update { s -> s.copy(discoveryState = CastDiscoveryState.FAILED, discoveryError = it.localizedMessage ?: "MediaRouter scan failed") }
+        }
+    }
+
+    fun startDiscovery(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        discoveryContext = appCtx
+        discoveryActive = true
+        val hasPerm = hasLocalNetworkPermission(appCtx)
+        Log.i(TAG, "startDiscovery: sdk=${Build.VERSION.SDK_INT} localNetPerm=$hasPerm castReady=${castContext != null}")
+        if (!hasPerm) {
+            _routes.value = emptyList()
+            _state.update {
+                it.copy(
+                    localNetworkGranted = false,
+                    discoveryState = CastDiscoveryState.PERMISSION_REQUIRED,
+                    discoveryError = "Local-network permission is required to discover Chromecast devices.",
+                )
+            }
+            return
+        }
+        _state.update { it.copy(localNetworkGranted = true) }
+        val cc = get(appCtx, forceRetry = true)
+        if (cc != null) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                registerMediaRouterCallback(appCtx)
+            } else {
+                mainHandler.post { registerMediaRouterCallback(appCtx) }
+            }
+        }
+    }
+
+    fun refreshDiscovery(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        Log.i(TAG, "refreshDiscovery requested")
+        mainHandler.removeCallbacks(scanTimeoutRunnable)
+        startDiscovery(appCtx)
+    }
+
+    fun stopDiscovery(ctx: Context) {
+        discoveryActive = false
+        mainHandler.removeCallbacks(scanTimeoutRunnable)
+        val appCtx = ctx.applicationContext
+        val remove = Runnable {
+            runCatching {
+                MediaRouter.getInstance(appCtx).removeCallback(mediaRouterCallback)
+                Log.d(TAG, "MediaRouter callback unregistered")
+            }.onFailure { Log.w(TAG, "stopDiscovery failed", it) }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) remove.run() else mainHandler.post(remove)
+    }
+
     /** Lists non-default Cast routes currently known to MediaRouter. */
     fun discoverCastRoutes(ctx: Context): List<MediaRouter.RouteInfo> {
         val cc = get(ctx) ?: return emptyList()
         val selector = cc.mergedSelector ?: return emptyList()
         return runCatching {
             val mr = MediaRouter.getInstance(ctx.applicationContext)
-            mr.routes.filter { !it.isDefault && it.matchesSelector(selector) }
+            mr.routes.filter { !it.isDefault && it.matchesSelector(selector) }.also { _routes.value = it }
         }.getOrDefault(emptyList())
     }
 
-    fun selectCastRoute(ctx: Context, route: MediaRouter.RouteInfo): Boolean =
-        runCatching {
+    fun selectCastRoute(ctx: Context, route: MediaRouter.RouteInfo): Boolean {
+        val appCtx = ctx.applicationContext
+        discoveryContext = appCtx
+        if (_state.value.connectionState == CastConnectionState.CONNECTING && connectingRouteId == route.id) {
+            Log.d(TAG, "selectCastRoute ignored: already connecting to ${route.name} (${route.id})")
+            return true
+        }
+        return runCatching {
+            val castDev = runCatching { CastDevice.getFromBundle(route.extras) }.getOrNull()
+            val mr = MediaRouter.getInstance(appCtx)
             userInitiatedDisconnect = false
+            connectingRouteId = route.id
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
+            mainHandler.postDelayed(connectTimeoutRunnable, CONNECTION_TIMEOUT_MS)
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.CONNECTING,
+                    phase = CastPhase.CONNECTING,
                     deviceName = route.name,
                     errorMessage = null,
                 )
             }
-            Log.i(TAG, "Selecting Cast route: ${route.name} (${route.id})")
-            route.select()
+            Log.i(
+                TAG,
+                "Selecting Cast route: name=${route.name} id=${route.id} selected=${route.isSelected} " +
+                    "castDevice=${castDev?.modelName ?: "none"} version=${castDev?.deviceVersion ?: "?"} " +
+                    "receiverAppId=${CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID}",
+            )
+            if (route.isSelected && castContext?.sessionManager?.currentCastSession?.isConnected != true) {
+                Log.d(TAG, "Route was already selected without an active CastSession; unselecting before re-selecting")
+                mr.unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED)
+            }
+            mr.selectRoute(route)
             true
         }.onFailure {
             Log.w(TAG, "selectCastRoute failed", it)
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
+            connectingRouteId = null
             _state.update { s ->
                 s.copy(
                     connectionState = CastConnectionState.ERROR,
-                    errorMessage = "Could not select ${route.name}",
+                    phase = CastPhase.CONNECTION_FAILED,
+                    errorMessage = "Could not select ${route.name}: ${it.localizedMessage ?: "unknown error"}",
                 )
             }
         }.getOrDefault(false)
+    }
 
     fun disconnect(ctx: Context, stopCasting: Boolean = true): Long {
         val lastPos = _state.value.lastSyncedPositionMs
+        val appCtx = ctx.applicationContext
         userInitiatedDisconnect = true
+        mainHandler.removeCallbacks(connectTimeoutRunnable)
+        connectingRouteId = null
         pendingConnectAction = null
         pendingConnectError = null
-        _state.update { it.copy(connectionState = CastConnectionState.DISCONNECTING) }
+        _state.update { it.copy(connectionState = CastConnectionState.DISCONNECTING, phase = CastPhase.DISCONNECTED) }
         runCatching {
             if (stopCasting) activeClient?.stop()
-            get(ctx)?.sessionManager?.endCurrentSession(stopCasting)
+            val mgr = get(appCtx)?.sessionManager
+            if (mgr?.currentCastSession != null) {
+                mgr.endCurrentSession(stopCasting)
+            } else {
+                MediaRouter.getInstance(appCtx).unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED)
+                _state.update { it.copy(connectionState = CastConnectionState.DISCONNECTED, deviceName = null, errorMessage = null) }
+            }
         }.onFailure { Log.w(TAG, "disconnect error", it) }
         return lastPos
     }
@@ -450,6 +848,7 @@ object CastSupport {
             CastStatusCodes.INTERRUPTED -> "Cast connection was interrupted."
             CastStatusCodes.APPLICATION_NOT_FOUND -> "Cast receiver app was not found on TV."
             CastStatusCodes.APPLICATION_NOT_RUNNING -> "Cast receiver app is not running."
+            2251 -> "TV refused or did not answer the Google Cast connection (port 8009 IO error). Non-Google-TV set-top boxes like JioAirFiber STB may only support YouTube/DIAL — try DLNA or External Cast."
             CastStatusCodes.FAILED -> statusMessage?.takeIf { it.isNotBlank() } ?: "TV failed to play this stream."
             else -> statusMessage?.takeIf { it.isNotBlank() } ?: "Cast error (code $statusCode)"
         }
@@ -504,6 +903,7 @@ object CastSupport {
         _state.update {
             it.copy(
                 connectionState = CastConnectionState.CONNECTED,
+                phase = CastPhase.LOADING_MEDIA,
                 deviceName = session.castDevice?.friendlyName ?: it.deviceName,
                 errorMessage = null,
                 mediaTitle = media.title,
@@ -527,24 +927,25 @@ object CastSupport {
                     }
                 }
                 .build()
-            Log.i(TAG, "Loading on Cast (${session.castDevice?.friendlyName}): type=$contentType live=${media.isLive} pos=${media.positionMs}")
+            Log.i(TAG, "Loading media on Cast (${session.castDevice?.friendlyName}): type=$contentType live=${media.isLive} pos=${media.positionMs}")
             client.load(req).setResultCallback { res ->
                 val ok = res.status.isSuccess
                 if (ok) {
+                    Log.i(TAG, "Cast media load accepted by receiver")
                     _state.update { it.copy(mediaLoaded = true, errorMessage = null) }
                     onResult?.invoke(true, null)
                 } else {
                     val detailed = res.mediaError?.detailedErrorCode
                     val err = decodeCastError(res.status.statusCode, detailed, res.status.statusMessage)
-                    Log.w(TAG, "Cast load failed: status=${res.status.statusCode} detailed=$detailed msg=${res.status.statusMessage}")
-                    _state.update { it.copy(isBuffering = false, errorMessage = err) }
+                    Log.w(TAG, "Cast media load failed: status=${res.status.statusCode} detailed=$detailed msg=${res.status.statusMessage}")
+                    _state.update { it.copy(isBuffering = false, phase = CastPhase.PLAYBACK_FAILED, errorMessage = err) }
                     onResult?.invoke(false, err)
                 }
             }
             true
         }.onFailure {
             Log.w(TAG, "Cast play exception", it)
-            _state.update { s -> s.copy(isBuffering = false, errorMessage = it.message ?: "Cast load error") }
+            _state.update { s -> s.copy(isBuffering = false, phase = CastPhase.PLAYBACK_FAILED, errorMessage = it.message ?: "Cast load error") }
         }.getOrDefault(false)
     }
 
@@ -613,11 +1014,12 @@ object CastSupport {
 
     private val sessionListener = object : SessionManagerListener<CastSession> {
         override fun onSessionStarting(session: CastSession) {
-            Log.i(TAG, "onSessionStarting: ${session.castDevice?.friendlyName}")
+            Log.i(TAG, "onSessionStarting: device=${session.castDevice?.friendlyName} receiverAppId=${CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID}")
             userInitiatedDisconnect = false
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.CONNECTING,
+                    phase = CastPhase.STARTING_RECEIVER,
                     deviceName = session.castDevice?.friendlyName ?: it.deviceName,
                     errorMessage = null,
                 )
@@ -625,12 +1027,15 @@ object CastSupport {
         }
 
         override fun onSessionStarted(session: CastSession, sessionId: String) {
-            Log.i(TAG, "onSessionStarted: ${session.castDevice?.friendlyName} ($sessionId)")
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
+            connectingRouteId = null
+            Log.i(TAG, "onSessionStarted: device=${session.castDevice?.friendlyName} sessionId=$sessionId")
             attachMediaListeners(session, session.remoteMediaClient)
             syncVolumeFromSession(session)
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.CONNECTED,
+                    phase = CastPhase.CONNECTED,
                     deviceName = session.castDevice?.friendlyName,
                     errorMessage = null,
                 )
@@ -642,12 +1047,18 @@ object CastSupport {
         }
 
         override fun onSessionStartFailed(session: CastSession, error: Int) {
-            val msg = decodeCastError(error, null, null)
-            Log.w(TAG, "onSessionStartFailed: code=$error ($msg)")
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
+            connectingRouteId = null
+            val reasonCode = runCatching { castContext?.getCastReasonCodeForCastStatusCode(error) }.getOrNull()
+            val statusStr = runCatching { CastStatusCodes.getStatusCodeString(error) }.getOrNull()
+            val baseMsg = decodeCastError(error, null, statusStr)
+            val msg = if (reasonCode != null) "$baseMsg (status=$error, reason=$reasonCode)" else "$baseMsg (status=$error)"
+            Log.w(TAG, "onSessionStartFailed: device=${session.castDevice?.friendlyName} status=$error ($statusStr) reason=$reasonCode -> $msg")
             detachMediaListeners()
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.ERROR,
+                    phase = CastPhase.CONNECTION_FAILED,
                     errorMessage = msg,
                     mediaLoaded = false,
                     isBuffering = false,
@@ -665,7 +1076,10 @@ object CastSupport {
         }
 
         override fun onSessionEnded(session: CastSession, error: Int) {
-            Log.i(TAG, "onSessionEnded: error=$error userInitiated=$userInitiatedDisconnect")
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
+            connectingRouteId = null
+            val reasonCode = runCatching { castContext?.getCastReasonCodeForCastStatusCode(error) }.getOrNull()
+            Log.i(TAG, "onSessionEnded: error=$error reason=$reasonCode userInitiated=$userInitiatedDisconnect")
             CastSubtitleServer.stop()
             CastMediaProxy.stop()
             detachMediaListeners()
@@ -677,6 +1091,7 @@ object CastSupport {
             _state.update {
                 it.copy(
                     connectionState = if (unexpectedError) CastConnectionState.ERROR else CastConnectionState.DISCONNECTED,
+                    phase = if (unexpectedError) CastPhase.CONNECTION_FAILED else CastPhase.DISCONNECTED,
                     deviceName = null,
                     errorMessage = errMsg,
                     mediaLoaded = false,
@@ -693,6 +1108,7 @@ object CastSupport {
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.CONNECTING,
+                    phase = CastPhase.STARTING_RECEIVER,
                     deviceName = session.castDevice?.friendlyName ?: it.deviceName,
                     errorMessage = null,
                 )
@@ -700,12 +1116,15 @@ object CastSupport {
         }
 
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
+            connectingRouteId = null
             Log.i(TAG, "onSessionResumed: ${session.castDevice?.friendlyName} wasSuspended=$wasSuspended")
             attachMediaListeners(session, session.remoteMediaClient)
             syncVolumeFromSession(session)
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.CONNECTED,
+                    phase = CastPhase.CONNECTED,
                     deviceName = session.castDevice?.friendlyName,
                     errorMessage = null,
                 )
@@ -717,12 +1136,16 @@ object CastSupport {
         }
 
         override fun onSessionResumeFailed(session: CastSession, error: Int) {
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
+            connectingRouteId = null
+            val reasonCode = runCatching { castContext?.getCastReasonCodeForCastStatusCode(error) }.getOrNull()
             val msg = decodeCastError(error, null, null)
-            Log.w(TAG, "onSessionResumeFailed: code=$error ($msg)")
+            Log.w(TAG, "onSessionResumeFailed: code=$error reason=$reasonCode ($msg)")
             detachMediaListeners()
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.DISCONNECTED,
+                    phase = CastPhase.DISCONNECTED,
                     deviceName = null,
                     mediaLoaded = false,
                     isPlaying = false,
@@ -894,12 +1317,21 @@ object CastSupport {
             val poster = meta?.images?.firstOrNull()?.url?.toString()
 
             _state.update { s ->
-                val errorText = if (playerState == MediaStatus.PLAYER_STATE_IDLE && idleReason == MediaStatus.IDLE_REASON_ERROR) {
+                val isError = playerState == MediaStatus.PLAYER_STATE_IDLE && idleReason == MediaStatus.IDLE_REASON_ERROR
+                val errorText = if (isError) {
                     s.errorMessage ?: "Playback stopped due to a TV receiver error."
                 } else {
                     s.errorMessage
                 }
+                val nextPhase = when {
+                    isError -> CastPhase.PLAYBACK_FAILED
+                    playerState == MediaStatus.PLAYER_STATE_PLAYING -> CastPhase.PLAYING
+                    playerState == MediaStatus.PLAYER_STATE_BUFFERING || playerState == MediaStatus.PLAYER_STATE_LOADING -> CastPhase.LOADING_MEDIA
+                    s.connectionState == CastConnectionState.CONNECTED -> CastPhase.CONNECTED
+                    else -> s.phase
+                }
                 s.copy(
+                    phase = nextPhase,
                     mediaLoaded = hasMedia,
                     mediaTitle = title ?: s.mediaTitle,
                     mediaSubtitle = subtitle ?: s.mediaSubtitle,

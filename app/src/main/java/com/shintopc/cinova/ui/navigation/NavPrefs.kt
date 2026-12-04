@@ -85,7 +85,7 @@ object NavPrefs {
         SOURCES("sources", "Sources", "Repositories, health and sites", nav("sources", "Sources", Icons.Filled.Hub, Icons.Outlined.Hub)),
         SEARCH("search", "Search", "Search every extension at once", nav("search", "Search", Icons.Filled.Search, Icons.Outlined.Search)),
         WEBSITES("websites", "Websites", "Play videos from sites you saved", nav("websites", "Sites", Icons.Filled.Language, Icons.Outlined.Language)),
-        YUMIX("yumix", "Yumix", "Anime, movies and shows from your extensions", nav("yumix", "Yumix", com.shintopc.cinova.ui.components.YumixLogo.Filled, com.shintopc.cinova.ui.components.YumixLogo.Icon)),
+        YUMIX("yumix", "Cinova", "Anime, movies and shows from your extensions", nav("yumix", "Cinova", com.shintopc.cinova.ui.components.YumixLogo.Filled, com.shintopc.cinova.ui.components.YumixLogo.Icon)),
         MY_LIST("mylist", "My List", "Titles you saved in Yumix", nav("mylist", "My List", Icons.Filled.Bookmarks, Icons.Outlined.Bookmarks)),
         HISTORY("history", "History", "Continue what you were watching", nav("history", "History", Icons.Filled.History, Icons.Outlined.History)),
         MARKET("market", "Extension market", "Find and install new extensions", nav("market", "Market", Icons.Filled.Storefront, Icons.Outlined.Storefront)),

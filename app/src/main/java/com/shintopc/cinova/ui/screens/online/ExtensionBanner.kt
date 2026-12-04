@@ -83,7 +83,7 @@ internal fun ExtensionBanner(
                     Icon(Icons.Default.Extension, null, tint = p.onAccent, modifier = Modifier.size(13.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("Yumix source", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Cinova source", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {

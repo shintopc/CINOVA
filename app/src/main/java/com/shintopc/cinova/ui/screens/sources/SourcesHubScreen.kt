@@ -101,6 +101,9 @@ import com.shintopc.cinova.ui.theme.TextPrimary
 import com.shintopc.cinova.ui.theme.TextSecondary
 import com.shintopc.cinova.ui.theme.TextTertiary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -707,8 +710,13 @@ private fun StremioTab() {
         scope.launch {
             busy = true
             var added = 0
-            for (u in urls) {
-                StremioAddons.add(context, u).onSuccess { added++ }
+            for (batch in urls.chunked(10)) {
+                val results = coroutineScope {
+                    batch.map { u ->
+                        async(Dispatchers.IO) { StremioAddons.add(context, u).isSuccess }
+                    }.awaitAll()
+                }
+                added += results.count { it }
             }
             afterChange()
             busy = false
@@ -723,7 +731,13 @@ private fun StremioTab() {
         if (busy) LinearProgressIndicator(color = SpotifyGreen, trackColor = GlassFill, modifier = Modifier.fillMaxWidth())
         LazyColumn(Modifier.fillMaxSize().testTag("hub_stremio"), state = com.shintopc.cinova.ui.components.ScrollMemory.list("hub_stremio" + part.tag), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (part == HubPart.INSTALLED) {
-                item("head") { SectionTitle("Your add-ons", "${addons.size} added") }
+                item("head") {
+                    SectionTitle(
+                        "Your add-ons",
+                        "${addons.size} added",
+                        action = "Browse add-ons" to { picked = HubPart.BROWSE },
+                    )
+                }
                 if (addons.isEmpty()) item("none") { HubEmpty("No add-ons yet.", "Get add-ons" to { picked = HubPart.BROWSE }) }
                 items(addons, key = { it.manifestUrl }) { a ->
                     val res = a.resources.joinToString(" · ") { it.name }

@@ -475,7 +475,7 @@ fun MTPlayerApp(
     val topBarTitle = when (currentRoute) {
         Screen.Home.route -> "CINOVA"
         Screen.Videos.route -> "Videos"
-        Screen.Library.route -> "Library"
+        Screen.Library.route -> "My videos"
         Screen.Stream.route -> "Stream"
         Screen.Settings.route -> "Settings"
         else -> "CINOVA"
@@ -887,7 +887,7 @@ fun MTPlayerApp(
                                 com.shintopc.cinova.ui.components.OfflineNotice(
                                     when (videoSource) {
                                         com.shintopc.cinova.ui.screens.online.VideoSource.LIVE -> "Live TV"
-                                        else -> "Yumix"
+                                        else -> "Cinova"
                                     },
                                     tag = "offline_notice_videos",
                                 )
@@ -919,37 +919,32 @@ fun MTPlayerApp(
                         }
                         Screen.Library.route -> {
                             OpaquePage {
-                            LibraryScreen(
-                                stats = stats,
-                                playlists = playlists,
-                                allTracks = rawTracks,
-                                recentlyPlayed = recentlyPlayed,
-                                mostPlayed = mostPlayed,
-                                currentPlayingTrack = playbackState.currentTrack,
-                                onCreatePlaylist = { name ->
-                                    viewModel.createPlaylist(name)
-                                },
-                                onRenamePlaylist = viewModel::renamePlaylist,
-                                onDeletePlaylist = viewModel::deletePlaylist,
-                                onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
-                                onReorderPlaylist = viewModel::reorderPlaylist,
-                                onTrackClick = { track, queue ->
-                                    viewModel.playTrack(track, queue)
-                                },
-                                onToggleFavorite = viewModel::onToggleFavorite,
-                                onNavigateToMusic = { navigateTop(Screen.Music.route) },
-                                onNavigateToSettings = { navigateSub(Screen.Settings.route) },
-                                onNavigateToEqualizer = { navigateSub(Screen.Equalizer.route) },
-                                onTrackOptionsClick = viewModel::openTrackOptions,
-                                huesCount = com.shintopc.cinova.online.ExtensionManager.state.collectAsState().value.installed.count { it.enabled },
-                                onRescanClick = viewModel::scanMedia,
-                                // Round 10: no more Music | Videos | Reading tabs — shortcuts open them.
-                                onOpenVideos = { navigateSub(Screen.OnlineLibrary.route) },
-                                onOpenHistory = { navigateSub(Screen.OnlineHistory.route) },
-                                onOpenDownloads = { navigateSub(Screen.Downloads.route) },
-                                onOpenTogether = { navigateSub(Screen.WatchTogether.route) },
-                                onOpenStats = if (com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.PROFILE_STATS)) ({ navigateSub(Screen.Stats.route) }) else null,
-                            )
+                                com.shintopc.cinova.ui.screens.library.VideoLibraryContent(
+                                    deviceContinue = continueWatchingVideos,
+                                    onOpenTitle = openOnline,
+                                    onPlayVideo = viewModel::playVideo,
+                                    onBrowseOnline = {
+                                        videoSourcePicked = true
+                                        videoSource = com.shintopc.cinova.ui.screens.online.VideoSource.ONLINE
+                                        navigateTop(Screen.Videos.route)
+                                    },
+                                    onOpenHistory = { navigateSub(Screen.OnlineHistory.route) },
+                                    onOpenDownloads = { navigateSub(Screen.Downloads.route) },
+                                    header = {
+                                        val h by com.shintopc.cinova.online.OnlineHistory.entries.collectAsState()
+                                        val b by com.shintopc.cinova.online.OnlineBookmarks.items.collectAsState()
+                                        val d by com.shintopc.cinova.online.download.PrivateDownloads.visibleState()
+                                        com.shintopc.cinova.ui.screens.library.VideoLibraryHero(
+                                            historyCount = h.size,
+                                            savedCount = b.count { it.listed },
+                                            downloadCount = d.size,
+                                            onHistory = { navigateSub(Screen.OnlineHistory.route) },
+                                            onDownloads = { navigateSub(Screen.Downloads.route) },
+                                            onTogether = { navigateSub(Screen.WatchTogether.route) },
+                                            onSources = { navigateSub(Screen.SourcesHub.route()) },
+                                        )
+                                    },
+                                )
                             }
                         }
                     }

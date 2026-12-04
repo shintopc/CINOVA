@@ -292,7 +292,7 @@ private fun SettingsHero(query: String, onQuery: (String) -> Unit) {
             .padding(16.dp).testTag("settings_hero_home"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            YumeiroMark(Modifier.size(40.dp))
+            YumeiroMark()
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(com.shintopc.cinova.ui.components.kanaOverline("設定", "Settings"), style = com.shintopc.cinova.ui.theme.OverlineStyle, maxLines = 1)

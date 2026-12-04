@@ -285,19 +285,6 @@ fun ExtensionsScreen(onBack: () -> Unit, onOpenMarket: () -> Unit, onOpenSources
                         }
                     }
                 }
-                item("more_sources") {
-                    Surface(shape = RoundedCornerShape(18.dp), color = GlassFill, modifier = Modifier.fillMaxWidth().testTag("extensions_more_sources"),
-                        onClick = onOpenSources) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Language, null, tint = SpotifyGreen)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("More sources", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                                Text("Aniyomi, Mihon manga, Stremio add-ons, JavaScript sources and home servers", color = TextTertiary, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
                 if (scripts.repos.isNotEmpty() || scripts.installed.isNotEmpty()) item("script_sources") {
                     // OWN-5: installed script sources (Vega, Nuvio, SkyStream) with a direct Manage shortcut.
                     val names = scripts.installed.map { it.name }

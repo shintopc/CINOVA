@@ -98,7 +98,7 @@ object HomeLayout {
         "new" to "New arrivals",
         "most" to "Most played",
         "yt" to "On YouTube for you",
-        "random" to "Yumix random",
+        "random" to "Cinova random",
     )
 
     fun load(c: Context) {

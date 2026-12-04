@@ -750,7 +750,7 @@ private fun SearchOnlyCard(name: String, onSearch: () -> Unit) {
 
 /** Where the Videos tab gets its videos from. */
 enum class VideoSource(val label: String, val tag: String) {
-    ONLINE("Yumix", "online"), YOUTUBE("YouTube", "youtube"), DEVICE("Device", "device"), LIVE("Live TV", "live");
+    ONLINE("Cinova", "online"), YOUTUBE("YouTube", "youtube"), DEVICE("Device", "device"), LIVE("Live TV", "live");
 
     companion object {
         /** Yumix when a network is up, device videos when offline. */

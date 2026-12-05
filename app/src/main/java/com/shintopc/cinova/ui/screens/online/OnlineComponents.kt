@@ -228,7 +228,8 @@ internal fun PosterCard(item: OnlineItem, onClick: () -> Unit, width: Dp = 116.d
     Column((modifier ?: Modifier.width(w)).clip(RoundedCornerShape(14.dp)).then(press).testTag("online_poster").feedCard("poster", item.key).padding(bottom = 10.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (horizontal) 16f / 9f else 2f / 3f).clip(RoundedCornerShape(14.dp))) {
             PosterImage(item.posterUrl, item.posterHeaders, Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f)))))
+            val scrim = androidx.compose.runtime.remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f))) }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(scrim))
             PosterTags(item, compact = true, onVersion = { want -> com.shintopc.cinova.online.VersionHint.set(item.url, want); onClick() })
             item.score?.takeIf { it > 0 }?.let { s ->
                 Row(

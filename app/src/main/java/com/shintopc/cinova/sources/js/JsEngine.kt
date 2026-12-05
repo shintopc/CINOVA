@@ -77,7 +77,7 @@ class JsEngine(private val context: Context, val sourceId: String, private val s
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun runtime(): QuickJs {
         js?.let { return it }
-        val q = QuickJs.create(Dispatchers.IO.limitedParallelism(1))
+        val q = QuickJs.create(com.shintopc.cinova.sources.ecosystem.QuickJsGuard.dispatcher)
         q.memoryLimit = 64L * 1024 * 1024
         q.maxStackSize = 2L * 1024 * 1024
         // SRC-1: a script that loops must not hold this source's mutex forever (wall clock per evaluate).
@@ -100,6 +100,7 @@ class JsEngine(private val context: Context, val sourceId: String, private val s
 
     /** Calls `extention.<expr>` (awaiting promises) and parses its JSON result. */
     suspend fun call(expr: String): JsonElement = mutex.withLock {
+        com.shintopc.cinova.sources.ecosystem.QuickJsGuard.mutex.withLock {
         val q = try { runtime() } catch (e: QuickJsInterruptedException) {
             runCatching { js?.close() }; js = null
             throw IllegalStateException(STOPPED, e)
@@ -118,6 +119,7 @@ class JsEngine(private val context: Context, val sourceId: String, private val s
             throw IllegalStateException(STOPPED, e)
         } finally {
             bridge.reset()
+        }
         }
     }
 

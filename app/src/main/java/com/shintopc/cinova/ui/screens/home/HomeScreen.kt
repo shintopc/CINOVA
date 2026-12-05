@@ -328,6 +328,11 @@ fun HomeScreen(
     val isOnline by com.shintopc.cinova.network.Connectivity.online.collectAsState()
     val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
     val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
+    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+    val contentMode = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    }
 
     // ---- New episodes: My List reminders first; checked again when Home opens ----------------
     LaunchedEffect(Unit) { com.shintopc.cinova.notify.Inbox.ensureLoaded(context) }
@@ -360,13 +365,22 @@ fun HomeScreen(
             adultLoaded = loaded
         }
     }
-    val played = remember(mostPlayed, videoPlays, recentVideos, adultOn, adultPrivate, adultLoaded) {
+    val played = remember(mostPlayed, videoPlays, recentVideos, adultOn, adultPrivate, adultLoaded, contentMode) {
         val byId = recentVideos.associateBy { it.id }
-        val songs = mostPlayed.take(12).map { Played.Song(it) }
+        val songs = if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY) emptyList() else mostPlayed.take(12).map { Played.Song(it) }
         val hide = !adultOn || adultPrivate
         val loaded = adultLoaded
         val videos = videoPlays.asSequence()
-            .filterNot { it.kind == PlayCounts.Kind.ONLINE && hide && com.shintopc.cinova.online.AdultContent.hidePlay(it.adult, it.api, it.url, loaded) }
+            .filter { e ->
+                when (contentMode) {
+                    com.shintopc.cinova.profiles.Profiles.ContentMode.STRICT_BLOCK ->
+                        !(e.kind == PlayCounts.Kind.ONLINE && (com.shintopc.cinova.online.AdultContent.hidePlay(e.adult, e.api, e.url, loaded) || com.shintopc.cinova.online.AdultContent.hasAdultKeyword(e.title)))
+                    com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY ->
+                        e.kind == PlayCounts.Kind.ONLINE && (e.adult == true || com.shintopc.cinova.online.AdultContent.isAdultApi(e.api.orEmpty()) || com.shintopc.cinova.online.AdultContent.hasAdultKeyword(e.title))
+                    com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD ->
+                        !(e.kind == PlayCounts.Kind.ONLINE && hide && com.shintopc.cinova.online.AdultContent.hidePlay(e.adult, e.api, e.url, loaded))
+                }
+            }
             .mapNotNull { e -> if (e.kind == PlayCounts.Kind.DEVICE) byId[e.id]?.let { Played.Video(e, it) } else Played.Video(e) }
             .take(12).toList()
         (songs + videos).sortedByDescending { it.count }.take(16)
@@ -384,11 +398,12 @@ fun HomeScreen(
 
     var customizing by rememberSaveable { mutableStateOf(false) }
 
-    val features = remember(stats.audioCount, stats.videoCount, huesCount, yumixSources, activeDownloads, mangaCount) {
-        listOf(
+    val features = remember(stats.audioCount, stats.videoCount, huesCount, yumixSources, activeDownloads, mangaCount, contentMode) {
+        listOfNotNull(
             Feature("quick_card_hues", "Cinova", yumixTileLabel(huesCount, yumixSources), com.shintopc.cinova.ui.components.YumixLogo.Icon, "彩", SpaceHues.Kobai, onOpenHues),
             Feature("quick_card_store", "Extensions", if (huesCount > 0) "$huesCount on" else "Get some", Icons.Default.Extension, "拡", SpaceHues.Yamabuki, onOpenHueStore),
-            Feature("quick_card_live", "Live TV", "IPTV · links", Icons.Default.LiveTv, "生", SpaceHues.Sora, onOpenLive),
+            Feature("quick_card_market", "Market", "Get extensions", Icons.Default.Storefront, "市", SpaceHues.Shu, onClick = { onOpenShortcut(HomeShortcut.MARKET) }),
+            if (contentMode != com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY) Feature("quick_card_live", "Live TV", "IPTV · links", Icons.Default.LiveTv, "生", SpaceHues.Sora, onOpenLive) else null,
             Feature("quick_card_sources", "Sources", "All sources", Icons.Default.Hub, "源", SpaceHues.Ai, onOpenSources),
             Feature("quick_card_downloads", "Downloads", if (activeDownloads > 0) "$activeDownloads active" else "Offline", Icons.Default.DownloadForOffline, "保", SpaceHues.Seiji, onOpenDownloads,
                 badge = activeDownloads.takeIf { it > 0 }?.toString()),
@@ -621,13 +636,20 @@ fun HomeScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_most_played")) {
                         items(playedVideos, key = { "most_" + it.key }) { item ->
                             val e = item.entry
-                            SquareCard(e.title, plays(e.count, e.subtitle), "home_most_${e.key}", video = true, onClick = {
-                                when (e.kind) {
-                                    PlayCounts.Kind.DEVICE -> item.device?.let { onVideoClick(it, listOf(it)) }
-                                    PlayCounts.Kind.ONLINE -> if (e.api != null && e.url != null) onOpenOnlineTitle(OnlineItem(e.title, e.url, e.api, e.thumbnail, e.headers))
-                                    PlayCounts.Kind.YOUTUBE -> YtItem(e.id, "https://www.youtube.com/watch?v=${e.id}", e.title, e.subtitle, thumbnail = e.thumbnail).let { onPlayYouTube(it, listOf(it)) }
-                                }
-                            }) {
+                            SquareCard(
+                                e.title,
+                                plays(e.count, e.subtitle),
+                                "home_most_${e.key}",
+                                video = true,
+                                onClick = {
+                                    when (e.kind) {
+                                        PlayCounts.Kind.DEVICE -> item.device?.let { onVideoClick(it, listOf(it)) }
+                                        PlayCounts.Kind.ONLINE -> if (e.api != null && e.url != null) onOpenOnlineTitle(OnlineItem(e.title, e.url, e.api, e.thumbnail, e.headers))
+                                        PlayCounts.Kind.YOUTUBE -> YtItem(e.id, "https://www.youtube.com/watch?v=${e.id}", e.title, e.subtitle, thumbnail = e.thumbnail).let { onPlayYouTube(it, listOf(it)) }
+                                    }
+                                },
+                                onRemove = { PlayCounts.remove(context, e.kind, e.id) },
+                            ) {
                                 // Painted art underneath, so a missing or slow thumbnail never leaves a blank tile.
                                 TrackArtwork(artUri = null, key = e.key, size = 400.dp, cornerRadius = 0.dp, icon = Icons.Default.Movie, modifier = Modifier.fillMaxSize())
                                 when (e.kind) {
@@ -678,12 +700,21 @@ fun HomeScreen(
 
             if (channels.isEmpty()) item(key = "empty_device") {
                 Box(Modifier.padding(top = 24.dp)) {
-                    EmptyMediaView(
-                        title = "No streaming sources yet",
-                        subtitle = "Add CloudStream, Stremio, or Nuvio repositories from Settings → Add Source, or watch YouTube & Live TV.",
-                        buttonText = "Add Source",
-                        onButtonClick = onOpenHueStore
-                    )
+                    if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY) {
+                        EmptyMediaView(
+                            title = "No 18+ sources yet",
+                            subtitle = "Install 18+ extensions from Market to browse and watch here.",
+                            buttonText = "Open Market",
+                            onButtonClick = { onOpenShortcut(HomeShortcut.MARKET) },
+                        )
+                    } else {
+                        EmptyMediaView(
+                            title = "No streaming sources yet",
+                            subtitle = "Add CloudStream, Stremio, or Nuvio repositories from Settings → Add Source, or watch YouTube & Live TV.",
+                            buttonText = "Add Source",
+                            onButtonClick = onOpenHueStore
+                        )
+                    }
                 }
             }
             item(key = "end") {
@@ -856,7 +887,7 @@ fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
 
     val transition = rememberInfiniteTransition(label = "devBanner")
-    val scrollProgress by transition.animateFloat(
+    val scrollProgressState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -865,7 +896,7 @@ fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
         ),
         label = "devMarquee",
     )
-    val chevronAlpha by transition.animateFloat(
+    val chevronAlphaState = transition.animateFloat(
         initialValue = 0.35f,
         targetValue = 0.95f,
         animationSpec = infiniteRepeatable(
@@ -890,12 +921,6 @@ fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(50.dp)
-            .shadow(
-                elevation = 8.dp,
-                shape = shape,
-                ambientColor = orange.copy(alpha = 0.35f),
-                spotColor = orange.copy(alpha = 0.45f),
-            )
             .clip(shape)
             .background(Color(0xFF0C0D10))
             .background(
@@ -943,18 +968,21 @@ fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
                     )
                 }
             } else {
-                SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+                androidx.compose.ui.layout.Layout(
+                    modifier = Modifier.fillMaxSize(),
+                    content = {
+                        Text(text = label, fontSize = 13.sp, letterSpacing = 1.2.sp, maxLines = 1)
+                        Text(text = label, fontSize = 13.sp, letterSpacing = 1.2.sp, maxLines = 1)
+                    },
+                ) { measurables, constraints ->
                     val spacingPx = 48.dp.roundToPx()
-                    val first = subcompose("t1") {
-                        Text(text = label, fontSize = 13.sp, letterSpacing = 1.2.sp, maxLines = 1)
-                    }.first().measure(Constraints(maxHeight = constraints.maxHeight))
-                    val second = subcompose("t2") {
-                        Text(text = label, fontSize = 13.sp, letterSpacing = 1.2.sp, maxLines = 1)
-                    }.first().measure(Constraints(maxHeight = constraints.maxHeight))
+                    val childConstraints = Constraints(maxHeight = constraints.maxHeight)
+                    val first = measurables[0].measure(childConstraints)
+                    val second = measurables[1].measure(childConstraints)
                     val cyclePx = (first.width + spacingPx).coerceAtLeast(1)
-                    val offsetPx = -(scrollProgress * cyclePx).toInt()
                     val y = ((constraints.maxHeight - first.height) / 2).coerceAtLeast(0)
                     layout(constraints.maxWidth, constraints.maxHeight) {
+                        val offsetPx = -(scrollProgressState.value * cyclePx).toInt()
                         var x = offsetPx
                         if (x + first.width > 0) first.placeRelative(x, y)
                         x += cyclePx
@@ -967,8 +995,12 @@ fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
         Icon(
             imageVector = Icons.Default.KeyboardDoubleArrowRight,
             contentDescription = null,
-            tint = orangeBright.copy(alpha = if (reduced) 0.7f else chevronAlpha),
-            modifier = Modifier.size(18.dp),
+            tint = orangeBright,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer {
+                    alpha = if (reduced) 0.7f else chevronAlphaState.value
+                },
         )
     }
 }
@@ -979,11 +1011,17 @@ private fun FeatureTile(f: Feature, modifier: Modifier) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = com.shintopc.cinova.ui.components.reducedMotion()
-    val scale by androidx.compose.animation.core.animateFloatAsState(
+    val scaleState = androidx.compose.animation.core.animateFloatAsState(
         if (pressed && !reduced) 0.92f else 1f,
         androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "seal",
     )
-    val seal = RoundedCornerShape(20.dp)
+    val seal = remember { RoundedCornerShape(20.dp) }
+    val tileGradient = remember(f.hue) {
+        Brush.linearGradient(listOf(lerp(f.hue, Color.White, 0.18f), f.hue, lerp(f.hue, Color.Black, 0.28f)))
+    }
+    val highlightGradient = remember {
+        Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.45f to Color.Transparent)
+    }
     Column(
         modifier
             .clip(RoundedCornerShape(18.dp))
@@ -996,17 +1034,21 @@ private fun FeatureTile(f: Feature, modifier: Modifier) {
         Box(
             Modifier
                 .size(58.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .shadow(if (p.isDark) 10.dp else 6.dp, seal, ambientColor = f.hue, spotColor = f.hue)
+                .graphicsLayer {
+                    val s = scaleState.value
+                    scaleX = s
+                    scaleY = s
+                }
                 .clip(seal)
-                .background(Brush.linearGradient(listOf(lerp(f.hue, Color.White, 0.18f), f.hue, lerp(f.hue, Color.Black, 0.28f)))),
+                .background(tileGradient)
+                .border(1.dp, f.hue.copy(alpha = 0.35f), seal),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 f.kanji, color = Color.White.copy(alpha = 0.20f), fontSize = 34.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 8.dp).clearAndSetSemantics { },
             )
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.45f to Color.Transparent)))
+            Box(Modifier.matchParentSize().background(highlightGradient))
             Icon(f.icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
             f.badge?.let {
                 Text(
@@ -1259,7 +1301,7 @@ private fun formatMs(ms: Long): String {
 @Composable
 private fun SquareCard(
     title: String, subtitle: String, tag: String, video: Boolean = false, highlight: Boolean = false,
-    onClick: () -> Unit, art: @Composable BoxScope.() -> Unit,
+    onClick: () -> Unit, onRemove: (() -> Unit)? = null, art: @Composable BoxScope.() -> Unit,
 ) {
     val p = LocalMtPalette.current
     Column(Modifier.width(120.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).testTag(tag).padding(bottom = 10.dp)) {
@@ -1269,6 +1311,21 @@ private fun SquareCard(
                 Modifier.align(Alignment.BottomStart).padding(6.dp).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
                 contentAlignment = Alignment.Center,
             ) { Icon(if (video) Icons.Default.PlayArrow else Icons.Default.MusicNote, if (video) "Video" else "Song", tint = Color.White, modifier = Modifier.size(14.dp)) }
+            if (onRemove != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .clickable(role = Role.Button, onClickLabel = "Remove $title", onClick = onRemove)
+                        .testTag("${tag}_remove"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Close, "Remove $title", tint = Color.White, modifier = Modifier.size(14.dp))
+                }
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, color = if (highlight) p.accent else p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

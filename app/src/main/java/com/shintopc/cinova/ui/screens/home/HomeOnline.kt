@@ -75,9 +75,14 @@ internal fun rememberExtensionFeed(): ExtensionFeed {
     LaunchedEffect(Unit) { ExtensionManager.start(context) }
     val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
     val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
-    val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate) {
+    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+    val contentMode = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    }
+    val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate, contentMode) {
         // SPD-1: rows join as each extension finishes loading instead of after the last one.
-        ExtensionManager.feedProviders(adultOn, adultPrivate)
+        ExtensionManager.feedProviders(adultOn, adultPrivate, contentMode)
             .filter { runCatching { it.hasMainPage }.getOrDefault(false) }
     }
     val feed = HomeMemory.feed

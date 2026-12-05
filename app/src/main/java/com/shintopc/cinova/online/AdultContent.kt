@@ -6,18 +6,29 @@
 package com.shintopc.cinova.online
 
 import com.lagradost.cloudstream3.TvType
+import com.shintopc.cinova.profiles.Profiles
 
 /** Tells 18+ extensions and titles apart, so their activity can be kept private. */
 object AdultContent {
+    private val adultKeywordRegex = Regex(
+        "(?i)(?:\\b(?:nsfw|porn|xxx|hentai|jav|erotic|xvideos|pornhub|xnxx|xhamster|brazzers|onlyfans|nhentai|hanime|rule34|uncensored|adult\\s*only)\\b|18\\+)",
+    )
+
+    fun hasAdultKeyword(text: String?): Boolean = !text.isNullOrBlank() && adultKeywordRegex.containsMatchIn(text)
+
     fun isAdultType(type: String?): Boolean = type != null && (type.equals("NSFW", true) || type == "18+")
 
+    fun isAdultText(title: String?, subtitle: String? = null, type: String? = null): Boolean =
+        isAdultType(type) || hasAdultKeyword(title) || hasAdultKeyword(subtitle)
+
     /**
-     * An extension that only serves 18+ content (CloudStream marks these with TvType.NSFW).
+     * An extension that only serves 18+ content (CloudStream marks these with TvType.NSFW,
+     * or has an adult keyword in its name).
      * FREEZE-1: answered from [loadedAdultApis] (one pass per extension change). It used to rebuild the whole
      * provider list per call, and screens call it once per provider while composing, so Home spun the main
      * thread for minutes with many extensions (2.0.0 freeze report, Input dispatching timed out).
      */
-    fun isAdultApi(api: String): Boolean = loadedAdultApis()[api] == true
+    fun isAdultApi(api: String): Boolean = loadedAdultApis()[api] == true || hasAdultKeyword(api)
 
     /**
      * NB11-OB1 (ADR-035): should a title CloudStream marks NSFW be dropped? 18+ off drops it everywhere; 18+ on but
@@ -26,6 +37,41 @@ object AdultContent {
      */
     fun dropNsfw(nsfw: Boolean, feed: Boolean, adultOn: Boolean, private: Boolean): Boolean =
         nsfw && (!adultOn || (feed && private))
+
+    fun allowProvider(
+        api: String,
+        adultOn: Boolean,
+        adultPrivate: Boolean,
+        forFeed: Boolean = true,
+        mode: Profiles.ContentMode = Profiles.currentContentMode(),
+    ): Boolean = when (mode) {
+        Profiles.ContentMode.STRICT_BLOCK -> !isAdultApi(api)
+        Profiles.ContentMode.NSFW_ONLY -> isAdultApi(api)
+        Profiles.ContentMode.STANDARD -> if (forFeed) !((!adultOn || adultPrivate) && isAdultApi(api)) else adultOn || !isAdultApi(api)
+    }
+
+    fun allowItem(
+        api: String,
+        title: String?,
+        type: String?,
+        feed: Boolean,
+        adultOn: Boolean,
+        adultPrivate: Boolean,
+        mode: Profiles.ContentMode = Profiles.currentContentMode(),
+    ): Boolean = when (mode) {
+        Profiles.ContentMode.STRICT_BLOCK -> !isAdultApi(api) && !isAdultText(title, type = type)
+        Profiles.ContentMode.NSFW_ONLY -> isAdultApi(api) || isAdultText(title, type = type)
+        Profiles.ContentMode.STANDARD -> !dropNsfw(isAdultType(type), feed, adultOn, adultPrivate)
+    }
+
+    fun effectiveAdultForMarket(
+        adultOn: Boolean,
+        mode: Profiles.ContentMode = Profiles.currentContentMode(),
+    ): Boolean = when (mode) {
+        Profiles.ContentMode.STRICT_BLOCK -> false
+        Profiles.ContentMode.NSFW_ONLY -> true
+        Profiles.ContentMode.STANDARD -> adultOn
+    }
 
     fun isAdult(api: String, type: String?): Boolean = isAdultType(type) || isAdultApi(api)
 
@@ -38,8 +84,10 @@ object AdultContent {
             val extensionOf = ExtensionManager.extensionLookup()
             ExtensionManager.providers().associate { p ->
                 val types = p.supportedTypes
+                val ext = extensionOf(p)
                 p.name to ((types.isNotEmpty() && types.all { it == TvType.NSFW }) ||
-                    extensionOf(p)?.let { ext -> ext.tvTypes.any { it.equals("NSFW", true) } } == true)
+                    ext?.let { e -> e.tvTypes.any { it.equals("NSFW", true) } || hasAdultKeyword(e.name) } == true ||
+                    hasAdultKeyword(p.name))
             }
         }.getOrDefault(emptyMap())
     }
@@ -67,6 +115,10 @@ object AdultContent {
         return knownAdult(api, url, loaded) ?: true
     }
 
-    /** True when 18+ items must stay out of feeds (18+ off, or on but private). */
-    fun hideInFeeds(): Boolean = !OnlineSettings.adult.value || OnlineSettings.adultPrivate.value
+    /** True when 18+ items must stay out of feeds (Strict block, or 18+ off / private in Standard). */
+    fun hideInFeeds(): Boolean = when (Profiles.currentContentMode()) {
+        Profiles.ContentMode.STRICT_BLOCK -> true
+        Profiles.ContentMode.NSFW_ONLY -> false
+        Profiles.ContentMode.STANDARD -> !OnlineSettings.adult.value || OnlineSettings.adultPrivate.value
+    }
 }

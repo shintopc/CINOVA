@@ -102,11 +102,19 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
     // 18+ off: adult-only extensions that are still installed (18+ was on earlier) are not searched,
     // and NSFW-typed items from mixed sources are dropped. With 18+ on (private or not) search finds them.
     val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
+    val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
+    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+    val contentMode = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    }
     // SPEED-4: search starts with the extensions loaded so far (engine.usable), like Yumix; before it waited for
     // every installed extension to load (engine.ready).
-    val providers = remember(engine.generation, engine.usable, adultOn) {
+    val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate, contentMode) {
         if (!engine.usable) emptyList()
-        else ExtensionManager.providers().filter { adultOn || !com.shintopc.cinova.online.AdultContent.isAdultApi(it.name) }
+        else ExtensionManager.providers().filter {
+            com.shintopc.cinova.online.AdultContent.allowProvider(it.name, adultOn, adultPrivate, forFeed = false, mode = contentMode)
+        }
     }
 
     // F-08: a search started from Upcoming arrives with its title already typed and submitted.
@@ -160,7 +168,9 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
                     OnlineRepository.search(q, batch, retry = attempt > 0).collect { u ->
                         if (u.api !in started) return@collect
                         results[u.api] = if (u.error != null) ProviderResult.Failed(u.error)
-                            else ProviderResult.Done(if (adultOn) u.items else u.items.filterNot { com.shintopc.cinova.online.AdultContent.isAdultType(it.type) })
+                            else ProviderResult.Done(u.items.filter {
+                                com.shintopc.cinova.online.AdultContent.allowItem(u.api, it.name, it.type, feed = false, adultOn = adultOn, adultPrivate = adultPrivate, mode = contentMode)
+                            })
                         if (results.values.none { it is ProviderResult.Searching }) {
                             OnlineSearchMemory.key = "$q|" + results.keys.sorted().joinToString(",")
                             OnlineSearchMemory.results = results.toMap()

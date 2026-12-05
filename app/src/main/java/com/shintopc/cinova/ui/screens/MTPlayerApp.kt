@@ -777,8 +777,13 @@ fun MTPlayerApp(
                                 yumixSources = run {
                                     val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
                                     val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
-                                    remember(huesEngine.generation, huesEngine.usable, adultOn, adultPrivate) {
-                                        com.shintopc.cinova.online.ExtensionManager.feedProviders(adultOn, adultPrivate).size
+                                    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+                                    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+                                    val mode = remember(allProfiles, currentProfileId) {
+                                        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+                                    }
+                                    remember(huesEngine.generation, huesEngine.usable, adultOn, adultPrivate, mode) {
+                                        com.shintopc.cinova.online.ExtensionManager.feedProviders(adultOn, adultPrivate, mode).size
                                     }
                                 },
                                 onNavigateToLibrary = { navigateTop(Screen.Library.route) },

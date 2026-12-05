@@ -103,14 +103,28 @@ object LiveChannelFeed {
         return withCountry > 0 && same * 5 >= withCountry * 4
     }
 
-    /** The feed's entries in [category] and [country] (null = all), in feed order. */
-    fun filter(feed: Feed, category: String?, country: String? = null, genre: String? = null): List<Entry> =
-        if (category == null && country == null && genre == null) feed.entries
+    /** The feed's entries in [category], [country], [genre] and [language] (null = all), in feed order. */
+    fun filter(feed: Feed, category: String?, country: String? = null, genre: String? = null, language: String? = null): List<Entry> =
+        if (category == null && country == null && genre == null && language == null) feed.entries
         else feed.entries.filter { e ->
             (category == null || e.category.equals(category, ignoreCase = true)) &&
                 (country == null || e.channel.country.equals(country, ignoreCase = true)) &&
-                (genre == null || e.channel.genre.equals(genre, ignoreCase = true))
+                (genre == null || e.channel.genre.equals(genre, ignoreCase = true)) &&
+                (language == null || matchesLanguage(e, language))
         }
+
+    private fun matchesLanguage(e: Entry, language: String): Boolean {
+        val c = e.channel
+        if (c.language?.contains(language, ignoreCase = true) == true) return true
+        if (language.equals("Malayalam", ignoreCase = true)) {
+            return c.language.equals("mal", ignoreCase = true) ||
+                c.group?.contains("malayalam", ignoreCase = true) == true ||
+                c.title.contains("malayalam", ignoreCase = true) ||
+                c.tvgId?.contains("malayalam", ignoreCase = true) == true ||
+                c.genre?.contains("malayalam", ignoreCase = true) == true
+        }
+        return false
+    }
 
     /** How many to show after the list neared its end: one more [PAGE], never past [total]. */
     fun nextLimit(limit: Int, total: Int): Int = if (limit >= total) limit else (limit + PAGE).coerceAtMost(total)

@@ -182,14 +182,22 @@ object OnlineHistory {
         save()
     }
 
-    fun isAdult(e: Entry): Boolean = e.adult || AdultContent.isAdult(e.api, e.type)
+    fun isAdult(e: Entry): Boolean = e.adult || AdultContent.isAdult(e.api, e.type) || AdultContent.hasAdultKeyword(e.name)
 
     /**
      * What feeds, Home and Continue watching may show. 18+ titles are left out when 18+ content is
      * off, or when it is on but kept private; they stay saved and findable through search.
      */
-    fun forFeed(list: List<Entry>, adultOn: Boolean = OnlineSettings.adult.value, private: Boolean = OnlineSettings.adultPrivate.value): List<Entry> =
-        if (adultOn && !private) list else list.filterNot { isAdult(it) }
+    fun forFeed(
+        list: List<Entry>,
+        adultOn: Boolean = OnlineSettings.adult.value,
+        private: Boolean = OnlineSettings.adultPrivate.value,
+        mode: com.shintopc.cinova.profiles.Profiles.ContentMode = com.shintopc.cinova.profiles.Profiles.currentContentMode(),
+    ): List<Entry> = when (mode) {
+        com.shintopc.cinova.profiles.Profiles.ContentMode.STRICT_BLOCK -> list.filterNot { isAdult(it) }
+        com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY -> list.filter { isAdult(it) }
+        com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD -> if (adultOn && !private) list else list.filterNot { isAdult(it) }
+    }
 
     fun clear(context: Context) {
         ensureLoaded(context)

@@ -39,6 +39,12 @@ object Profiles {
     /** Files that are a profile's own (top level for the default profile). */
     val PROFILE_FILES = listOf("online_history.json", "online_bookmarks.json")
 
+    enum class ContentMode(val label: String, val detail: String) {
+        STANDARD("Standard", "Normal movies, shows & anime"),
+        STRICT_BLOCK("Strict block", "Block all 18+ / porn content everywhere"),
+        NSFW_ONLY("NSFW only", "Show only 18+ / NSFW extensions"),
+    }
+
     data class Profile(
         val id: String,
         val name: String,
@@ -53,6 +59,7 @@ object Profiles {
         internal val recoverySalt: String? = null,
         /** PROFILE-PIC-1: version (save time) of the profile's own picture; 0 = the default moon avatar. */
         val photo: Long = 0L,
+        val contentMode: ContentMode = ContentMode.STANDARD,
     ) {
         val hasPin: Boolean get() = pinHash != null
         val hasRecovery: Boolean get() = recoveryHash != null && recoveryQuestions.size == RECOVERY_QUESTIONS
@@ -116,6 +123,18 @@ object Profiles {
         if (find(context, id) == null) return false
         replace(context, id) { it.copy(tone = tone) }
         return true
+    }
+
+    @Synchronized
+    fun setContentMode(context: Context, id: String, mode: ContentMode): Boolean {
+        if (find(context, id) == null) return false
+        replace(context, id) { it.copy(contentMode = mode) }
+        return true
+    }
+
+    fun currentContentMode(): ContentMode {
+        val id = _current.value
+        return _all.value.firstOrNull { it.id == id }?.contentMode ?: ContentMode.STANDARD
     }
 
     /** PROFILE-PIC-1: records that [id] has a new picture ([version] > 0) or none (0). */
@@ -370,15 +389,18 @@ object Profiles {
     private fun json(p: Profile) = JSONObject().put("id", p.id).put("name", p.name).put("tone", p.tone.name)
         .put("bio", p.biometric).apply { if (p.photo > 0L) put("ph", p.photo) }.apply { if (p.pinHash != null) { put("hash", p.pinHash); put("salt", p.salt) } }
         .apply { if (p.recoveryHash != null) { put("rq", JSONArray(p.recoveryQuestions)); put("rh", p.recoveryHash); put("rs", p.recoverySalt) } }
+        .apply { if (p.contentMode != ContentMode.STANDARD) put("cm", p.contentMode.name) }
 
     private fun from(o: JSONObject): Profile? {
         val id = o.optString("id").ifBlank { return null }
+        val cm = o.optString("cm").let { s -> ContentMode.entries.firstOrNull { it.name == s } } ?: ContentMode.STANDARD
         return Profile(
             id, o.optString("name").ifBlank { "Profile $id" }, AccentTone.from(o.optString("tone")),
             o.optString("hash").ifBlank { null }, o.optString("salt").ifBlank { null }, o.optBoolean("bio"),
             recoveryQuestions = o.optJSONArray("rq")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
             recoveryHash = o.optString("rh").ifBlank { null }, recoverySalt = o.optString("rs").ifBlank { null },
             photo = o.optLong("ph", 0L).coerceAtLeast(0L),
+            contentMode = cm,
         )
     }
 

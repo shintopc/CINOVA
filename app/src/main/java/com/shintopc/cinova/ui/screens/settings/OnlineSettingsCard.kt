@@ -106,15 +106,30 @@ fun OnlineSettingsCard(part: OnlinePart) {
     SettingsCard {
         when (part) {
             OnlinePart.ADULT -> {
-                SettingsToggleRow("Show 18+ content", "Adult extensions and titles, for the profile you are using. Off by default.", adult, { on ->
-                    if (!on) OnlineSettings.setAdult(context, false)
-                    else if (com.shintopc.cinova.profiles.Profiles.needsMainUnlock(context)) adultMainCheck = true
-                    else confirmAdult = true
-                }, "setting_adult")
-                if (adult) {
-                    val priv by OnlineSettings.adultPrivate.collectAsState()
-                    SettingsToggleRow("Keep 18+ activity private", "18+ titles you watch are saved quietly: they never show in Home, feeds, suggestions or Continue watching. Find them with search", priv,
-                        { OnlineSettings.setAdultPrivate(context, it) }, "setting_adult_private")
+                val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+                val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+                val contentMode = remember(allProfiles, currentProfileId) {
+                    allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+                }
+                if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.STRICT_BLOCK) {
+                    SettingsToggleRow(
+                        "Show 18+ content",
+                        "Blocked by this profile's Strict block mode. Change it in Settings → Profiles.",
+                        false,
+                        { com.shintopc.cinova.ui.components.AppMessages.error(context, "Blocked by Strict block mode in Settings → Profiles") },
+                        "setting_adult",
+                    )
+                } else {
+                    SettingsToggleRow("Show 18+ content", "Adult extensions and titles, for the profile you are using. Off by default.", adult, { on ->
+                        if (!on) OnlineSettings.setAdult(context, false)
+                        else if (com.shintopc.cinova.profiles.Profiles.needsMainUnlock(context)) adultMainCheck = true
+                        else confirmAdult = true
+                    }, "setting_adult")
+                    if (adult) {
+                        val priv by OnlineSettings.adultPrivate.collectAsState()
+                        SettingsToggleRow("Keep 18+ activity private", "18+ titles you watch are saved quietly: they never show in Home, feeds, suggestions or Continue watching. Find them with search", priv,
+                            { OnlineSettings.setAdultPrivate(context, it) }, "setting_adult_private")
+                    }
                 }
             }
             OnlinePart.SKIP -> {

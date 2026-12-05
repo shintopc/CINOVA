@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
@@ -125,7 +127,27 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
     // OWN-12: an action that waits for the current PIN; settingFirst: the PIN being set is the profile's first.
     var guard by remember { mutableStateOf<(() -> Unit)?>(null) }
     var settingFirst by remember { mutableStateOf(false) }
+    var mainUnlockMode by remember { mutableStateOf<Profiles.ContentMode?>(null) }
+    var promptNsfwLock by remember { mutableStateOf(false) }
     fun guarded(action: () -> Unit) { if (ProfilePinGuard.needsCurrentPin(p)) guard = action else action() }
+    fun applyContentMode(mode: Profiles.ContentMode) {
+        Profiles.setContentMode(context, p.id, mode)
+        if (mode == Profiles.ContentMode.STRICT_BLOCK && isCurrent) {
+            com.shintopc.cinova.online.OnlineSettings.setAdult(context, false)
+        }
+        if (mode == Profiles.ContentMode.NSFW_ONLY && !p.locked) {
+            promptNsfwLock = true
+        }
+    }
+    fun requestContentMode(mode: Profiles.ContentMode) {
+        if (mode == p.contentMode) return
+        val main = Profiles.find(context, Profiles.DEFAULT)
+        when {
+            p.id != Profiles.DEFAULT && main?.locked == true && activity != null -> mainUnlockMode = mode
+            p.id == Profiles.DEFAULT && p.locked -> guarded { applyContentMode(mode) }
+            else -> applyContentMode(mode)
+        }
+    }
     // PROFILE-PIC-1: the system photo picker (no storage permission); the copy is kept with the profile.
     val photoScope = androidx.compose.runtime.rememberCoroutineScope()
     var photoBusy by remember { mutableStateOf(false) }
@@ -143,7 +165,7 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
         icon = { ProfileAvatar(p, 56.dp) },
         title = { Text(p.name) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { pickPhoto() }, enabled = !photoBusy, modifier = Modifier.testTag("profile_photo_pick")) {
                         Text(when { photoBusy -> "Saving…"; p.photo > 0L -> "Change picture"; else -> "Choose a picture" }, color = SpotifyGreen)
@@ -169,6 +191,27 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
                     }, modifier = Modifier.testTag("profile_bio"))
                 }
                 if (!isCurrent && activity != null) ActionRow("Switch to ${p.name}", "profile_switch") { ProfileSession.open(activity, p.id) }
+                Spacer(Modifier.height(8.dp))
+                Text("Content filter", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Profiles.ContentMode.entries.forEach { mode ->
+                    val selected = p.contentMode == mode
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { requestContentMode(mode) }
+                            .testTag("profile_mode_${mode.name.lowercase()}")
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(mode.label, color = if (selected) SpotifyGreen else TextPrimary, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(mode.detail, color = TextTertiary, fontSize = 11.sp)
+                        }
+                        if (selected) Text("Active", color = SpotifyGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 if (p.id != Profiles.DEFAULT) ActionRow("Delete profile", "profile_delete", danger = true) { confirmDelete = true }
             }
         },
@@ -204,6 +247,32 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
             })
         }
     }
+    mainUnlockMode?.let { mode ->
+        val main = Profiles.find(context, Profiles.DEFAULT)
+        if (main != null && activity != null) {
+            UnlockProfileDialog(
+                activity,
+                main,
+                title = "${main.name}'s lock is needed",
+                onDismiss = { mainUnlockMode = null },
+                onUnlocked = { mainUnlockMode = null; applyContentMode(mode) },
+            )
+        }
+    }
+    if (promptNsfwLock) TsukiDialog(
+        onDismissRequest = { promptNsfwLock = false },
+        title = { Text("Lock ${p.name}?") },
+        text = { Text("This profile is now NSFW only. Add a PIN so nobody else can open it.") },
+        confirmButton = {
+            TextButton(onClick = {
+                promptNsfwLock = false
+                pinError = null
+                settingFirst = !p.hasPin
+                pinStep = 1
+            }) { Text("Set PIN") }
+        },
+        dismissButton = { TextButton(onClick = { promptNsfwLock = false }) { Text("Not now") } },
+    )
     val deleteScope = androidx.compose.runtime.rememberCoroutineScope()
     if (confirmDelete) TsukiDialog(
         tone = DialogTone.DANGER,
@@ -254,7 +323,7 @@ private fun NameAndColourDialog(title: String, initial: String, tone: AccentTone
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it.take(24) }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth().testTag("profile_name"))
                 if (tone != null) { Spacer(Modifier.height(12.dp)); ToneRow(pick) { pick = it } }
             }

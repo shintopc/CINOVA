@@ -48,9 +48,13 @@ fun OnlineHomePicks(
     LaunchedEffect(Unit) { ExtensionManager.start(context) }
     val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
     val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
-    val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate) {
-        if (engine.usable) ExtensionManager.providers().filter { it.hasMainPage }
-            .filterNot { (!adultOn || adultPrivate) && com.shintopc.cinova.online.AdultContent.isAdultApi(it.name) }.take(3) else emptyList()
+    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+    val contentMode = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    }
+    val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate, contentMode) {
+        if (engine.usable) ExtensionManager.feedProviders(adultOn, adultPrivate, contentMode).filter { it.hasMainPage }.take(3) else emptyList()
     }
     var rows by remember { mutableStateOf<List<OnlineRow>?>(null) }
     LaunchedEffect(providers) {

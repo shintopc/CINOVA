@@ -670,9 +670,10 @@ object OnlineRepository {
      */
     internal fun SearchResponse.toItem(owner: String = apiName, feed: Boolean = false): OnlineItem? {
         val n = name.trim().ifBlank { return null }
-        if (AdultContent.dropNsfw(type == TvType.NSFW, feed, OnlineSettings.adult.value, OnlineSettings.adultPrivate.value)) return null
+        val api = owner.ifBlank { apiName }
+        if (!AdultContent.allowItem(api, n, type?.name, feed, OnlineSettings.adult.value, OnlineSettings.adultPrivate.value)) return null
         return OnlineItem(
-            name = n, url = url, api = owner.ifBlank { apiName }, posterUrl = posterUrl?.takeIf { it.isNotBlank() },
+            name = n, url = url, api = api, posterUrl = posterUrl?.takeIf { it.isNotBlank() },
             posterHeaders = posterHeaders.orEmpty(), type = type?.let(::typeLabel),
             quality = quality?.name, score = runCatching { score?.toDouble(10) }.getOrNull(),
             dub = (this as? com.lagradost.cloudstream3.AnimeSearchResponse)?.dubStatus.orEmpty()

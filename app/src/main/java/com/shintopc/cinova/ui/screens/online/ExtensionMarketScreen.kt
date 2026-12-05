@@ -118,6 +118,7 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
     var showLanguages by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
+    var bulkBusy by remember { mutableStateOf(false) }
 
     suspend fun load(force: Boolean) {
         refreshing = true
@@ -133,12 +134,18 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
     // runs on a background thread; the screen keeps showing the last result until the new one is ready.
     val installedKeys = remember(engine.installed) { engine.installed.associateBy { it.key } }
     val adult by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
-    val derived by androidx.compose.runtime.produceState(MarketDerived(), data, adult, engine.installed) {
+    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+    val contentMode = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    }
+    val effectiveAdult = com.shintopc.cinova.online.AdultContent.effectiveAdultForMarket(adult, contentMode)
+    val derived by androidx.compose.runtime.produceState(MarketDerived(), data, effectiveAdult, engine.installed) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val items = data?.items.orEmpty()
             val updates = ExtensionManager.updatesFrom(items).associate { it.first.key to it.second }
-            // 18+ extensions only when the user turned them on (Settings → Online videos).
-            val safe = items.filter { adult || !it.isNsfw }
+            // 18+ extensions only when allowed by profile content mode / Settings → Online videos.
+            val safe = items.filter { effectiveAdult || (!it.isNsfw && !com.shintopc.cinova.online.AdultContent.hasAdultKeyword(it.name)) }
             val categories = listOf("All") + PICK_CATEGORIES.filter { c -> c == "Short drama" || safe.any { c in it.categories } } + listOf("Other", "18+").filter { c -> safe.any { c in it.categories } }
             val languages = safe.mapNotNull { it.language?.lowercase()?.takeIf { l -> l.isNotBlank() } }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
             MarketDerived(safe, updates, categories, languages, com.shintopc.cinova.online.MarketFacets.origins(safe))
@@ -159,6 +166,9 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
         }
     }
     val activeFilters = (if (category != "All") 1 else 0) + (if (language != null) 1 else 0) + (if (sort != MarketSort.TOP) 1 else 0) + (if (repoFilter != null) 1 else 0) + (if (originFilter != null) 1 else 0)
+    val pendingInstall = remember(visible, installedKeys, updates) {
+        visible.filter { it.apiVersion <= OnlineRuntime.API_VERSION && (it.key !in installedKeys || it.key in updates) }
+    }
     val repos = remember(data) { data?.repos.orEmpty().sortedWith(compareByDescending<ExtensionSources.RepoListing> { it.origin == "user" }.thenByDescending { it.verified }.thenByDescending { it.stars ?: 0 }.thenByDescending { it.count }) }
 
     fun install(remote: RemoteExtension) {
@@ -179,10 +189,25 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
     fun updateAll() {
         val list = safe.filter { it.key in updates }
         scope.launch {
+            bulkBusy = true
             // R16 Group 2: failures were counted silently ("Updated 3 of 5", always a success toast).
             val o = com.shintopc.cinova.online.ExtensionBulk.runEach(list, { it.name }) { r -> ExtensionManager.install(context, r, com.shintopc.cinova.online.ExtensionReview.Mode.IF_RISKY) }
             OnlineRepository.clearCaches()
+            bulkBusy = false
             val msg = com.shintopc.cinova.online.ExtensionBulk.summary("Updated", o)
+            if (o.failed.isEmpty()) AppMessages.success(context, msg) else AppMessages.error(context, msg)
+        }
+    }
+    fun installFiltered(list: List<RemoteExtension>) {
+        if (list.isEmpty() || bulkBusy) return
+        scope.launch {
+            bulkBusy = true
+            val o = com.shintopc.cinova.online.ExtensionBulk.runEach(list, { it.name }) { r ->
+                ExtensionManager.install(context, r, com.shintopc.cinova.online.ExtensionReview.Mode.AUTO)
+            }
+            OnlineRepository.clearCaches()
+            bulkBusy = false
+            val msg = com.shintopc.cinova.online.ExtensionBulk.summary("Installed", o)
             if (o.failed.isEmpty()) AppMessages.success(context, msg) else AppMessages.error(context, msg)
         }
     }
@@ -269,8 +294,24 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
                 )
                 else LazyColumn(Modifier.fillMaxSize().testTag("market_list"), state = com.shintopc.cinova.ui.components.ScrollMemory.list("market_list"), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (tab == MarketTab.INSTALLED && updates.isNotEmpty()) item("update_all") {
-                        Button(onClick = { updateAll() }, colors = ButtonDefaults.buttonColors(containerColor = WarnColor, contentColor = OnAccent), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().testTag("market_update_all")) {
+                        Button(onClick = { updateAll() }, enabled = !bulkBusy, colors = ButtonDefaults.buttonColors(containerColor = WarnColor, contentColor = OnAccent), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().testTag("market_update_all")) {
                             Text("Update all (${updates.size})", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (tab == MarketTab.DISCOVER && pendingInstall.isNotEmpty()) item("install_all_filtered") {
+                        val label = if (activeFilters > 0 || query.isNotBlank()) {
+                            "Install all filtered (${pendingInstall.size})"
+                        } else {
+                            "Install all (${pendingInstall.size})"
+                        }
+                        Button(
+                            onClick = { installFiltered(pendingInstall) },
+                            enabled = !bulkBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("market_install_filtered"),
+                        ) {
+                            Text(if (bulkBusy) "Installing…" else label, fontWeight = FontWeight.Bold)
                         }
                     }
                     // OWN-13: with the hub on, one "Yumeiro" card (Discover: All, drama, Movies, TV; Installed) instead of two.

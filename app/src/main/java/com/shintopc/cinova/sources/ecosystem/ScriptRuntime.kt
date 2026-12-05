@@ -16,7 +16,9 @@ import com.shintopc.cinova.sources.js.JsBridge
 import com.shintopc.cinova.sources.js.JsPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -32,6 +34,17 @@ import java.io.File
  * - at most 4 calls at once (2 on low-end and TV), on a background dispatcher;
  * - network only through [JsBridge] (SRC-2 private-network guard, 5 MB cap), 30 requests a call.
  */
+/**
+ * Process-wide guard for `com.dokar.quickjs.QuickJs` native JNI calls.
+ * `libquickjs.so` (`initGlobals` / `set_cls_unit`) maintains process-global JNI class/object
+ * references that are not thread-safe across concurrent QuickJS instances or `close()`.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+object QuickJsGuard {
+    val dispatcher = Dispatchers.IO.limitedParallelism(1)
+    val mutex = Mutex()
+}
+
 object ScriptRuntime {
     const val CALL_BUDGET_MS = 25_000L
     const val EVAL_TIMEOUT_MS = 20_000L
@@ -54,7 +67,7 @@ object ScriptRuntime {
         DeviceClass.lowEnd || context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     private fun gate(context: Context): Semaphore = gate ?: synchronized(this) {
-        gate ?: Semaphore(if (constrained(context)) 2 else 4).also { gate = it }
+        gate ?: Semaphore(1).also { gate = it }
     }
 
     /**
@@ -88,16 +101,17 @@ object ScriptRuntime {
         val app = context.applicationContext
         return gate(app).withPermit {
             withTimeout(CALL_BUDGET_MS) {
-                withContext(Dispatchers.IO) {
-                    val bridge = JsBridge(app, client(app), JsPreferences(app, "script_$storeName"))
-                    // QuickJS can only stop running JavaScript, not a blocking host call, so the
-                    // budget is enforced in both places: each evaluate gets what is left of it, and
-                    // the host refuses requests once it is spent.
-                    val deadline = System.currentTimeMillis() + CALL_BUDGET_MS - 500
-                    val host = ScriptHost(bridge, ScriptHost.KvStore(app, storeName), storeName, deadline)
-                    var result: String? = null
-                    var failure: String? = null
-                    val q = QuickJs.create(Dispatchers.IO.limitedParallelism(1))
+                QuickJsGuard.mutex.withLock {
+                    withContext(QuickJsGuard.dispatcher) {
+                        val bridge = JsBridge(app, client(app), JsPreferences(app, "script_$storeName"))
+                        // QuickJS can only stop running JavaScript, not a blocking host call, so the
+                        // budget is enforced in both places: each evaluate gets what is left of it, and
+                        // the host refuses requests once it is spent.
+                        val deadline = System.currentTimeMillis() + CALL_BUDGET_MS - 500
+                        val host = ScriptHost(bridge, ScriptHost.KvStore(app, storeName), storeName, deadline)
+                        var result: String? = null
+                        var failure: String? = null
+                        val q = QuickJs.create(QuickJsGuard.dispatcher)
                     fun left() = (deadline - System.currentTimeMillis()).coerceIn(1L, EVAL_TIMEOUT_MS)
                     try {
                         q.memoryLimit = (if (constrained(app)) 32L else 48L) * 1024 * 1024
@@ -143,6 +157,7 @@ object ScriptRuntime {
                         throw ScriptException(STOPPED, e)
                     } finally {
                         runCatching { q.close() }
+                    }
                     }
                 }
             }

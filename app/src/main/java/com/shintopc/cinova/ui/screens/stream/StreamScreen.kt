@@ -352,9 +352,10 @@ fun StreamScreen(
     // LIVE-1 (owner list R21, item 1): search by channel name behind a header icon, and a Country sheet.
     var liveSearching by rememberSaveable { mutableStateOf(false) }
     var liveGenre by rememberSaveable(liveSel) { mutableStateOf<String?>(null) }
+    var liveLanguage by rememberSaveable(liveSel) { mutableStateOf<String?>(null) }
     var liveQuery by rememberSaveable { mutableStateOf("") }
     var countryOpen by rememberSaveable { mutableStateOf(false) }
-    var liveLimit by rememberSaveable(liveSel, liveGroup, liveCountry, liveGenre, liveQuery) { mutableStateOf(LiveChannelFeed.PAGE) }
+    var liveLimit by rememberSaveable(liveSel, liveGroup, liveCountry, liveGenre, liveLanguage, liveQuery) { mutableStateOf(LiveChannelFeed.PAGE) }
     var filterOpen by rememberSaveable { mutableStateOf(false) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
     var playlistQuery by rememberSaveable { mutableStateOf("") }
@@ -419,7 +420,7 @@ fun StreamScreen(
     val feedFailed = feedIds.mapNotNull { id -> activePlaylists.firstOrNull { it.id == id }?.takeIf { loads[id]?.let { l -> !l.loading && l.error != null && l.channels.isEmpty() } == true } }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val feedFiltered = remember(feed, liveGroup, liveCountry, liveGenre) { LiveChannelFeed.filter(feed, liveGroup, liveCountry, liveGenre) }
+    val feedFiltered = remember(feed, liveGroup, liveCountry, liveGenre, liveLanguage) { LiveChannelFeed.filter(feed, liveGroup, liveCountry, liveGenre, liveLanguage) }
     // LIVE-1: the name search runs off the main thread (Yumeiro Live has 7 500+ channels), a beat after typing.
     val feedShown by androidx.compose.runtime.produceState(feedFiltered, feedFiltered, liveQuery) {
         value = if (liveQuery.isBlank()) feedFiltered else {
@@ -458,8 +459,8 @@ fun StreamScreen(
         androidx.compose.runtime.withFrameNanos { }
         if (liveNearEnd) liveLimit = LiveChannelFeed.nextLimit(liveLimit, feedShown.size)
     }
-    val feedRows = remember(feed, feedShown, liveLimit, liveColumns, liveGroup, liveCountry, liveGenre, liveQuery) {
-        LiveChannelFeed.rows(feedShown, liveLimit, liveColumns, feed.categories.associate { it.name to it.count }, headers = liveGroup == null && liveCountry == null && liveGenre == null && liveQuery.isBlank())
+    val feedRows = remember(feed, feedShown, liveLimit, liveColumns, liveGroup, liveCountry, liveGenre, liveLanguage, liveQuery) {
+        LiveChannelFeed.rows(feedShown, liveLimit, liveColumns, feed.categories.associate { it.name to it.count }, headers = liveGroup == null && liveCountry == null && liveGenre == null && liveLanguage == null && liveQuery.isBlank())
     }
     fun playEntry(e: LiveChannelFeed.Entry) {
         // LIVE-1c: the search keyboard closes when a channel starts (it stayed over the player).
@@ -755,7 +756,7 @@ fun StreamScreen(
                 // LIVE-1c: with a country or category picked the header counts those channels (probe 45247707490
                 // showed "7555 …", cut short, over a 32-channel Bangladesh list).
                 if (activePlaylists.isEmpty()) "Channels"
-                else if ((liveGroup != null || liveCountry != null || liveGenre != null) && feed.size > 0) "${feedFiltered.size} channels"
+                else if ((liveGroup != null || liveCountry != null || liveGenre != null || liveLanguage != null) && feed.size > 0) "${feedFiltered.size} channels"
                 else if (liveSel != null || (feedLoading == 0 && feed.size > 0)) "${feed.size} channels" else "$total channels",
                 top = 4.dp,
                 trailing = {
@@ -792,6 +793,35 @@ fun StreamScreen(
             LiveRecentRow(liveRecent, onPlay = { playRecent(it) }, onClear = { StreamRepository.clearLive(context) })
         }
         if (activePlaylists.isNotEmpty()) {
+            item(key = "live_languages") {
+                val malayalamOn = liveLanguage.equals("Malayalam", ignoreCase = true)
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = liveLanguage == null,
+                        onClick = { liveLanguage = null },
+                        label = { Text("All languages", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = SpotifyGreen,
+                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black,
+                        ),
+                        modifier = Modifier.testTag("live_lang_all"),
+                    )
+                    FilterChip(
+                        selected = malayalamOn,
+                        onClick = { liveLanguage = if (malayalamOn) null else "Malayalam" },
+                        label = { Text("Malayalam", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = SpotifyGreen,
+                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black,
+                        ),
+                        modifier = Modifier.testTag("live_lang_malayalam"),
+                    )
+                }
+            }
             // LIVE-1: one chip row at most. When the categories are the countries (Yumeiro Live), they live in the
             // Country sheet instead of a second long row; real categories (Sports, News...) keep their chips.
             if (feed.categories.size > 1 && !countriesByCategory) item(key = "live_cats") { LiveCategoryBar(feed.categories, feed.size, liveGroup) { liveGroup = it } }
@@ -819,11 +849,11 @@ fun StreamScreen(
                 }
                 feed.size == 0 -> { if (feedFailed.isEmpty()) item(key = "live_empty") { LiveProblem("No channels in these playlists right now", onRetry = { feedIds.forEach { id -> activePlaylists.firstOrNull { it.id == id }?.let { loadLive(it, force = true) } } }) } }
                 liveQuery.isNotBlank() && feedShown.isEmpty() -> item(key = "live_search_empty") {
-                    val scoped = listOfNotNull(activePlaylists.firstOrNull { it.id == liveSel }?.name, countryPicked?.label, liveGroup?.takeIf { !countriesByCategory }, liveGenre)
+                    val scoped = listOfNotNull(activePlaylists.firstOrNull { it.id == liveSel }?.name, countryPicked?.label, liveGroup?.takeIf { !countriesByCategory }, liveGenre, liveLanguage)
                     LiveSearchEmpty(
                         liveQuery, scoped.takeIf { it.isNotEmpty() }?.joinToString(" · "),
                         onClear = { liveQuery = "" },
-                        onWiden = if (scoped.isEmpty()) null else ({ liveSel = null; liveGroup = null; liveCountry = null; liveGenre = null }),
+                        onWiden = if (scoped.isEmpty()) null else ({ liveSel = null; liveGroup = null; liveCountry = null; liveGenre = null; liveLanguage = null }),
                     )
                 }
                 else -> {

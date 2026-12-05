@@ -103,6 +103,17 @@ object PlayCounts {
     /** Most played first; ties go to the most recent. */
     fun rank(list: List<Entry>): List<Entry> = list.sortedWith(compareByDescending<Entry> { it.count }.thenByDescending { it.lastAt })
 
+    fun remove(context: Context, kind: Kind, id: String) {
+        ensureLoaded(context)
+        synchronized(this) {
+            val next = _entries.value.filterNot { it.kind == kind && it.id == id }
+            if (next.size != _entries.value.size) {
+                _entries.value = next
+                save(context)
+            }
+        }
+    }
+
     fun clear(context: Context) {
         synchronized(this) { _entries.value = emptyList(); save(context) }
     }

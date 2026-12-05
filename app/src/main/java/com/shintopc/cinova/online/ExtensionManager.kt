@@ -278,9 +278,13 @@ object ExtensionManager {
      * too), without 18+ ones when 18+ is off or private. Home's Yumix tile, the Yumix header and the feed all
      * use this, so the number on Home matches the one in Videos.
      */
-    fun feedProviders(adultOn: Boolean, adultPrivate: Boolean): List<MainAPI> =
+    fun feedProviders(
+        adultOn: Boolean,
+        adultPrivate: Boolean,
+        mode: com.shintopc.cinova.profiles.Profiles.ContentMode = com.shintopc.cinova.profiles.Profiles.currentContentMode(),
+    ): List<MainAPI> =
         if (!_state.value.usable) emptyList()
-        else providers().filterNot { (!adultOn || adultPrivate) && AdultContent.isAdultApi(it.name) }
+        else providers().filter { AdultContent.allowProvider(it.name, adultOn, adultPrivate, forFeed = true, mode = mode) }
 
     private val providerMemo = StampMemo<List<MainAPI>>()
 

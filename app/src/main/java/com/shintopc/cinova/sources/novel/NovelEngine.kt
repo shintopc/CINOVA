@@ -46,7 +46,7 @@ class NovelEngine(
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun runtime(): QuickJs {
         js?.let { return it }
-        val q = QuickJs.create(Dispatchers.IO.limitedParallelism(1))
+        val q = QuickJs.create(com.shintopc.cinova.sources.ecosystem.QuickJsGuard.dispatcher)
         q.memoryLimit = 96L * 1024 * 1024
         q.maxStackSize = 2L * 1024 * 1024
         q.evaluationTimeoutMillis = LOAD_TIMEOUT_MS
@@ -67,6 +67,7 @@ class NovelEngine(
 
     /** `plugin.method(...args)` with promises awaited; the plugin's JSON answer. */
     suspend fun call(method: String, args: List<JsonElement>): JsonElement = mutex.withLock {
+        com.shintopc.cinova.sources.ecosystem.QuickJsGuard.mutex.withLock {
         val q = try { runtime() } catch (e: QuickJsInterruptedException) {
             close(); throw IllegalStateException(STOPPED, e)
         }
@@ -83,6 +84,7 @@ class NovelEngine(
             kotlinx.serialization.json.Json.parseToJsonElement(result ?: "null")
         } catch (e: QuickJsInterruptedException) {
             close(); throw IllegalStateException(STOPPED, e)
+        }
         }
     }
 

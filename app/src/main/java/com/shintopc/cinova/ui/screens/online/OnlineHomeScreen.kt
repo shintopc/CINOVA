@@ -193,9 +193,14 @@ fun OnlineHomeScreen(
 
     val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
     val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
+    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+    val contentMode = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    }
     // 18+ Hues stay out of the feed when 18+ is off or kept private (they are still searchable).
-    val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate) {
-        ExtensionManager.feedProviders(adultOn, adultPrivate)
+    val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate, contentMode) {
+        ExtensionManager.feedProviders(adultOn, adultPrivate, contentMode)
     }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
@@ -760,10 +765,13 @@ enum class VideoSource(val label: String, val tag: String) {
 
 /** The Videos source menu: Yumix · YouTube · Device · Live TV, each with its live status. */
 fun videoSourceOptions(extensionCount: Int, deviceCount: Int, online: Boolean): List<com.shintopc.cinova.ui.components.SourceOption> =
-    VideoSource.entries.filter { it != VideoSource.DEVICE && it != VideoSource.YOUTUBE }.map { v ->
+    VideoSource.entries.filter {
+        it != VideoSource.DEVICE && it != VideoSource.YOUTUBE &&
+            !(com.shintopc.cinova.profiles.Profiles.currentContentMode() == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY && it == VideoSource.LIVE)
+    }.map { v ->
         when (v) {
             VideoSource.ONLINE -> com.shintopc.cinova.ui.components.SourceOption(
-                v.tag, "Yumix", "Anime, movies and shows from your extensions",
+                v.tag, "Cinova", "Anime, movies and shows from your extensions",
                 when { extensionCount == 0 -> "Add sources"; !online -> "Needs internet"; else -> "$extensionCount sources" },
                 com.shintopc.cinova.ui.components.YumixLogo.Icon, "video_source_" + v.tag, attention = extensionCount == 0 || !online,
             )

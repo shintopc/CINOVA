@@ -7,6 +7,7 @@ package app.cash.quickjs
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import java.io.Closeable
 
 /**
@@ -22,18 +23,32 @@ class QuickJs private constructor(private val js: com.dokar.quickjs.QuickJs) : C
 
     /** Evaluates [script] and returns its result. */
     fun evaluate(script: String, fileName: String): Any? = convert(runBlocking(Dispatchers.Unconfined) {
-        js.evaluate<Any?>(script, fileName, false)
+        com.shintopc.cinova.sources.ecosystem.QuickJsGuard.mutex.withLock {
+            js.evaluate<Any?>(script, fileName, false)
+        }
     })
 
     fun evaluate(script: String): Any? = evaluate(script, "?")
 
     /** Compiles [sourceCode] to QuickJS bytecode for [execute]. */
-    fun compile(sourceCode: String, fileName: String): ByteArray = js.compile(sourceCode, fileName, false)
+    fun compile(sourceCode: String, fileName: String): ByteArray = runBlocking(Dispatchers.Unconfined) {
+        com.shintopc.cinova.sources.ecosystem.QuickJsGuard.mutex.withLock {
+            js.compile(sourceCode, fileName, false)
+        }
+    }
 
     /** Runs bytecode from [compile]. */
-    fun execute(bytecode: ByteArray): Any? = convert(runBlocking(Dispatchers.Unconfined) { js.evaluate<Any?>(bytecode) })
+    fun execute(bytecode: ByteArray): Any? = convert(runBlocking(Dispatchers.Unconfined) {
+        com.shintopc.cinova.sources.ecosystem.QuickJsGuard.mutex.withLock {
+            js.evaluate<Any?>(bytecode)
+        }
+    })
 
-    override fun close() = js.close()
+    override fun close() = runBlocking(Dispatchers.Unconfined) {
+        com.shintopc.cinova.sources.ecosystem.QuickJsGuard.mutex.withLock {
+            js.close()
+        }
+    }
 
     private fun convert(v: Any?): Any? = when (v) {
         null, Unit -> null
@@ -47,10 +62,14 @@ class QuickJs private constructor(private val js: com.dokar.quickjs.QuickJs) : C
     companion object {
         /** A new, isolated JavaScript runtime. Close it when done. */
         @JvmStatic
-        fun create(): QuickJs = QuickJs(com.dokar.quickjs.QuickJs.create(Dispatchers.Unconfined).also {
-            // SRC-1: an extension's script that loops is stopped instead of hanging its thread forever.
-            it.evaluationTimeoutMillis = HELPER_TIMEOUT_MS
-        })
+        fun create(): QuickJs = runBlocking(Dispatchers.Unconfined) {
+            com.shintopc.cinova.sources.ecosystem.QuickJsGuard.mutex.withLock {
+                QuickJs(com.dokar.quickjs.QuickJs.create(Dispatchers.Unconfined).also {
+                    // SRC-1: an extension's script that loops is stopped instead of hanging its thread forever.
+                    it.evaluationTimeoutMillis = HELPER_TIMEOUT_MS
+                })
+            }
+        }
 
         /** SRC-1: same limit as eu.kanade.tachiyomi.network.JavaScriptEngine. */
         const val HELPER_TIMEOUT_MS = 10_000L

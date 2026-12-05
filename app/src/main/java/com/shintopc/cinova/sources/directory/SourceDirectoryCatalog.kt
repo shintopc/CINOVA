@@ -161,6 +161,24 @@ object SourceDirectoryCatalog {
             tags = listOf("curated", "public-domain", "cloudstream"),
         ),
         DirectoryRepo(
+            id = idFor(com.shintopc.cinova.online.AdultContent.STURDYFISHSTICK_REPO),
+            name = "SturdyFishstick (18+)",
+            url = com.shintopc.cinova.online.AdultContent.STURDYFISHSTICK_REPO,
+            description = "18+ / NSFW CloudStream repository (active in NSFW only profiles).",
+            ecosystem = SourceEcosystem.CLOUDSTREAM,
+            developer = "techmind09",
+            updatedAt = now,
+            lastVerifiedAt = now,
+            popularityScore = 70.0,
+            stars = 100,
+            isOfficial = false,
+            isFeatured = false,
+            compatibility = Compatibility.SUPPORTED,
+            compatibilityNote = "Active in NSFW only profiles.",
+            tags = listOf("cloudstream", "nsfw", "18+"),
+            adultOnly = true,
+        ),
+        DirectoryRepo(
             id = idFor("https://raw.githubusercontent.com/self-similarity/MegaRepo/builds/repo.json"),
             name = "MegaRepo",
             url = "https://raw.githubusercontent.com/self-similarity/MegaRepo/builds/repo.json",
@@ -818,7 +836,10 @@ object SourceDirectoryCatalog {
         val q = query.trim()
         val filtered = repos
             .asSequence()
-            .filter { includeAdult || !it.adultOnly }
+            .filter {
+                val nsfw = com.shintopc.cinova.online.AdultContent.isNsfwRepo(it.url, it.name, it.description, it.adultOnly)
+                if (includeAdult) true else !nsfw
+            }
             .filter { isAllowedContent(it.languages, it.name, it.description) }
             .filter {
                 when (collection) {

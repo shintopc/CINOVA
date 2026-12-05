@@ -199,7 +199,12 @@ fun AddSourceScreen(
 
         val ready = catalogState as? SourceDirectoryCatalog.State.Ready
         val allRepos = ready?.repos.orEmpty()
-        val filtered = remember(allRepos, query, collection, selectedEcosystem, selectedCompatibility, sort, adultEnabled) {
+        val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+        val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+        val nsfwOnlyProfile = remember(allProfiles, currentProfileId) {
+            allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY
+        }
+        val filtered = remember(allRepos, query, collection, selectedEcosystem, selectedCompatibility, sort, nsfwOnlyProfile) {
             SourceDirectoryCatalog.filterAndSort(
                 repos = allRepos,
                 query = query,
@@ -207,7 +212,7 @@ fun AddSourceScreen(
                 ecosystem = selectedEcosystem,
                 compatibility = selectedCompatibility,
                 sort = sort,
-                includeAdult = adultEnabled,
+                includeAdult = nsfwOnlyProfile,
             )
         }
 

@@ -99,6 +99,9 @@ fun ProfilesSettings(activity: Activity?) {
             Spacer(Modifier.width(12.dp))
             Text("Add profile", color = TextPrimary, fontSize = 15.sp)
         }
+        ActionRow("Sign out & switch profile", "profile_sign_out") {
+            ProfileSession.signOut()
+        }
         Text("Each profile has its own history, Continue watching, My List, favorites, YouTube history, adult-content switch and private downloads. Extensions, settings and the phone's library are shared.",
             color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
     }

@@ -152,7 +152,7 @@ object ExtensionSources {
 
     data class RepoListing(
         val url: String, val name: String, val description: String?, val count: Int, val verified: Boolean, val error: String? = null,
-        val stars: Int? = null, val origin: String = "user", val updated: Long = 0, val github: String? = null,
+        val stars: Int? = null, val origin: String = "user", val updated: Long = 0, val github: String? = null, val adultOnly: Boolean = false,
     )
     data class Available(val items: List<RemoteExtension>, val repos: List<RepoListing>, val warning: String? = null)
 
@@ -205,22 +205,46 @@ object ExtensionSources {
 
     // Round 13: merging thousands of listings ran on the caller (the main thread in the market screen).
     suspend fun all(context: Context, force: Boolean = false): Available = withContext(Dispatchers.Default) { coroutineScope {
+        val nsfwOnly = com.shintopc.cinova.profiles.Profiles.currentContentMode() == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY
         val market = async { ExtensionMarket.load(context, force) }
         val userRepos = ExtensionManager.state.value.repos
-        val custom = userRepos.map { ref ->
+        val extraUrls = if (nsfwOnly && userRepos.none { it.url.equals(AdultContent.STURDYFISHSTICK_REPO, ignoreCase = true) }) {
+            listOf(ExtensionManager.RepoRef(AdultContent.STURDYFISHSTICK_REPO, "SturdyFishstick (18+)", 0L))
+        } else {
+            emptyList()
+        }
+        val custom = (userRepos + extraUrls).map { ref ->
             async {
                 runCatching { withTimeout(25_000) { repoPlugins(ref.url, force) } }.fold(
-                    { (repo, items) -> RepoListing(ref.url, repo.name, repo.description, items.size, false) to items },
-                    { RepoListing(ref.url, ref.name, null, 0, false, OnlineErrors.friendly(it)) to emptyList() },
+                    { (repo, items) ->
+                        val isNsfw = AdultContent.isNsfwRepo(ref.url, repo.name, repo.description, items.isNotEmpty() && items.all { it.isNsfw })
+                        RepoListing(ref.url, repo.name, repo.description, items.size, false, adultOnly = isNsfw) to items
+                    },
+                    {
+                        val isNsfw = AdultContent.isNsfwRepo(ref.url, ref.name)
+                        RepoListing(ref.url, ref.name, null, 0, false, OnlineErrors.friendly(it), adultOnly = isNsfw) to emptyList()
+                    },
                 )
             }
         }.awaitAll()
         val cat = market.await()
-        val marketRepos = cat?.repos.orEmpty().map { RepoListing(it.url, it.name, it.description, it.count, it.verified, if (it.ok) null else "Unavailable", it.stars, it.origin, it.pushed, it.github) }
+        val extByRepo = cat?.extensions.orEmpty().groupBy { it.repoUrl.lowercase() }
+        val marketRepos = cat?.repos.orEmpty().map {
+            val repoExts = extByRepo[it.url.lowercase()].orEmpty()
+            val isNsfw = AdultContent.isNsfwRepo(it.url, it.name, it.description, repoExts.isNotEmpty() && repoExts.all { e -> e.isNsfw })
+            RepoListing(it.url, it.name, it.description, it.count, it.verified, if (it.ok) null else "Unavailable", it.stars, it.origin, it.pushed, it.github, adultOnly = isNsfw)
+        }
         val customUrls = custom.map { it.first.url.lowercase() }.toSet()
+        val allRepos = (marketRepos.filter { it.url.lowercase() !in customUrls } + custom.map { it.first })
+            .let { list ->
+                if (nsfwOnly) list.sortedByDescending { it.adultOnly }
+                else list.filterNot { it.adultOnly }
+            }
+        val blockedUrls = if (nsfwOnly) emptySet() else (marketRepos + custom.map { it.first }).filter { it.adultOnly }.map { it.url.lowercase() }.toSet()
         val items = merge(cat?.extensions.orEmpty(), custom.flatMap { it.second })
+            .filterNot { !nsfwOnly && it.repoUrl.lowercase() in blockedUrls }
         val warning = (ExtensionMarket.state.value as? ExtensionMarket.State.Ready)?.warning
             ?: (ExtensionMarket.state.value as? ExtensionMarket.State.Error)?.message
-        Available(items, marketRepos.filter { it.url.lowercase() !in customUrls } + custom.map { it.first }, warning)
+        Available(items, allRepos, warning)
     } }
 }

@@ -145,6 +145,12 @@ object ProfileSession {
     /** OWN-15: MTPlayerApp's first frame shows the logo unless the gate was just passed. Pure apart from the flag. */
     fun showLogo(): Boolean = !(passedGate && FeatureFlags.isOn(FeatureFlags.Flag.GATE_SKIPS_LOGO))
 
+    /** Signs out of the active profile and opens "Who's watching?" to switch profiles. */
+    fun signOut() {
+        passedGate = false
+        chosen.value = false
+    }
+
     /** Opens [id]: in place when it is the current one, otherwise saves it and restarts the app. */
     fun open(activity: Activity, id: String) {
         val same = runCatching { id == Profiles.currentId(activity) }.getOrDefault(false)

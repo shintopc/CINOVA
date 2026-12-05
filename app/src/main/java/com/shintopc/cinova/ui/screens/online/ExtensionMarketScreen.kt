@@ -127,18 +127,18 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
             .onFailure { if (data == null) error = OnlineErrors.friendly(it) else AppMessages.error(context, OnlineErrors.friendly(it)) }
         refreshing = false
     }
-    LaunchedEffect(engine.repos.size) { load(false) }
+    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+    val contentMode = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    }
+    LaunchedEffect(engine.repos.size, contentMode) { load(false) }
 
     // Round 13: the market hung on phones with thousands of listings, because filtering and
     // sorting ran on the main thread on every keystroke and every engine update. All of it now
     // runs on a background thread; the screen keeps showing the last result until the new one is ready.
     val installedKeys = remember(engine.installed) { engine.installed.associateBy { it.key } }
     val adult by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
-    val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
-    val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
-    val contentMode = remember(allProfiles, currentProfileId) {
-        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
-    }
     val effectiveAdult = com.shintopc.cinova.online.AdultContent.effectiveAdultForMarket(adult, contentMode)
     val derived by androidx.compose.runtime.produceState(MarketDerived(), data, effectiveAdult, engine.installed) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {

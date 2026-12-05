@@ -10,6 +10,8 @@ import com.shintopc.cinova.profiles.Profiles
 
 /** Tells 18+ extensions and titles apart, so their activity can be kept private. */
 object AdultContent {
+    const val STURDYFISHSTICK_REPO = "https://raw.githubusercontent.com/techmind09/sturdyfishstick/main/repo.json"
+
     private val adultKeywordRegex = Regex(
         "(?i)(?:\\b(?:nsfw|porn|xxx|hentai|jav|erotic|xvideos|pornhub|xnxx|xhamster|brazzers|onlyfans|nhentai|hanime|rule34|uncensored|adult\\s*only)\\b|18\\+)",
     )
@@ -67,11 +69,19 @@ object AdultContent {
     fun effectiveAdultForMarket(
         adultOn: Boolean,
         mode: Profiles.ContentMode = Profiles.currentContentMode(),
-    ): Boolean = when (mode) {
-        Profiles.ContentMode.STRICT_BLOCK -> false
-        Profiles.ContentMode.NSFW_ONLY -> true
-        Profiles.ContentMode.STANDARD -> adultOn
-    }
+    ): Boolean = mode == Profiles.ContentMode.NSFW_ONLY
+
+    fun isNsfwRepo(
+        url: String,
+        name: String? = null,
+        description: String? = null,
+        adultOnly: Boolean = false,
+    ): Boolean =
+        adultOnly ||
+            url.equals(STURDYFISHSTICK_REPO, ignoreCase = true) ||
+            hasAdultKeyword(name) ||
+            hasAdultKeyword(description) ||
+            hasAdultKeyword(url)
 
     fun isAdult(api: String, type: String?): Boolean = isAdultType(type) || isAdultApi(api)
 

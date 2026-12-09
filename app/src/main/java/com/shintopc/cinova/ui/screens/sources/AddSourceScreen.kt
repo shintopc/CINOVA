@@ -134,10 +134,15 @@ fun AddSourceScreen(
     var previewAdded by remember { mutableStateOf<AddedSourceRecord?>(null) }
     var showManualUrlDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    val devModeEnabled by com.shintopc.cinova.developer.DeveloperMode.enabled.collectAsState()
+
+    LaunchedEffect(devModeEnabled) {
+        com.shintopc.cinova.developer.DeveloperMode.init(context.applicationContext)
         MySourcesStore.start(context.applicationContext)
         MySourcesStore.reconcileFromManagers(context.applicationContext)
-        SourceDirectoryCatalog.load(context.applicationContext)
+        if (devModeEnabled) {
+            SourceDirectoryCatalog.load(context.applicationContext)
+        }
     }
 
     val addedKeySet = remember(addedSources) {
@@ -197,7 +202,7 @@ fun AddSourceScreen(
             )
         }
 
-        val ready = catalogState as? SourceDirectoryCatalog.State.Ready
+        val ready = if (devModeEnabled) catalogState as? SourceDirectoryCatalog.State.Ready else null
         val allRepos = ready?.repos.orEmpty()
         val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
         val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
@@ -382,7 +387,32 @@ fun AddSourceScreen(
                 }
             }
 
-            if (catalogState is SourceDirectoryCatalog.State.Error && filtered.isEmpty()) {
+            if (!devModeEnabled) {
+                item(span = { GridItemSpan(columns) }, key = "manual_only") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = GlassFill,
+                        modifier = Modifier.fillMaxWidth().testTag("add_source_manual_only"),
+                    ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Manual repository setup", color = TextPrimary, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Add any supported CloudStream, Stremio, Aniyomi, or JavaScript repository by URL. Built-in repositories are hidden in standard mode.",
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { showManualUrlDialog = true }) {
+                                    Text("Add by URL")
+                                }
+                                OutlinedButton(onClick = onOpenMySources) {
+                                    Text("My Sources (${addedSources.size})")
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (catalogState is SourceDirectoryCatalog.State.Error && filtered.isEmpty()) {
                 item(span = { GridItemSpan(columns) }, key = "error") {
                     Surface(
                         shape = RoundedCornerShape(18.dp),

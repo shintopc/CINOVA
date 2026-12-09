@@ -151,7 +151,7 @@ fun SettingsScreen(
             // (only dimmed to 55 %, not hidden) showed under it. Each page now draws its own opaque background,
             // like every NavHost destination (OpaquePage).
             Box(Modifier.fillMaxSize().pageBackground().testTag(if (page == null) "settings_layer_home" else "settings_layer_page")) {
-                if (page == null) SettingsHome(onBack = onBackClick, onOpen = ::go)
+                if (page == null) SettingsHome(onBack = onBackClick, onOpen = ::go, onOpenPage = onOpenPage)
                 else CategoryPage(
                     page, onBack = { openName = null },
                     onRescanClick = onRescanClick, onNavigateToEqualizer = onNavigateToEqualizer,
@@ -235,8 +235,11 @@ private fun rememberStatuses(): Map<Category, Status> {
 // region home
 
 @Composable
-private fun SettingsHome(onBack: () -> Unit, onOpen: (Category) -> Unit) {
+private fun SettingsHome(onBack: () -> Unit, onOpen: (Category) -> Unit, onOpenPage: (String) -> Unit = {}) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val devModeEnabled by com.shintopc.cinova.developer.DeveloperMode.enabled.collectAsState()
+    LaunchedEffect(Unit) { com.shintopc.cinova.developer.DeveloperMode.init(context) }
     var query by rememberSaveable { mutableStateOf("") }
     val statuses = rememberStatuses()
     val results = remember(query) { SettingsCatalog.search(query) }
@@ -269,6 +272,24 @@ private fun SettingsHome(onBack: () -> Unit, onOpen: (Category) -> Unit) {
                     Column {
                         GroupLabel(group.label)
                         GlassGroup(Modifier.testTag("settings_group_${group.name.lowercase()}")) { CategoryList(cats, statuses, onOpen) }
+                    }
+                }
+            }
+            if (devModeEnabled) {
+                item("developer_options_entry") {
+                    Column {
+                        GroupLabel("Developer")
+                        GlassGroup(Modifier.testTag("settings_group_developer")) {
+                            CategoryRow(
+                                icon = Icons.Default.BugReport,
+                                tint = BrandGold,
+                                title = "Developer Options",
+                                summary = "Extension setup, built-in repos & diagnostics",
+                                tag = "settings_cat_developer_options",
+                                status = "ACTIVE",
+                                ok = true,
+                            ) { onOpenPage("developer_options") }
+                        }
                     }
                 }
             }
@@ -401,7 +422,7 @@ private fun CategoryPage(
                 Category.UPDATES -> item("c") { UpdateSettingsCard() }
                 Category.CRASHES -> item("c") { CrashReportsCard() }
                 Category.ABOUT -> {
-                    item("dev") { DeveloperCard() }
+                    item("dev") { DeveloperCard(onOpenDeveloperAccess = { onOpenPage("developer_access") }) }
                     item("social") { GroupLabel("Community"); SocialMediaCard() }
                     item("guide") { UserGuideEntryCard(onOpen = { onOpenCategory(Category.GUIDE) }) }
                 }

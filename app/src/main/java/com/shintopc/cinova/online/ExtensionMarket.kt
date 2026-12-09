@@ -204,11 +204,15 @@ object ExtensionSources {
     }
 
     // Round 13: merging thousands of listings ran on the caller (the main thread in the market screen).
-    suspend fun all(context: Context, force: Boolean = false): Available = withContext(Dispatchers.Default) { coroutineScope {
+    suspend fun all(
+        context: Context,
+        force: Boolean = false,
+        includeBuiltIn: Boolean = com.shintopc.cinova.developer.DeveloperMode.isEnabled(context),
+    ): Available = withContext(Dispatchers.Default) { coroutineScope {
         val nsfwOnly = com.shintopc.cinova.profiles.Profiles.currentContentMode() == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY
-        val market = async { ExtensionMarket.load(context, force) }
+        val market = if (includeBuiltIn) async { ExtensionMarket.load(context, force) } else null
         val userRepos = ExtensionManager.state.value.repos
-        val extraUrls = if (nsfwOnly && userRepos.none { it.url.equals(AdultContent.STURDYFISHSTICK_REPO, ignoreCase = true) }) {
+        val extraUrls = if (includeBuiltIn && nsfwOnly && userRepos.none { it.url.trimEnd('/').equals(AdultContent.STURDYFISHSTICK_REPO.trimEnd('/'), ignoreCase = true) }) {
             listOf(ExtensionManager.RepoRef(AdultContent.STURDYFISHSTICK_REPO, "SturdyFishstick (18+)", 0L))
         } else {
             emptyList()
@@ -227,24 +231,30 @@ object ExtensionSources {
                 )
             }
         }.awaitAll()
-        val cat = market.await()
-        val extByRepo = cat?.extensions.orEmpty().groupBy { it.repoUrl.lowercase() }
-        val marketRepos = cat?.repos.orEmpty().map {
-            val repoExts = extByRepo[it.url.lowercase()].orEmpty()
-            val isNsfw = AdultContent.isNsfwRepo(it.url, it.name, it.description, repoExts.isNotEmpty() && repoExts.all { e -> e.isNsfw })
-            RepoListing(it.url, it.name, it.description, it.count, it.verified, if (it.ok) null else "Unavailable", it.stars, it.origin, it.pushed, it.github, adultOnly = isNsfw)
+        val cat = market?.await()
+        val extByRepo = cat?.extensions.orEmpty().groupBy { it.repoUrl.trimEnd('/').lowercase() }
+        val marketRepos = if (includeBuiltIn) {
+            cat?.repos.orEmpty().map {
+                val repoExts = extByRepo[it.url.trimEnd('/').lowercase()].orEmpty()
+                val isNsfw = AdultContent.isNsfwRepo(it.url, it.name, it.description, repoExts.isNotEmpty() && repoExts.all { e -> e.isNsfw })
+                RepoListing(it.url, it.name, it.description, it.count, it.verified, if (it.ok) null else "Unavailable", it.stars, it.origin, it.pushed, it.github, adultOnly = isNsfw)
+            }
+        } else {
+            emptyList()
         }
-        val customUrls = custom.map { it.first.url.lowercase() }.toSet()
-        val allRepos = (marketRepos.filter { it.url.lowercase() !in customUrls } + custom.map { it.first })
+        val customUrls = custom.map { it.first.url.trimEnd('/').lowercase() }.toSet()
+        val allRepos = (marketRepos.filter { it.url.trimEnd('/').lowercase() !in customUrls } + custom.map { it.first })
             .let { list ->
                 if (nsfwOnly) list.sortedByDescending { it.adultOnly }
                 else list.filterNot { it.adultOnly }
             }
-        val blockedUrls = if (nsfwOnly) emptySet() else (marketRepos + custom.map { it.first }).filter { it.adultOnly }.map { it.url.lowercase() }.toSet()
-        val items = merge(cat?.extensions.orEmpty(), custom.flatMap { it.second })
-            .filterNot { !nsfwOnly && it.repoUrl.lowercase() in blockedUrls }
-        val warning = (ExtensionMarket.state.value as? ExtensionMarket.State.Ready)?.warning
-            ?: (ExtensionMarket.state.value as? ExtensionMarket.State.Error)?.message
+        val blockedUrls = if (nsfwOnly) emptySet() else (marketRepos + custom.map { it.first }).filter { it.adultOnly }.map { it.url.trimEnd('/').lowercase() }.toSet()
+        val items = merge(if (includeBuiltIn) cat?.extensions.orEmpty() else emptyList(), custom.flatMap { it.second })
+            .filterNot { !nsfwOnly && it.repoUrl.trimEnd('/').lowercase() in blockedUrls }
+        val warning = if (includeBuiltIn) {
+            (ExtensionMarket.state.value as? ExtensionMarket.State.Ready)?.warning
+                ?: (ExtensionMarket.state.value as? ExtensionMarket.State.Error)?.message
+        } else null
         Available(items, allRepos, warning)
     } }
 }

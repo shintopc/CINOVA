@@ -120,9 +120,12 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
     var showFilters by remember { mutableStateOf(false) }
     var bulkBusy by remember { mutableStateOf(false) }
 
+    val devModeEnabled by com.shintopc.cinova.developer.DeveloperMode.enabled.collectAsState()
+    LaunchedEffect(Unit) { com.shintopc.cinova.developer.DeveloperMode.init(context) }
+
     suspend fun load(force: Boolean) {
         refreshing = true
-        runCatching { ExtensionSources.all(context, force) }
+        runCatching { ExtensionSources.all(context, force, includeBuiltIn = devModeEnabled) }
             .onSuccess { data = it; error = if (it.items.isEmpty()) it.warning else null }
             .onFailure { if (data == null) error = OnlineErrors.friendly(it) else AppMessages.error(context, OnlineErrors.friendly(it)) }
         refreshing = false
@@ -132,7 +135,7 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
     val contentMode = remember(allProfiles, currentProfileId) {
         allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
     }
-    LaunchedEffect(engine.repos.size, contentMode) { load(false) }
+    LaunchedEffect(engine.repos.size, contentMode, devModeEnabled) { load(false) }
 
     // Round 13: the market hung on phones with thousands of listings, because filtering and
     // sorting ran on the main thread on every keystroke and every engine update. All of it now
@@ -188,6 +191,7 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
     }
     fun updateAll() {
         val list = safe.filter { it.key in updates }
+        if (list.isEmpty() || bulkBusy) return
         scope.launch {
             bulkBusy = true
             // R16 Group 2: failures were counted silently ("Updated 3 of 5", always a success toast).
@@ -293,12 +297,12 @@ fun ExtensionMarketScreen(onBack: () -> Unit, onOpenExtensions: () -> Unit) {
                     tint = TextSecondary, testTag = "market_empty", modifier = Modifier.padding(top = 32.dp),
                 )
                 else LazyColumn(Modifier.fillMaxSize().testTag("market_list"), state = com.shintopc.cinova.ui.components.ScrollMemory.list("market_list"), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (tab == MarketTab.INSTALLED && updates.isNotEmpty()) item("update_all") {
+                    if (devModeEnabled && tab == MarketTab.INSTALLED && updates.isNotEmpty()) item("update_all") {
                         Button(onClick = { updateAll() }, enabled = !bulkBusy, colors = ButtonDefaults.buttonColors(containerColor = WarnColor, contentColor = OnAccent), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().testTag("market_update_all")) {
                             Text("Update all (${updates.size})", fontWeight = FontWeight.Bold)
                         }
                     }
-                    if (tab == MarketTab.DISCOVER && pendingInstall.isNotEmpty()) item("install_all_filtered") {
+                    if (devModeEnabled && tab == MarketTab.DISCOVER && pendingInstall.isNotEmpty()) item("install_all_filtered") {
                         val label = if (activeFilters > 0 || query.isNotBlank()) {
                             "Install all filtered (${pendingInstall.size})"
                         } else {

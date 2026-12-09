@@ -106,6 +106,8 @@ sealed class Screen(val route: String) {
     data object SourceHealth : Screen("sources/health")
     data object AddSource : Screen("sources/add")
     data object MySources : Screen("sources/my")
+    data object DeveloperAccess : Screen("developer/access")
+    data object DeveloperOptions : Screen("developer/options")
 }
 
 data class BottomNavItem(

@@ -94,13 +94,19 @@ internal fun GetStarted(onOpenMarket: () -> Unit, onAddManually: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val extState by ExtensionManager.state.collectAsState()
+    val devModeEnabled by com.shintopc.cinova.developer.DeveloperMode.enabled.collectAsState()
     var catalog by remember { mutableStateOf<ExtensionMarket.Catalog?>(null) }
     var loading by remember { mutableStateOf(true) }
     var category by rememberSaveable { mutableStateOf("Anime") }
     val chosen = remember { mutableStateListOf<String>() }
     var installing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        catalog = runCatching { ExtensionMarket.load(context) }.getOrNull()
+    LaunchedEffect(devModeEnabled) {
+        com.shintopc.cinova.developer.DeveloperMode.init(context)
+        catalog = if (com.shintopc.cinova.developer.DeveloperMode.currentEnabled()) {
+            runCatching { ExtensionMarket.load(context) }.getOrNull()
+        } else {
+            null
+        }
         loading = false
     }
     val all = catalog?.extensions.orEmpty()

@@ -47,6 +47,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -274,8 +276,10 @@ fun VideoPlayerSettingsCard() {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun DeveloperCard() {
+fun DeveloperCard(onOpenDeveloperAccess: () -> Unit = {}) {
     val context = LocalContext.current
+    var versionTaps by remember { mutableIntStateOf(0) }
+    var lastTapMs by remember { mutableLongStateOf(0L) }
     fun open(url: String) = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -289,7 +293,22 @@ fun DeveloperCard() {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("CINOVA", color = TextPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                Text("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .clickable {
+                            val now = System.currentTimeMillis()
+                            versionTaps = if (now - lastTapMs <= 2_500L) versionTaps + 1 else 1
+                            lastTapMs = now
+                            if (versionTaps >= com.shintopc.cinova.developer.DeveloperMode.REQUIRED_VERSION_TAPS) {
+                                versionTaps = 0
+                                onOpenDeveloperAccess()
+                            }
+                        }
+                        .testTag("about_version_text"),
+                )
             }
         }
         Spacer(Modifier.height(14.dp))

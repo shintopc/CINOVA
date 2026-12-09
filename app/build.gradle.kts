@@ -163,6 +163,24 @@ android {
     buildConfigField("String", "TG_API_HASH", "\"${optionalKey("tgApiHash", "CINOVA_TG_API_HASH").ifBlank { optionalKey("tgApiHash", "YUMEIRO_TG_API_HASH") }}\"")
     // Optional self-hosted CINOVA Cloud Worker host; blank safely disables upstream/private cloud dependencies.
     buildConfigField("String", "CLOUD_HOST", "\"${(providers.gradleProperty("cloudHost").orNull ?: System.getenv("CINOVA_CLOUD_HOST") ?: "").let(::buildConfigSafe)}\"")
+    // Optional Developer Mode PIN hash/salt (never ship a plaintext or hardcoded PIN in source/BuildConfig).
+    val devPinHashProp = optionalKey("devPinHash", "CINOVA_DEV_PIN_HASH")
+    val devPinSaltProp = optionalKey("devPinSalt", "CINOVA_DEV_PIN_SALT")
+    val devPinRaw = providers.gradleProperty("devPin").orNull ?: System.getenv("CINOVA_DEV_PIN") ?: ""
+    val (resolvedDevPinHash, resolvedDevPinSalt) = if (devPinHashProp.isNotBlank() && devPinSaltProp.isNotBlank()) {
+      devPinHashProp to devPinSaltProp
+    } else if (devPinRaw.isNotBlank()) {
+      val saltBytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+      val saltB64 = java.util.Base64.getEncoder().encodeToString(saltBytes)
+      val spec = javax.crypto.spec.PBEKeySpec(devPinRaw.toCharArray(), saltBytes, 12_000, 256)
+      val hashBytes = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+      val hashB64 = java.util.Base64.getEncoder().encodeToString(hashBytes)
+      hashB64 to saltB64
+    } else {
+      "" to ""
+    }
+    buildConfigField("String", "DEV_PIN_HASH", "\"${buildConfigSafe(resolvedDevPinHash)}\"")
+    buildConfigField("String", "DEV_PIN_SALT", "\"${buildConfigSafe(resolvedDevPinSalt)}\"")
 
     // Push (FCM). Per-build-type app id/key are set in buildTypes below.
     buildConfigField("String", "FCM_PROJECT_ID", "\"$fcmProjectId\"")

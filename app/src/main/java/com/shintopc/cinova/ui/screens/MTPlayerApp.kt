@@ -1149,6 +1149,29 @@ fun MTPlayerApp(
                             )
                         }
                     }
+                    page(subPad, Screen.DeveloperAccess.route) {
+                        OpaquePage {
+                            com.shintopc.cinova.ui.screens.developer.DeveloperAccessScreen(
+                                onBack = popSub,
+                                onUnlocked = {
+                                    navController.navigate(Screen.DeveloperOptions.route) {
+                                        popUpTo(Screen.DeveloperAccess.route) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    page(subPad, Screen.DeveloperOptions.route) {
+                        OpaquePage {
+                            com.shintopc.cinova.ui.screens.developer.DeveloperOptionsScreen(
+                                onBack = popSub,
+                                onExitDeveloperMode = {
+                                    navController.popBackStack(Screen.DeveloperOptions.route, inclusive = true)
+                                },
+                            )
+                        }
+                    }
                     page(subPad, Screen.WebSites.route) {
                         OpaquePage { com.shintopc.cinova.ui.screens.sites.WebSitesScreen(onBack = popSub, only = com.shintopc.cinova.online.web.SavedSites.Kind.WEBSITE) }
                     }
@@ -1247,6 +1270,8 @@ fun MTPlayerApp(
                                     "health" -> Screen.SourceHealth.route
                                     "stats" -> Screen.Stats.route
                                     "websites" -> Screen.WebSites.route
+                                    "developer_access" -> Screen.DeveloperAccess.route
+                                    "developer_options" -> Screen.DeveloperOptions.route
                                     else -> Screen.Privacy.route
                                 })
                             },

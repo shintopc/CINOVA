@@ -1,4 +1,8 @@
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.Properties
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 plugins {
   alias(libs.plugins.android.application)
@@ -170,11 +174,11 @@ android {
     val (resolvedDevPinHash, resolvedDevPinSalt) = if (devPinHashProp.isNotBlank() && devPinSaltProp.isNotBlank()) {
       devPinHashProp to devPinSaltProp
     } else if (devPinRaw.isNotBlank()) {
-      val saltBytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
-      val saltB64 = java.util.Base64.getEncoder().encodeToString(saltBytes)
-      val spec = javax.crypto.spec.PBEKeySpec(devPinRaw.toCharArray(), saltBytes, 12_000, 256)
-      val hashBytes = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-      val hashB64 = java.util.Base64.getEncoder().encodeToString(hashBytes)
+      val saltBytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+      val saltB64 = Base64.getEncoder().encodeToString(saltBytes)
+      val spec = PBEKeySpec(devPinRaw.toCharArray(), saltBytes, 12_000, 256)
+      val hashBytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+      val hashB64 = Base64.getEncoder().encodeToString(hashBytes)
       hashB64 to saltB64
     } else {
       "" to ""

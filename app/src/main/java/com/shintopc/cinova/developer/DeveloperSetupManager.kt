@@ -210,7 +210,7 @@ object DeveloperSetupManager {
                             ecosystem = SourceEcosystem.CLOUDSTREAM,
                             extensionCount = r.count,
                             available = prev?.available ?: (r.error == null),
-                            lastCheckedAt = prev?.lastCheckedAt ?: r.pushed,
+                            lastCheckedAt = prev?.lastCheckedAt ?: r.updated,
                             error = prev?.error ?: r.error,
                             adultOnly = r.adultOnly,
                         ),
@@ -599,7 +599,7 @@ object DeveloperSetupManager {
         } else {
             runCatching {
                 val req = okhttp3.Request.Builder().url(repo.url).get().build()
-                com.shintopc.cinova.network.NetworkClient.http.newCall(req).execute().use { resp ->
+                com.shintopc.cinova.network.NetworkClient.get().newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) error("HTTP ${resp.code}")
                 }
             }.fold(

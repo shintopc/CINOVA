@@ -285,9 +285,9 @@ private fun SettingsHome(onBack: () -> Unit, onOpen: (Category) -> Unit, onOpenP
                                 tint = BrandGold,
                                 title = "Developer Options",
                                 summary = "Extension setup, built-in repos & diagnostics",
-                                tag = "settings_cat_developer_options",
+                                testTag = "settings_cat_developer_options",
                                 status = "ACTIVE",
-                                ok = true,
+                                statusOk = true,
                             ) { onOpenPage("developer_options") }
                         }
                     }

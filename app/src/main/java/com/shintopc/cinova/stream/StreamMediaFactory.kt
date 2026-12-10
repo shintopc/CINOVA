@@ -98,10 +98,11 @@ object StreamMediaFactory {
             .setLiveMaxSpeed(1.03f)
             .setDrmSessionManagerProvider(DrmSessionManagerProvider { item ->
                 val request = StreamRepository.requestFor(uriNow())
-                if (request != null && request.drmScheme == DrmScheme.CLEARKEY && !request.clearKeys.isNullOrBlank()) {
+                val keys = request?.clearKeys?.takeIf { it.isNotBlank() }
+                if (request != null && request.drmScheme == DrmScheme.CLEARKEY && keys != null) {
                     DefaultDrmSessionManager.Builder()
                         .setUuidAndExoMediaDrmProvider(C.CLEARKEY_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
-                        .build(LocalMediaDrmCallback(clearKeyJson(request.clearKeys).toByteArray()))
+                        .build(LocalMediaDrmCallback(clearKeyJson(keys).toByteArray()))
                 } else defaultDrm.get(item)
             })
         val trackSelector = DefaultTrackSelector(appContext).apply {

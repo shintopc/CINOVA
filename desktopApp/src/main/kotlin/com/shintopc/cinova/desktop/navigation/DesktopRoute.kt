@@ -1,0 +1,24 @@
+package com.shintopc.cinova.desktop.navigation
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.ui.graphics.vector.ImageVector
+
+enum class DesktopRoute(
+    val label: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val shortcutHint: String,
+) {
+    HOME("Home", "Overview, continue watching & featured picks", Icons.Default.Home, "Ctrl+1"),
+    LIVE_TV("Live TV", "IPTV channel lineup & language filters", Icons.Default.LiveTv, "Ctrl+2"),
+    MOVIES("Movies", "Curated films & 4K releases", Icons.Default.Movie, "Ctrl+3"),
+    SERIES("Series", "Popular shows & continuing episodes", Icons.Default.Tv, "Ctrl+4"),
+    SEARCH("Search", "Find titles, channels, and genres", Icons.Default.Search, "Ctrl+5"),
+    SETTINGS("Settings", "Desktop appearance, storage & shortcuts", Icons.Default.Settings, "Ctrl+6"),
+}

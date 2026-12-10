@@ -5,8 +5,6 @@
  */
 package com.shintopc.cinova.stream
 
-import androidx.compose.runtime.Immutable
-
 /**
  * NBUG-15 (ADR-028): the Live TV feed as one list. Every enabled playlist's channels are merged (the order
  * given: pinned playlists first, then the user's order), the same stream URL shows once (first copy wins),
@@ -22,13 +20,10 @@ object LiveChannelFeed {
     const val PAGE = 50
     const val OTHER = "Other"
 
-    @Immutable
     data class Entry(val playlistId: String, val channel: StreamRequest, val category: String)
 
-    @Immutable
     data class Category(val name: String, val count: Int)
 
-    @Immutable
     data class Feed(
         val entries: List<Entry>,
         val categories: List<Category>,

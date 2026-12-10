@@ -10,18 +10,14 @@ import com.shintopc.cinova.profiles.Profiles
 
 /** Tells 18+ extensions and titles apart, so their activity can be kept private. */
 object AdultContent {
-    const val STURDYFISHSTICK_REPO = "https://raw.githubusercontent.com/techmind09/sturdyfishstick/main/repo.json"
+    const val STURDYFISHSTICK_REPO = AdultContentRules.STURDYFISHSTICK_REPO
 
-    private val adultKeywordRegex = Regex(
-        "(?i)(?:\\b(?:nsfw|porn|xxx|hentai|jav|erotic|xvideos|pornhub|xnxx|xhamster|brazzers|onlyfans|nhentai|hanime|rule34|uncensored|adult\\s*only)\\b|18\\+)",
-    )
+    fun hasAdultKeyword(text: String?): Boolean = AdultContentRules.hasAdultKeyword(text)
 
-    fun hasAdultKeyword(text: String?): Boolean = !text.isNullOrBlank() && adultKeywordRegex.containsMatchIn(text)
-
-    fun isAdultType(type: String?): Boolean = type != null && (type.equals("NSFW", true) || type == "18+")
+    fun isAdultType(type: String?): Boolean = AdultContentRules.isAdultType(type)
 
     fun isAdultText(title: String?, subtitle: String? = null, type: String? = null): Boolean =
-        isAdultType(type) || hasAdultKeyword(title) || hasAdultKeyword(subtitle)
+        AdultContentRules.isAdultText(title, subtitle, type)
 
     /**
      * An extension that only serves 18+ content (CloudStream marks these with TvType.NSFW,
@@ -38,7 +34,7 @@ object AdultContent {
      * opening the title stay available, the same rule as hideInFeeds() for whole 18+ extensions.
      */
     fun dropNsfw(nsfw: Boolean, feed: Boolean, adultOn: Boolean, private: Boolean): Boolean =
-        nsfw && (!adultOn || (feed && private))
+        AdultContentRules.dropNsfw(nsfw, feed, adultOn, private)
 
     fun allowProvider(
         api: String,
@@ -76,12 +72,7 @@ object AdultContent {
         name: String? = null,
         description: String? = null,
         adultOnly: Boolean = false,
-    ): Boolean =
-        adultOnly ||
-            url.equals(STURDYFISHSTICK_REPO, ignoreCase = true) ||
-            hasAdultKeyword(name) ||
-            hasAdultKeyword(description) ||
-            hasAdultKeyword(url)
+    ): Boolean = AdultContentRules.isNsfwRepo(url, name, description, adultOnly)
 
     fun isAdult(api: String, type: String?): Boolean = isAdultType(type) || isAdultApi(api)
 

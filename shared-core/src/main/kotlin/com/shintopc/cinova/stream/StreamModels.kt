@@ -5,18 +5,16 @@
  */
 package com.shintopc.cinova.stream
 
-import android.net.Uri
-import androidx.media3.common.MimeTypes
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Container / protocol of a network stream. AUTO detects from the URL. */
 enum class StreamFormat(val label: String, val mimeType: String?) {
     AUTO("Auto", null),
-    HLS("HLS (m3u8)", MimeTypes.APPLICATION_M3U8),
-    DASH("DASH (mpd)", MimeTypes.APPLICATION_MPD),
-    SMOOTH("Smooth Streaming", MimeTypes.APPLICATION_SS),
-    RTSP("RTSP", MimeTypes.APPLICATION_RTSP),
+    HLS("HLS (m3u8)", "application/x-mpegURL"),
+    DASH("DASH (mpd)", "application/dash+xml"),
+    SMOOTH("Smooth Streaming", "application/vnd.ms-sstr+xml"),
+    RTSP("RTSP", "application/x-rtsp"),
     PROGRESSIVE("Progressive (mp4, ts, mkv…)", null),
 }
 
@@ -31,11 +29,6 @@ enum class UserAgentPreset(val label: String, val value: String?) {
     VLC("VLC", "VLC/3.0.21 LibVLC/3.0.21"),
 }
 
-/**
- * A playable network stream with everything needed to reach it: custom headers (User-Agent,
- * Referer, Origin, Cookie…) act as the "CORS bypass" — the native player has no browser CORS,
- * but many hosts only answer requests that look like they come from their own web player.
- */
 /** A subtitle file that comes with a stream (e.g. from an online extension). */
 data class StreamSubtitle(
     val url: String,
@@ -154,9 +147,13 @@ fun parseHeaderLines(text: String): Map<String, String> = text.lines()
     .filter { it.first.isNotEmpty() && it.first.none { c -> c == '\r' || c == '\n' } }
     .toMap()
 
+private fun urlPath(url: String): String =
+    runCatching { java.net.URI(url).path }.getOrNull()
+        ?: url.substringBefore('?').substringBefore('#').substringAfter("://", "").substringAfter('/', "")
+
 fun detectFormat(url: String): StreamFormat {
     val u = url.trim().lowercase()
-    val path = runCatching { Uri.parse(u).path ?: u }.getOrDefault(u)
+    val path = urlPath(u)
     return when {
         u.startsWith("rtsp://") || u.startsWith("rtsps://") -> StreamFormat.RTSP
         path.endsWith(".m3u8") || u.contains(".m3u8?") || u.contains("/hls/") || u.contains("format=m3u8") -> StreamFormat.HLS
@@ -168,22 +165,25 @@ fun detectFormat(url: String): StreamFormat {
 
 /** True when the URL most likely points at an IPTV playlist (list of channels), not a single stream. */
 fun looksLikeM3uPlaylist(url: String): Boolean {
-    val path = runCatching { Uri.parse(url.lowercase()).path ?: "" }.getOrDefault("")
+    val path = urlPath(url.lowercase())
     return path.endsWith(".m3u") || url.lowercase().contains("type=m3u") || url.lowercase().contains("get.php?")
 }
 
 fun guessTitle(url: String): String {
     magnetName(url)?.let { return it }
-    val uri = runCatching { Uri.parse(url) }.getOrNull()
-    val last = uri?.lastPathSegment?.substringBeforeLast('.')?.takeIf { it.isNotBlank() && it.lowercase() !in setOf("index", "master", "playlist", "manifest", "stream") }
-    return last ?: uri?.host ?: "Network stream"
+    val uri = runCatching { java.net.URI(url) }.getOrNull()
+    val path = uri?.path ?: urlPath(url)
+    val last = path.trimEnd('/').substringAfterLast('/').substringBeforeLast('.')
+        .takeIf { it.isNotBlank() && it.lowercase() !in setOf("index", "master", "playlist", "manifest", "stream") }
+    val host = uri?.host ?: url.substringAfter("://", "").substringBefore('/').substringBefore('?').takeIf { it.isNotBlank() }
+    return last ?: host ?: "Network stream"
 }
 
 /**
  * MAG-TITLE-1: the name a magnet link carries in its `dn` field ("Sintel"), or null. A magnet URI has no path
  * or host, so [guessTitle] used to fall back to "Network stream" for every shared torrent.
  */
-internal fun magnetName(url: String): String? {
+fun magnetName(url: String): String? {
     if (!url.trimStart().startsWith("magnet:", ignoreCase = true)) return null
     val query = url.substringAfter('?', "")
     val raw = query.split('&').firstOrNull { it.startsWith("dn=", ignoreCase = true) }?.substring(3) ?: return null

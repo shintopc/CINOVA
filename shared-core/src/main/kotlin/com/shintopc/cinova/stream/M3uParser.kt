@@ -49,6 +49,19 @@ object M3uParser {
 
     fun parse(text: String, baseHeaders: StreamRequest? = null, baseUrl: String? = null): List<StreamRequest> = parseLines(text.lineSequence(), baseHeaders, baseUrl)
 
+    data class M3uParsedEntry(
+        val stream: StreamRequest,
+        val tvgName: String? = null,
+    )
+
+    data class M3uParseReport(
+        val playlistName: String? = null,
+        val epgUrl: String? = null,
+        val entries: List<M3uParsedEntry>,
+        val skippedEntries: Int = 0,
+        val isHlsPlaylist: Boolean = false,
+    )
+
     /**
      * R16 (G7): same as [parse] but reads lines one by one, so a large saved playlist (up to 40 MB)
      * is never held as one String next to its parsed channels on a low-RAM phone.
@@ -69,17 +82,31 @@ object M3uParser {
      * [baseUrl] (G7-L5-B): the playlist's own address; channel lines without a scheme are relative to it.
      * Null (a file picked on the phone) keeps them skipped.
      */
-    fun parseLines(lines: Sequence<String>, baseHeaders: StreamRequest? = null, baseUrl: String? = null): List<StreamRequest> {
-        val out = mutableListOf<StreamRequest>()
-        var title = ""; var logo: String? = null; var group: String? = null; var tvgId: String? = null; var country: String? = null; var genre: String? = null; var language: String? = null
+    fun parseLines(lines: Sequence<String>, baseHeaders: StreamRequest? = null, baseUrl: String? = null): List<StreamRequest> =
+        parseLinesDetailed(lines, baseHeaders, baseUrl).entries.map { it.stream }
+
+    fun parseLinesDetailed(
+        lines: Sequence<String>,
+        baseHeaders: StreamRequest? = null,
+        baseUrl: String? = null,
+    ): M3uParseReport {
+        val out = mutableListOf<M3uParsedEntry>()
+        var playlistName: String? = null
+        var epgUrl: String? = null
+        var skipped = 0
+        var sawHlsTag = false
+        var title = ""; var logo: String? = null; var group: String? = null; var tvgId: String? = null; var tvgName: String? = null
+        var country: String? = null; var genre: String? = null; var language: String? = null
         var ua: String? = null; var referer: String? = null; var origin: String? = null
         var cookie: String? = null; var extra = mutableMapOf<String, String>()
         var drm = DrmScheme.NONE; var license: String? = null
         var format = StreamFormat.AUTO
+        var hasPendingExtInf = false
 
         fun reset() {
-            title = ""; logo = null; group = null; tvgId = null; country = null; genre = null; language = null; ua = null; referer = null; origin = null
+            title = ""; logo = null; group = null; tvgId = null; tvgName = null; country = null; genre = null; language = null; ua = null; referer = null; origin = null
             cookie = null; extra = mutableMapOf(); drm = DrmScheme.NONE; license = null; format = StreamFormat.AUTO
+            hasPendingExtInf = false
         }
 
         fun header(key: String, value: String) {
@@ -94,18 +121,26 @@ object M3uParser {
 
         for (raw in lines) {
             val line0 = raw.trim().trimStart('\uFEFF').trim()
+            if (isHlsLine(line0)) sawHlsTag = true
             // Only right after an #EXTINF entry, so a stray word in a broken file never becomes a channel.
             val line = if (baseUrl != null && (title.isNotEmpty() || logo != null || group != null) && line0.isNotEmpty() && !line0.startsWith("#") && !URL_LINE.matches(line0.substringBefore('|')))
                 resolveRelative(line0, baseUrl) ?: line0 else line0
             try {
                 when {
-                    line.isEmpty() || line.startsWith("#EXTM3U", ignoreCase = true) -> Unit
+                    line.isEmpty() -> Unit
+                    line.startsWith("#EXTM3U", ignoreCase = true) -> {
+                        val attrs = ATTR.findAll(line).associate { m -> m.groupValues[1].lowercase() to (m.groups[2] ?: m.groups[3])?.value.orEmpty().trim() }
+                        if (playlistName == null) playlistName = attrs["x-playlist-name"]?.ifBlank { null }
+                        if (epgUrl == null) epgUrl = (attrs["url-tvg"] ?: attrs["x-tvg-url"])?.ifBlank { null }
+                    }
                     line.startsWith("#EXTINF", ignoreCase = true) -> {
+                        if (hasPendingExtInf) skipped++
                         // Options (#EXTVLCOPT / #KODIPROP) may come before or after #EXTINF, so only the
                         // title fields are replaced here; everything is cleared after each URL line.
                         val (attrPart, name) = splitExtInf(line)
                         val attrs = ATTR.findAll(attrPart).associate { m -> m.groupValues[1].lowercase() to (m.groups[2] ?: m.groups[3])?.value.orEmpty().trim() }
-                        title = name.ifBlank { attrs["tvg-name"].orEmpty() }
+                        tvgName = attrs["tvg-name"]?.ifBlank { null }
+                        title = name.ifBlank { tvgName.orEmpty() }
                         logo = attrs["tvg-logo"]?.ifBlank { null }
                         tvgId = attrs["tvg-id"]?.ifBlank { null } // F-15: guide (XMLTV) channel id
                         country = LiveCountry.of(attrs["tvg-country"], tvgId)
@@ -113,8 +148,9 @@ object M3uParser {
                         genre = attrs["tvg-category"]?.substringBefore(';')?.trim()?.ifBlank { null }
                         language = attrs["tvg-language"]?.substringBefore(';')?.trim()?.ifBlank { null }
                         group = attrs["group-title"]?.ifBlank { null }
-                        attrs["http-user-agent"]?.ifBlank { null }?.let { ua = it }
+                        (attrs["http-user-agent"] ?: attrs["user-agent"])?.ifBlank { null }?.let { ua = it }
                         attrs["http-referrer"]?.ifBlank { null }?.let { referer = it }
+                        hasPendingExtInf = true
                     }
                     line.startsWith("#EXTGRP:", ignoreCase = true) -> group = line.substringAfter(':').trim().ifBlank { group }
                     line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
@@ -164,36 +200,52 @@ object M3uParser {
                             }
                             val lic = license
                             val clearKeys = if (drm == DrmScheme.CLEARKEY && lic != null && !lic.startsWith("http", true)) lic else null
-                            out += StreamRequest(
-                                url = url,
-                                title = title.ifBlank { guessTitle(url) },
-                                format = format,
-                                userAgent = ua ?: baseHeaders?.userAgent,
-                                referer = referer ?: baseHeaders?.referer,
-                                origin = origin ?: baseHeaders?.origin,
-                                cookie = cookie ?: baseHeaders?.cookie,
-                                headers = extra.toMap(),
-                                drmScheme = drm,
-                                drmLicenseUrl = lic?.takeIf { it.startsWith("http", true) },
-                                clearKeys = clearKeys,
-                                logoUrl = logo,
-                                tvgId = tvgId,
-                                country = country,
-                                genre = genre,
-                                language = language,
-                                group = group,
+                            out += M3uParsedEntry(
+                                stream = StreamRequest(
+                                    url = url,
+                                    title = title.ifBlank { guessTitle(url) },
+                                    format = format,
+                                    userAgent = ua ?: baseHeaders?.userAgent,
+                                    referer = referer ?: baseHeaders?.referer,
+                                    origin = origin ?: baseHeaders?.origin,
+                                    cookie = cookie ?: baseHeaders?.cookie,
+                                    headers = extra.toMap(),
+                                    drmScheme = drm,
+                                    drmLicenseUrl = lic?.takeIf { it.startsWith("http", true) },
+                                    clearKeys = clearKeys,
+                                    logoUrl = logo,
+                                    tvgId = tvgId,
+                                    country = country,
+                                    genre = genre,
+                                    language = language,
+                                    group = group,
+                                ),
+                                tvgName = tvgName,
                             )
+                        } else if (hasPendingExtInf) {
+                            skipped++
                         }
                         reset()
                     }
                     // Junk such as "404: Not Found" or a broken URL: drop the pending entry.
-                    else -> reset()
+                    else -> {
+                        if (hasPendingExtInf) skipped++
+                        reset()
+                    }
                 }
             } catch (_: Exception) {
+                if (hasPendingExtInf) skipped++
                 reset()
             }
         }
-        return out
+        if (hasPendingExtInf) skipped++
+        return M3uParseReport(
+            playlistName = playlistName,
+            epgUrl = epgUrl,
+            entries = out,
+            skippedEntries = skipped,
+            isHlsPlaylist = sawHlsTag,
+        )
     }
 
     private fun decode(v: String): String = runCatching { java.net.URLDecoder.decode(v, "UTF-8") }.getOrDefault(v)

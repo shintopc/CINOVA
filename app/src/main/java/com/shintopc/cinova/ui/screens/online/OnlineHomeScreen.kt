@@ -5,6 +5,8 @@
  */
 package com.shintopc.cinova.ui.screens.online
 
+import com.shintopc.cinova.online.toItem
+
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LiveTv

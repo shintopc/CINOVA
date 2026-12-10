@@ -35,5 +35,7 @@ dependencyResolutionManagement {
 rootProject.name = "CINOVA"
 
 include(":app")
+include(":shared-core")
+include(":desktopApp")
 // G12 X2: cold-start Macrobenchmark + baseline profile generator for the R8 preview build.
 include(":benchmark")

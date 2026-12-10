@@ -5,6 +5,8 @@
  */
 package com.shintopc.cinova.ui.screens.online
 
+import com.shintopc.cinova.online.toItem
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth

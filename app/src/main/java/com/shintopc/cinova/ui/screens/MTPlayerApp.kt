@@ -5,6 +5,8 @@
  */
 package com.shintopc.cinova.ui.screens
 
+import com.shintopc.cinova.online.toItem
+
 import com.shintopc.cinova.ui.screens.watch.StreamPlayerOverlay
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties

@@ -5,6 +5,8 @@
  */
 package com.shintopc.cinova.ui.screens.home
 
+import com.shintopc.cinova.online.toItem
+
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.shintopc.cinova.ui.components.a11yLabel
 import com.shintopc.cinova.ui.feed.feedCard
@@ -644,7 +646,11 @@ fun HomeScreen(
                                 onClick = {
                                     when (e.kind) {
                                         PlayCounts.Kind.DEVICE -> item.device?.let { onVideoClick(it, listOf(it)) }
-                                        PlayCounts.Kind.ONLINE -> if (e.api != null && e.url != null) onOpenOnlineTitle(OnlineItem(e.title, e.url, e.api, e.thumbnail, e.headers))
+                                        PlayCounts.Kind.ONLINE -> {
+                                            val api = e.api
+                                            val url = e.url
+                                            if (api != null && url != null) onOpenOnlineTitle(OnlineItem(e.title, url, api, e.thumbnail, e.headers))
+                                        }
                                         PlayCounts.Kind.YOUTUBE -> YtItem(e.id, "https://www.youtube.com/watch?v=${e.id}", e.title, e.subtitle, thumbnail = e.thumbnail).let { onPlayYouTube(it, listOf(it)) }
                                     }
                                 },

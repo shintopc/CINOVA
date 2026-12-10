@@ -5,6 +5,8 @@
  */
 package com.shintopc.cinova.ui.screens.online
 
+import com.shintopc.cinova.online.toItem
+
 import com.shintopc.cinova.ui.components.TsukiDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

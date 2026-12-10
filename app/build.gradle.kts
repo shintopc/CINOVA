@@ -338,6 +338,7 @@ android {
 }
 
 dependencies {
+  implementation(project(":shared-core"))
   coreLibraryDesugaring(libs.desugar.jdk.libs)
   // Security floor for vulnerable transitive libraries (OSV scan, 2026-11-07).
   constraints {

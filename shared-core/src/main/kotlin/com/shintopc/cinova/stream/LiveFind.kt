@@ -5,7 +5,6 @@
  */
 package com.shintopc.cinova.stream
 
-import androidx.compose.runtime.Immutable
 import java.util.Locale
 
 // Precompiled once (never during composition or per call): see docs/STABILITY-R15.md and RegexWarmup.
@@ -57,7 +56,6 @@ object LiveFind {
     }
 
     /** One row of the Country sheet. [key] is what the filter compares; [byCategory] = it filters the category. */
-    @Immutable
     data class Country(val key: String, val label: String, val code: String?, val count: Int, val byCategory: Boolean)
 
     /** The Country sheet's rows for [feed], most channels first (ties by name). Empty = no country filter. */

@@ -1,0 +1,91 @@
+package com.shintopc.cinova.desktop.state
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import com.shintopc.cinova.desktop.navigation.DesktopRoute
+import com.shintopc.cinova.desktop.network.DesktopNetwork
+import com.shintopc.cinova.stream.IptvPlaylistStore
+
+data class DesktopMediaItem(
+    val id: String,
+    val title: String,
+    val category: String,
+    val year: Int,
+    val rating: String,
+    val badge: String,
+    val accent: Color,
+    val progress: Float? = null,
+    val description: String = "",
+)
+
+@Stable
+class DesktopAppState(
+    playlistStoreProvider: () -> IptvPlaylistStore? = { DesktopNetwork.playlistStoreOrNull() },
+) {
+    var currentRoute by mutableStateOf(DesktopRoute.HOME)
+        private set
+
+    var searchQuery by mutableStateOf("")
+        private set
+
+    var selectedItem by mutableStateOf<DesktopMediaItem?>(null)
+        private set
+
+    val liveTv = LiveTvController(storeProvider = playlistStoreProvider)
+    val playback = DesktopPlaybackController()
+
+    val featured = DesktopMediaItem(
+        id = "feat_1",
+        title = "Solaris Horizon",
+        category = "Sci-Fi · Feature Film",
+        year = 2026,
+        rating = "8.7",
+        badge = "4K HDR",
+        accent = Color(0xFFFF7A00),
+        description = "An orbital salvage crew uncovers a dormant relay beyond Neptune. Desktop preview showcase item.",
+    )
+
+    val continueWatching = listOf(
+        DesktopMediaItem("cw_1", "Neon Drift", "Movie · 42m left", 2025, "8.2", "HD", Color(0xFFE05A2B), progress = 0.64f),
+        DesktopMediaItem("cw_2", "Kochi Nights", "Series · S1 E4", 2026, "8.9", "4K", Color(0xFF2D8CFF), progress = 0.38f),
+        DesktopMediaItem("cw_3", "Silent Meridian", "Movie · 18m left", 2024, "7.9", "HDR", Color(0xFF9B5DE5), progress = 0.82f),
+        DesktopMediaItem("cw_4", "Monsoon Echo", "Series · S2 E1", 2026, "8.5", "HD", Color(0xFF00B894), progress = 0.21f),
+    )
+
+    val trendingMovies = listOf(
+        DesktopMediaItem("m_1", "Solaris Horizon", "Sci-Fi", 2026, "8.7", "4K", Color(0xFFFF7A00)),
+        DesktopMediaItem("m_2", "Ash & Ember", "Thriller", 2025, "8.1", "HDR", Color(0xFFD64550)),
+        DesktopMediaItem("m_3", "Harbor 19", "Drama", 2025, "7.8", "HD", Color(0xFF3A86FF)),
+        DesktopMediaItem("m_4", "Glass Citadel", "Action", 2026, "8.4", "4K", Color(0xFF00A896)),
+        DesktopMediaItem("m_5", "Winter Signal", "Mystery", 2024, "8.0", "HD", Color(0xFF8338EC)),
+        DesktopMediaItem("m_6", "Redwood Express", "Adventure", 2025, "7.6", "HD", Color(0xFFFB5607)),
+    )
+
+    val popularSeries = listOf(
+        DesktopMediaItem("s_1", "Kochi Nights", "Crime · 2 Seasons", 2026, "8.9", "4K", Color(0xFF2D8CFF)),
+        DesktopMediaItem("s_2", "Monsoon Echo", "Drama · 2 Seasons", 2026, "8.5", "HD", Color(0xFF00B894)),
+        DesktopMediaItem("s_3", "Orbital Nine", "Sci-Fi · 1 Season", 2025, "8.3", "4K", Color(0xFFFF7A00)),
+        DesktopMediaItem("s_4", "Paper Lanterns", "Anime · 24 Eps", 2026, "9.0", "SUB", Color(0xFFE84393)),
+        DesktopMediaItem("s_5", "Deep Current", "Documentary", 2024, "8.6", "4K", Color(0xFF0984E3)),
+        DesktopMediaItem("s_6", "Starlight Relay", "Animation", 2025, "8.4", "HD", Color(0xFF6C5CE7)),
+    )
+
+    val allItems: List<DesktopMediaItem>
+        get() = (trendingMovies + popularSeries + continueWatching).distinctBy { it.id }
+
+    fun navigate(route: DesktopRoute) {
+        currentRoute = route
+        selectedItem = null
+    }
+
+    fun updateSearch(query: String) {
+        searchQuery = query
+    }
+
+    fun selectItem(item: DesktopMediaItem?) {
+        selectedItem = item
+    }
+}

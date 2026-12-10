@@ -5,6 +5,8 @@
  */
 package com.shintopc.cinova.ui.screens.online
 
+import com.shintopc.cinova.online.toItem
+
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.setValue

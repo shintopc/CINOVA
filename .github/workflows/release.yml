@@ -120,6 +120,8 @@ jobs:
           CINOVA_FCM_SENDER_ID: ${{ secrets.CINOVA_FCM_SENDER_ID }}
           CINOVA_FCM_API_KEY: ${{ secrets.CINOVA_FCM_API_KEY }}
           CINOVA_FCM_APP_ID: ${{ secrets.CINOVA_FCM_APP_ID }}
+          # Optional Developer Options PIN (hashed at build time into PBKDF2-HMAC-SHA256; never shipped in plaintext).
+          CINOVA_DEV_PIN: ${{ secrets.CINOVA_DEV_PIN }}
           # Only embedded while the repo is private (docs/GUIDE.md "Going private"): a token inside a
           # public APK can be extracted, and public releases need no token at all.
           MT_UPDATER_TOKEN: ${{ github.event.repository.private && secrets.MT_UPDATER_TOKEN || '' }}

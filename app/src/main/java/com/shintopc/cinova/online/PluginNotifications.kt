@@ -60,6 +60,7 @@ object PluginNotifications {
 
     @Synchronized
     fun record(text: String, nowMs: Long = System.currentTimeMillis()) {
+        if (ExtensionPopups.mode.value == ExtensionPopups.Mode.BLOCK_ALL) return
         val clean = text.trim()
         if (clean.isEmpty()) return
         val current = _entries.value

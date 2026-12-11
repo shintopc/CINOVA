@@ -320,8 +320,22 @@ android {
     }
   }
 
+  androidResources {
+    // App strings are English-only; strip ~75 unused third-party locale tables from resources.arsc.
+    localeFilters += "en"
+  }
+
   packaging {
-    resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    resources {
+      excludes += listOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "/META-INF/LICENSE*",
+        "/META-INF/NOTICE*",
+        "/org/bouncycastle/pqc/**",
+        "/org/bouncycastle/x509/CertPathReviewerMessages_*.properties",
+        "/**/*.proto",
+      )
+    }
     jniLibs {
       // Round 13: FFmpeg (NextLib) ships for all four ABIs, so x86 / x86_64 devices (Chromebooks,
       // emulators, some TV boxes) get the same decoders as ARM phones. Size is not a concern.

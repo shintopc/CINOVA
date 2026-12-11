@@ -135,9 +135,13 @@ object EcosystemRegistry {
         // profile's are dropped with their code and storage.
         val (myRepos, theirRepos, goneRepos) = SCOPE.splitAll(context, SCOPE.SCRIPT_REPOS, saved.repos.distinctBy { it.url }) { it.url }
         val (mine, theirs, gone) = SCOPE.splitAll(context, SCOPE.SCRIPT_PLUGINS, saved.installed.distinctBy { it.key }) { it.key }
-        otherState = State(theirRepos, theirs)
+        otherState = State(theirRepos, theirs, saved.disabledRepos)
         gone.forEach { p -> dirOf(context, p).deleteRecursively(); context.getSharedPreferences("script_kv_${p.storeName}", Context.MODE_PRIVATE).edit().clear().apply() }
-        _state.value = State((myRepos + _state.value.repos).distinctBy { it.url }, (mine + _state.value.installed).distinctBy { it.key })
+        _state.value = State(
+            (myRepos + _state.value.repos).distinctBy { it.url },
+            (mine + _state.value.installed).distinctBy { it.key },
+            _state.value.disabledRepos + saved.disabledRepos,
+        )
         loaded = true
         if (goneRepos.isNotEmpty() || gone.isNotEmpty()) SafeJsonFile.write(file(context), encode(merged()).toString())
     }
@@ -155,8 +159,11 @@ object EcosystemRegistry {
     /** This profile's lists plus the other profiles' (what the file holds). */
     private fun merged(): State {
         val s = _state.value
-        return State(s.repos + otherState.repos.filter { o -> s.repos.none { it.url == o.url } },
-            s.installed + otherState.installed.filter { o -> s.installed.none { it.key == o.key } })
+        return State(
+            s.repos + otherState.repos.filter { o -> s.repos.none { it.url == o.url } },
+            s.installed + otherState.installed.filter { o -> s.installed.none { it.key == o.key } },
+            s.disabledRepos + otherState.disabledRepos,
+        )
     }
 
     @androidx.annotation.VisibleForTesting
@@ -257,11 +264,27 @@ object EcosystemRegistry {
     }
 
     fun removeRepo(context: Context, url: String) {
+        ensureLoaded(context)
+        val installedFromRepo = _state.value.installed.filter { it.repoUrl == url }
+        installedFromRepo.forEach { p ->
+            val keptPlugin = SCOPE.release(context, SCOPE.SCRIPT_PLUGINS, p.key)
+            if (!keptPlugin) {
+                dirOf(context, p).deleteRecursively()
+                context.getSharedPreferences("script_kv_${p.storeName}", Context.MODE_PRIVATE).edit().clear().apply()
+            } else {
+                otherState = otherState.copy(installed = otherState.installed.filterNot { it.key == p.key } + p)
+            }
+        }
         val kept = SCOPE.release(context, SCOPE.SCRIPT_REPOS, url)
         change(context) { s ->
             if (kept) s.repos.firstOrNull { it.url == url }?.let { r -> otherState = otherState.copy(repos = otherState.repos.filterNot { it.url == url } + r) }
-            s.copy(repos = s.repos.filterNot { it.url == url })
+            s.copy(
+                repos = s.repos.filterNot { it.url == url },
+                installed = s.installed.filterNot { it.repoUrl == url },
+                disabledRepos = s.disabledRepos - normalizeRepoUrl(url),
+            )
         }
+        publish(context)
     }
 
     /** Every plugin offered by the saved repositories that has a runtime, newest manifest first. */
@@ -303,7 +326,9 @@ object EcosystemRegistry {
                 require(staging.renameTo(dir)) { "Couldn't save the plugin" }
             } finally { staging.deleteRecursively() }
             val prepared = base.copy(hashes = hashes)
-            val prepExtra = runCatching { adapter.prepare(context, prepared, dir) }.getOrDefault(JsonObject(emptyMap()))
+            val prepExtra = runCatching { adapter.prepare(context, prepared, dir) }
+                .onFailure { Log.w(TAG, "prepare ${entry.id}: ${it.message}") }
+                .getOrDefault(JsonObject(emptyMap()))
             // F-05-N: the media types the manifest declares, for stream-only adapters that filter by them.
             val extra = if (entry.types.isEmpty()) prepExtra else JsonObject(prepExtra + ("types" to JsonArray(entry.types.map(::JsonPrimitive))))
             val done = prepared.copy(extra = extra)

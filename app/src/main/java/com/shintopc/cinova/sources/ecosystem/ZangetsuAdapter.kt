@@ -112,29 +112,27 @@ internal class ZangetsuProvider(
         ScriptRuntime.call(context, plugin.storeName, modules(), "zangetsu_bridge", fn, args.toString())
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val res = runCatching { call("home", buildJsonObject { put("page", page) }) }.getOrNull()
+        val res = call("home", buildJsonObject { put("page", page) })
         val items = extractCards(res)
-        return newHomePageResponse(listOf(HomePageList(request.name, items)), hasNext = false)
+        return newHomePageResponse(listOf(HomePageList(request.name, items)), hasNext = items.isNotEmpty())
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val res = runCatching {
-            call("search", buildJsonObject { put("query", query); put("page", 1) })
-        }.getOrNull()
+        val res = call("search", buildJsonObject { put("query", query); put("page", 1) })
         return extractCards(res)
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val obj = runCatching {
-            call("detail", buildJsonObject { put("url", url) }) as? JsonObject
-        }.getOrNull()
-        val title = obj?.str("title") ?: obj?.str("name") ?: name
-        val cover = obj?.str("cover") ?: obj?.str("poster") ?: obj?.str("image")
-        val synopsis = obj?.str("description") ?: obj?.str("synopsis") ?: obj?.str("overview")
-        val rawEps = (obj?.get("episodes") as? JsonArray)?.mapNotNull { it as? JsonObject }
-            ?: runCatching {
-                (call("episodes", buildJsonObject { put("url", url) }) as? JsonArray)?.mapNotNull { it as? JsonObject }
-            }.getOrNull().orEmpty()
+        val obj = call("detail", buildJsonObject { put("url", url) }) as? JsonObject
+            ?: throw IllegalStateException("Source returned empty details")
+        val title = obj.str("title") ?: obj.str("name") ?: name
+        val cover = obj.str("cover") ?: obj.str("poster") ?: obj.str("image")
+        val synopsis = obj.str("description") ?: obj.str("synopsis") ?: obj.str("overview")
+        val isSeriesHint = obj.str("type")?.let {
+            it.contains("series", true) || it.contains("anime", true) || it.contains("tv", true)
+        } == true
+        val rawEps = (obj["episodes"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+            ?: (call("episodes", buildJsonObject { put("url", url) }) as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         val eps = rawEps.mapIndexedNotNull { idx, e ->
             val epUrl = e.str("url") ?: e.str("id") ?: return@mapIndexedNotNull null
             newEpisode(epUrl) {
@@ -144,7 +142,7 @@ internal class ZangetsuProvider(
                 this.posterUrl = e.str("cover") ?: e.str("image")
             }
         }
-        return if (eps.size <= 1) {
+        return if (eps.isEmpty() || (eps.size == 1 && !isSeriesHint)) {
             val playUrl = eps.firstOrNull()?.data ?: url
             newMovieLoadResponse(title, url, TvType.Movie, playUrl) {
                 posterUrl = cover
@@ -164,7 +162,7 @@ internal class ZangetsuProvider(
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
-        val res = runCatching { call("streams", buildJsonObject { put("url", data) }) }.getOrNull()
+        val res = call("streams", buildJsonObject { put("url", data) })
         val list = when (res) {
             is JsonArray -> res.mapNotNull { it as? JsonObject }
             is JsonObject -> (res["sources"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
@@ -172,12 +170,18 @@ internal class ZangetsuProvider(
         }
         var any = false
         for (s in list) {
+            if (s.str("drm") != null || s.str("drmKey") != null || s.str("licenseUrl") != null) continue
             val link = s.str("url") ?: s.str("link") ?: continue
-            if (link.isBlank()) continue
+            val isSafeScheme = link.startsWith("http://", true) ||
+                link.startsWith("https://", true) ||
+                link.startsWith("magnet:", true)
+            if (!isSafeScheme) continue
             val subs = (s["subtitles"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             for (sub in subs) {
                 val subUrl = sub.str("url") ?: sub.str("uri") ?: continue
-                subtitleCallback(newSubtitleFile(sub.str("lang") ?: sub.str("language") ?: "Subtitle", subUrl))
+                if (subUrl.startsWith("http://", true) || subUrl.startsWith("https://", true)) {
+                    subtitleCallback(newSubtitleFile(sub.str("lang") ?: sub.str("language") ?: "Subtitle", subUrl))
+                }
             }
             val label = s.str("label") ?: s.str("quality") ?: s.str("name") ?: name
             val isM3u8 = link.contains(".m3u8", ignoreCase = true) || s.str("type").equals("hls", true)

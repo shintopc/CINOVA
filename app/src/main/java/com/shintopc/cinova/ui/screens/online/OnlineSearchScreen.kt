@@ -156,24 +156,31 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
         SearchHistory.add(context, submitted); history.clear(); history.addAll(SearchHistory.load(context))
         val q = submitted
         val started = mutableSetOf<String>()
+        val jobs = mutableMapOf<String, kotlinx.coroutines.Job>()
         kotlinx.coroutines.coroutineScope {
             androidx.compose.runtime.snapshotFlow { latestProviders.value }.collect { now ->
                 val step = com.shintopc.cinova.online.SearchJoin.plan(started, now.map { it.name })
-                step.drop.forEach { results.remove(it); started.remove(it) }
+                step.drop.forEach { name ->
+                    jobs.remove(name)?.cancel()
+                    results.remove(name)
+                    started.remove(name)
+                }
                 val batch = now.filter { it.name in step.start }
                 if (batch.isEmpty()) return@collect
                 started += step.start
-                batch.forEach { results[it.name] = ProviderResult.Searching }
-                launch {
-                    OnlineRepository.search(q, batch, retry = attempt > 0).collect { u ->
-                        if (u.api !in started) return@collect
-                        results[u.api] = if (u.error != null) ProviderResult.Failed(u.error)
-                            else ProviderResult.Done(u.items.filter {
-                                com.shintopc.cinova.online.AdultContent.allowItem(u.api, it.name, it.type, feed = false, adultOn = adultOn, adultPrivate = adultPrivate, mode = contentMode)
-                            })
-                        if (results.values.none { it is ProviderResult.Searching }) {
-                            OnlineSearchMemory.key = "$q|" + results.keys.sorted().joinToString(",")
-                            OnlineSearchMemory.results = results.toMap()
+                batch.forEach { api ->
+                    results[api.name] = ProviderResult.Searching
+                    jobs[api.name] = launch {
+                        OnlineRepository.search(q, listOf(api), retry = attempt > 0).collect { u ->
+                            if (u.api !in started) return@collect
+                            results[u.api] = if (u.error != null) ProviderResult.Failed(u.error)
+                                else ProviderResult.Done(u.items.filter {
+                                    com.shintopc.cinova.online.AdultContent.allowItem(u.api, it.name, it.type, feed = false, adultOn = adultOn, adultPrivate = adultPrivate, mode = contentMode)
+                                })
+                            if (results.values.none { it is ProviderResult.Searching }) {
+                                OnlineSearchMemory.key = "$q|" + results.keys.sorted().joinToString(",")
+                                OnlineSearchMemory.results = results.toMap()
+                            }
                         }
                     }
                 }
@@ -245,7 +252,7 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
             )
         }
         when {
-            !engine.ready -> PosterGridSkeleton(rows = 3)
+            !engine.ready && providers.isEmpty() -> PosterGridSkeleton(rows = 3)
             providers.isEmpty() -> StateMessage(
                 Icons.Default.Extension, "No sources to search", "Install or turn on an extension first.",
                 primary = "Extensions" to onOpenExtensions, testTag = "online_search_no_sources",
@@ -283,6 +290,17 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
                         }
                     failed != null -> StateMessage(Icons.Default.SearchOff, "$filter couldn't search", failed, tint = WarnColor,
                         primary = "Retry" to { attempt++ }, testTag = "online_search_failed")
+                    shown.isEmpty() && results.values.any { it is ProviderResult.Failed } -> {
+                        val failCount = results.values.count { it is ProviderResult.Failed }
+                        StateMessage(
+                            Icons.Default.SearchOff,
+                            "No results for “$submitted”",
+                            "$failCount source${if (failCount == 1) "" else "s"} failed or timed out.",
+                            tint = WarnColor,
+                            primary = "Retry" to { attempt++ },
+                            testTag = "online_search_failed_all",
+                        )
+                    }
                     shown.isEmpty() -> StateMessage(Icons.Default.SearchOff, "No results for “$submitted”", "Try another spelling or a shorter title.", testTag = "online_search_empty")
                     else -> {
                         if (searching > 0) Text("Still searching $searching source${if (searching == 1) "" else "s"}…", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))

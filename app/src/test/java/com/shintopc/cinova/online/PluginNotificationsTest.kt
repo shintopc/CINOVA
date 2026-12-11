@@ -41,4 +41,16 @@ class PluginNotificationsTest {
         assertFalse(PluginNotifications.isCritical("Loading subtitles..."))
         assertFalse(PluginNotifications.isCritical("Join our Telegram"))
     }
+
+    @Test
+    fun blockAllModeSuppressesNonCriticalMessages() {
+        val previous = ExtensionPopups.mode.value
+        try {
+            ExtensionPopups.setModeForTests(ExtensionPopups.Mode.BLOCK_ALL)
+            PluginNotifications.record("Loading source...")
+            assertTrue(PluginNotifications.entries.value.isEmpty())
+        } finally {
+            ExtensionPopups.setModeForTests(previous)
+        }
+    }
 }

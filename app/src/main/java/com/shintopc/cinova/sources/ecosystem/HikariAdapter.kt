@@ -121,7 +121,7 @@ internal class HikariMainApiBridge(
         val cat = catalogs.firstOrNull { it.id == request.data }
             ?: catalogs.firstOrNull { it.name == request.name }
             ?: return newHomePageResponse(emptyList(), false)
-        val items = runCatching { provider.getCatalog(cat, page) }.getOrDefault(emptyList())
+        val items = provider.getCatalog(cat, page)
         return newHomePageResponse(
             listOf(HomePageList(request.name, items.map { it.toSearchResponse() })),
             hasNext = items.isNotEmpty(),
@@ -129,13 +129,17 @@ internal class HikariMainApiBridge(
     }
 
     override suspend fun search(query: String): List<SearchResponse> =
-        runCatching { provider.search(query, 1) }.getOrDefault(emptyList()).map { it.toSearchResponse() }
+        provider.search(query, 1).map { it.toSearchResponse() }
 
     override suspend fun load(url: String): LoadResponse {
         val media = decodeMedia(url)
-        val meta = runCatching { provider.getMeta(media) }.getOrDefault(media)
+        val meta = provider.getMeta(media)
         val encodedMeta = encodeMedia(meta)
-        val eps = runCatching { provider.getEpisodes(meta) }.getOrNull().orEmpty()
+        val eps = if (meta.type == HikariMediaType.MOVIE) {
+            try { provider.getEpisodes(meta).orEmpty() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { emptyList() }
+        } else {
+            provider.getEpisodes(meta).orEmpty()
+        }
         return if (meta.type == HikariMediaType.MOVIE && eps.isEmpty()) {
             newMovieLoadResponse(meta.title, encodedMeta, TvType.Movie, encodedMeta) {
                 posterUrl = meta.posterUrl
@@ -171,11 +175,13 @@ internal class HikariMainApiBridge(
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         val (media, episode) = decodeEpisodeOrMedia(data)
-        val streams = runCatching { provider.getStreams(media, episode) }.getOrDefault(emptyList())
+        val streams = provider.getStreams(media, episode)
         var any = false
         for (s in streams) {
             for (sub in s.subtitles) {
-                if (sub.url.isNotBlank()) subtitleCallback(newSubtitleFile(sub.lang.ifBlank { "Subtitle" }, sub.url))
+                if (sub.url.startsWith("http://", true) || sub.url.startsWith("https://", true)) {
+                    subtitleCallback(newSubtitleFile(sub.lang.ifBlank { "Subtitle" }, sub.url))
+                }
             }
             val linkUrl = when {
                 s.isTorrent && !s.infoHash.isNullOrBlank() -> buildMagnet(s.infoHash, s.name, s.trackers)
@@ -183,6 +189,10 @@ internal class HikariMainApiBridge(
                 else -> s.url
             }
             if (linkUrl.isBlank()) continue
+            val isSafeScheme = linkUrl.startsWith("http://", true) ||
+                linkUrl.startsWith("https://", true) ||
+                linkUrl.startsWith("magnet:", true)
+            if (!isSafeScheme) continue
             val linkType = when {
                 s.isM3u8 || linkUrl.contains(".m3u8", ignoreCase = true) -> ExtractorLinkType.M3U8
                 s.isMpd || linkUrl.contains(".mpd", ignoreCase = true) -> ExtractorLinkType.DASH

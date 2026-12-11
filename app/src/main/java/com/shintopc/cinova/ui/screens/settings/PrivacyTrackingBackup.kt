@@ -12,6 +12,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -154,6 +155,27 @@ internal fun PrivateDownloadsRows() {
 /** "Find lyrics online" (LRCLIB), on Settings → Music & sound (FINAL-47; was in Tracking). */
 @Composable
 internal fun LyricsOnlineRow() = Unit
+
+/** Extension pop-up blocking mode, synced with Extensions → Pop-ups from extensions. */
+@Composable
+internal fun ExtensionPopupsSettingsCard() {
+    val context = LocalContext.current
+    val mode by com.shintopc.cinova.online.ExtensionPopups.mode.collectAsState()
+    SettingsCard {
+        Text("Pop-ups from extensions", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(mode.description, color = TextTertiary, fontSize = 12.sp, lineHeight = 16.sp)
+        FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.shintopc.cinova.online.ExtensionPopups.Mode.entries.forEach { m ->
+                androidx.compose.material3.FilterChip(
+                    selected = mode == m,
+                    onClick = { com.shintopc.cinova.online.ExtensionPopups.setMode(context, m) },
+                    label = { Text(m.label) },
+                    modifier = Modifier.testTag("setting_ext_popups_${m.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}
 
 // endregion
 

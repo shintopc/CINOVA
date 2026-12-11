@@ -52,7 +52,9 @@ object StremioStreams : StreamAddon {
         all.filter { a -> a.resources.any { it.name == "stream" } && (a.catalogs.isEmpty() || a.resources.none { it.name == "catalog" }) }
 
     override fun enabled(context: Context): Boolean =
-        FeatureFlags.on(context, FeatureFlags.Flag.F05_STREMIO_STREAMS) && streamOnly(StremioAddons.addons.value).isNotEmpty()
+        FeatureFlags.on(context, FeatureFlags.Flag.F05_STREMIO_STREAMS) &&
+            StremioAddons.enabled.value &&
+            streamOnly(StremioAddons.addons.value).isNotEmpty()
 
     /** Stremio's type and video id for [r], or null without an IMDb id (what these add-ons look up). */
     fun idFor(r: StreamRequest): Pair<String, String>? {

@@ -328,14 +328,14 @@ object OnlineSession {
         _state.update { it?.copy(visible = (it.shownLinks + PAGE).coerceAtMost(it.links.size.coerceAtLeast(PAGE))) }
     }
 
-    private fun playCurrent(context: Context, linkIndex: Int, resumeMs: Long?) {
+    private fun playCurrent(context: Context, linkIndex: Int, resumeMs: Long?, idSuffix: String = "") {
         val s = _state.value ?: return
         val link = s.links.getOrNull(linkIndex) ?: return
         val data = s.data ?: return
         // NBUG-12 NB12-4: after the fresh loadLinks the same link must really play again. With the same
         // id IncomingMedia publishes an equal item, its StateFlow drops it, the player never reloads
         // and the session sat on the old error forever (the last resort was never reached).
-        val id = videoIdFor(s.api, data) + ":" + link.url.hashCode().toUInt().toString(16) + (if (s.refreshed) "r" else "")
+        val id = videoIdFor(s.api, data) + ":" + link.url.hashCode().toUInt().toString(16) + (if (s.refreshed) "r" else "") + idSuffix
         val resume = resumeMs ?: OnlineHistory.progressOf(s.api, data)?.takeIf { !it.finished }?.positionMs ?: 0L
         _state.update { cur -> (cur ?: s).copy(phase = Phase.PLAYING, linkIndex = linkIndex, videoId = id, message = null, visible = maxOf(s.visible, linkIndex + 1)) }
         com.shintopc.cinova.player.StartTimeline.mark("player start", link.qualityLabel)
@@ -380,8 +380,9 @@ object OnlineSession {
     /** Adds a subtitle found by search and reloads the current source at [positionMs]. */
     fun addSubtitle(context: Context, subtitle: OnlineSubtitle, positionMs: Long) {
         val s = _state.value ?: return
-        _state.value = s.copy(subtitles = (listOf(subtitle) + s.subtitles).distinctBy { it.url })
-        if (s.link != null) playCurrent(context.applicationContext, s.linkIndex, positionMs)
+        val updated = (listOf(subtitle) + s.subtitles).distinctBy { it.url }
+        _state.value = s.copy(subtitles = updated)
+        if (s.link != null) playCurrent(context.applicationContext, s.linkIndex, positionMs, idSuffix = ":sub${updated.size}")
     }
 
     fun switchSource(context: Context, linkIndex: Int, positionMs: Long) {

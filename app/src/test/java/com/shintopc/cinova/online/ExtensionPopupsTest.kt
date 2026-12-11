@@ -37,9 +37,11 @@ class ExtensionPopupsTest {
     }
 
     @Test fun decisionTable() {
-        // Functional windows are always shown, in every mode, even over the player (a captcha while resolving).
-        for (m in Mode.entries) for (p in listOf(true, false)) for (r in listOf(true, false))
+        // Functional windows are shown in Show, Quiet and Block promotional, and dropped in Block all.
+        for (m in listOf(Mode.SHOW, Mode.QUIET, Mode.BLOCK_PROMOTIONAL)) for (p in listOf(true, false)) for (r in listOf(true, false))
             assertEquals(Action.SHOW_FRAMED, ExtensionPopups.decide(Kind.FUNCTIONAL, m, p, r))
+        for (k in Kind.entries) for (p in listOf(true, false)) for (r in listOf(true, false))
+            assertEquals(Action.DROP, ExtensionPopups.decide(k, Mode.BLOCK_ALL, p, r))
         assertEquals(Action.SHOW_FRAMED, ExtensionPopups.decide(Kind.PROMOTIONAL, Mode.SHOW, playerOnScreen = true, rateOk = false))
         assertEquals(Action.DROP, ExtensionPopups.decide(Kind.PROMOTIONAL, Mode.BLOCK_PROMOTIONAL, false, true))
         assertEquals(Action.HOLD_AND_CARD, ExtensionPopups.decide(Kind.PROMOTIONAL, Mode.QUIET, false, true))

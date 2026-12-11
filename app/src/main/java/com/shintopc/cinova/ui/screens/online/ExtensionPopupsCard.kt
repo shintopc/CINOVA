@@ -7,6 +7,7 @@ package com.shintopc.cinova.ui.screens.online
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,15 +45,8 @@ internal fun ExtensionPopupsCard() {
     Surface(shape = RoundedCornerShape(18.dp), color = GlassFill, modifier = Modifier.fillMaxWidth().padding(top = 14.dp).testTag("extensions_popups")) {
         Column(Modifier.padding(14.dp)) {
             Text("Pop-ups from extensions", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-            Text(
-                when (mode) {
-                    ExtensionPopups.Mode.SHOW -> "Every window an extension opens is shown."
-                    ExtensionPopups.Mode.QUIET -> "Logins and choices are shown. Donation and promo messages wait in a quiet note, at most once a week per extension, never during a video."
-                    ExtensionPopups.Mode.BLOCK_PROMOTIONAL -> "Logins and choices are shown. Donation and promo messages are not shown."
-                },
-                color = TextTertiary, fontSize = 12.sp, lineHeight = 16.sp,
-            )
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(mode.description, color = TextTertiary, fontSize = 12.sp, lineHeight = 16.sp)
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExtensionPopups.Mode.entries.forEach { m ->
                     OnlineChip(m.label, mode == m, { ExtensionPopups.setMode(context, m) }, Modifier.testTag("extensions_popups_${m.name.lowercase()}"))
                 }

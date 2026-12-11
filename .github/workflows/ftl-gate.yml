@@ -1,4 +1,4 @@
-# GATE-1-FTL: the GATE-1 walk on real phones in Firebase Test Lab (configure CINOVA_GCP_PROJECT in CI variables).
+# GATE-1-FTL: the GATE-1 walk on real phones in Firebase Test Lab (configure CINOVA_FIREBASE_PROJECT in CI variables).
 # Manual only (workflow_dispatch). Spark quota: 5 physical-device runs a day; each device x variant is one
 # run, so the default (2 phones x current + baseline) uses 4. Needs repo secret FIREBASE_SERVICE_ACCOUNT_JSON
 # with the Editor role (or Firebase Test Lab Admin + Storage Object Admin) and the Cloud Testing API and

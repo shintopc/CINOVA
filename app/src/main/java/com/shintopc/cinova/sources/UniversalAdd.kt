@@ -64,12 +64,17 @@ object UniversalAdd {
         SKY_PLUGIN("SkyStream plugin (.sky)"),
         NUVIO_REPO("Nuvio scrapers repository"),
         VEGA_REPO("Vega providers repository"),
+        HIKARI_REPO("Hikari repository"),
+        ZANGETSU_REPO("Zangetsu repository"),
         ;
 
-        /** F-05: formats Yumeiro recognises but can't run in this version (Nuvio runs once `scripts_nuvio` is on, ADR-057). */
+        /** F-05: formats CINOVA recognises, gated by their ecosystem feature flags. */
         val notYet: Boolean get() = this == SKY_PLUGIN ||
             (this == SKYSTREAM_REPO && !com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SCRIPTS_SKYSTREAM)) ||
-            (this == NUVIO_REPO && !com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SCRIPTS_NUVIO))
+            (this == NUVIO_REPO && !com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SCRIPTS_NUVIO)) ||
+            (this == VEGA_REPO && !com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SCRIPTS_VEGA)) ||
+            (this == HIKARI_REPO && !com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SCRIPTS_HIKARI)) ||
+            (this == ZANGETSU_REPO && !com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SCRIPTS_ZANGETSU))
     }
 
     /** F-05: the message for a recognised format that this version can't run. */
@@ -158,6 +163,8 @@ object UniversalAdd {
                 o.optJSONArray("repos") != null && o.has("id") && !o.has("resources") -> Kind.SKYSTREAM_REPO
                 o.has("pluginLists") -> Kind.CS_REPO
                 o.optJSONArray("scrapers") != null -> Kind.NUVIO_REPO
+                o.optJSONArray("plugins") != null && o.has("name") -> Kind.HIKARI_REPO
+                o.optJSONArray("sources") != null && o.has("name") -> Kind.ZANGETSU_REPO
                 o.has("resources") && (o.has("catalogs") || o.has("types")) && o.has("id") -> Kind.STREMIO
                 o.optJSONObject("meta")?.let { it.has("signingKeyFingerprint") || it.has("name") } == true || o.has("index_v2") -> Kind.TACHI_REPO
                 o.has("ProductName") || (o.has("ServerName") && o.has("Version") && o.has("Id")) ->
@@ -291,8 +298,10 @@ object UniversalAdd {
         Kind.JS_REPO -> JsSources.addRepo(context, url).getOrThrow().let { Outcome(kind, "JavaScript repository added ($it sources)") }
         // ADR-047: Vega runs through the shared ecosystem registry; Nuvio too (ADR-057) when its flag is on;
         // SkyStream repositories too (ADR-058) when `scripts_skystream` is on; a lone .sky file is recognised only.
-        Kind.VEGA_REPO -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.addRepo(context, url).getOrThrow()
+        Kind.VEGA_REPO -> if (kind.notYet) error(notYetMessage(kind)) else com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.addRepo(context, url).getOrThrow()
             .let { Outcome(kind, "${it.name} added (${it.plugins.size} providers). Install them in Sources → Script repos") }
+        Kind.HIKARI_REPO, Kind.ZANGETSU_REPO -> if (kind.notYet) error(notYetMessage(kind)) else com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.addRepo(context, url).getOrThrow()
+            .let { Outcome(kind, "${it.name} added (${it.plugins.size} plugins). Install them in Sources → Script repos") }
         Kind.NUVIO_REPO -> if (kind.notYet) error(notYetMessage(kind)) else com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.addRepo(context, url).getOrThrow()
             .let { Outcome(kind, "${it.name} added (${it.plugins.size} scrapers). Install them in Sources → Script repos; their streams join a title's sources") }
         Kind.SKYSTREAM_REPO -> if (kind.notYet) error(notYetMessage(kind)) else com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.addRepo(context, url).getOrThrow()

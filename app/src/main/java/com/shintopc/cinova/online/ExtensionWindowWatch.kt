@@ -86,7 +86,10 @@ object ExtensionWindowWatch {
     private fun judge(root: View, lp: WindowManager.LayoutParams, ext: Pair<String, String>) {
         val (key, name) = ext
         val snap = ExtensionPopups.snapshot(root)
-        if (ExtensionPopups.mode.value != ExtensionPopups.Mode.SHOW && ExtensionCheckWindows.handles(snap)) {
+        if (ExtensionPopups.mode.value != ExtensionPopups.Mode.SHOW &&
+            ExtensionPopups.mode.value != ExtensionPopups.Mode.BLOCK_ALL &&
+            ExtensionCheckWindows.handles(snap)
+        ) {
             // ADR-059: an extension's own security check goes through the verification center.
             val typing = com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.EXT_HOLD_WHILE_TYPING) && appTyping(root)
             val player = ExtensionPopups.playerOnScreen

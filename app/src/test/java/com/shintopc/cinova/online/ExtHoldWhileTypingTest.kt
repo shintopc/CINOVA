@@ -28,8 +28,9 @@ class ExtHoldWhileTypingTest {
     }
 
     @Test fun otherwiseNothingChanges() {
-        for (m in Mode.entries) for (p in listOf(false, true)) for (r in listOf(false, true))
+        for (m in listOf(Mode.SHOW, Mode.QUIET, Mode.BLOCK_PROMOTIONAL)) for (p in listOf(false, true)) for (r in listOf(false, true))
             assertEquals(Action.SHOW_FRAMED, ExtensionPopups.decide(Kind.FUNCTIONAL, m, p, r, userTyping = false))
+        assertEquals(Action.DROP, ExtensionPopups.decide(Kind.FUNCTIONAL, Mode.BLOCK_ALL, false, true, userTyping = true))
         assertEquals(Action.SHOW_FRAMED, ExtensionPopups.decide(Kind.FUNCTIONAL, Mode.SHOW, false, true, userTyping = true)) // the user asked to see all
         assertEquals(Action.HOLD_AND_CARD, ExtensionPopups.decide(Kind.PROMOTIONAL, Mode.QUIET, false, true, userTyping = true))
         assertEquals("AnimePahe has a message", ExtensionPopups.cardText("AnimePahe", functional = false))

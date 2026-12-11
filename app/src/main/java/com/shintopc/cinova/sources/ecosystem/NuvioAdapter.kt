@@ -184,7 +184,9 @@ object NuvioStreams : StreamAddon {
     override val label = "Nuvio scrapers"
 
     private fun ready(context: Context): List<EcosystemRegistry.Installed> =
-        EcosystemRegistry.state.value.installed.filter { it.ecosystem == SourceHub.Ecosystem.NUVIO }
+        EcosystemRegistry.state.value.installed.filter {
+            it.ecosystem == SourceHub.Ecosystem.NUVIO && EcosystemRegistry.isRepoEnabled(it.repoUrl)
+        }
 
     override fun enabled(context: Context): Boolean =
         FeatureFlags.on(context, NuvioAdapter.flag) && ready(context).isNotEmpty()

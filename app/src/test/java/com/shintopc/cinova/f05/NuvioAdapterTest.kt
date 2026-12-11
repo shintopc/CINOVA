@@ -87,7 +87,7 @@ class NuvioAdapterTest {
         assertTrue(NuvioAdapter.handles(all, "tv"))
         assertNull(NuvioAdapter.problemOf(all))
         val node = installed(JsonObject(mapOf("needs" to JsonArray(listOf(JsonPrimitive("zlib"))))))
-        assertEquals("Uses Node.js parts Yumeiro can't run (zlib); it may find nothing", NuvioAdapter.problemOf(node))
+        assertEquals("Uses Node.js parts CINOVA can't run (zlib); it may find nothing", NuvioAdapter.problemOf(node))
     }
 
     @Test fun nuvioIsAStreamOnlyAdapterBehindItsOwnFlag() {

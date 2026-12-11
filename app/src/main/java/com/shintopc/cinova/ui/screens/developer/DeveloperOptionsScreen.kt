@@ -791,6 +791,25 @@ fun DeveloperOptionsScreen(
                         status = if (incompatibleItems.isEmpty()) "COMPATIBLE" else "${incompatibleItems.size} SKIPPED",
                         color = if (incompatibleItems.isEmpty()) SpotifyGreen else BrandGold,
                     )
+                    val ecoProblems by com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.problems.collectAsState()
+                    val diagEntries by com.shintopc.cinova.online.SearchDiagnostics.entries.collectAsState()
+                    StatusLine(
+                        name = "Script Ecosystem Problems",
+                        detail = if (ecoProblems.isEmpty()) "No script runtime/integrity issues" else ecoProblems.entries.take(3).joinToString("; ") { "${it.key}: ${it.value}" },
+                        status = if (ecoProblems.isEmpty()) "OK" else "${ecoProblems.size} ISSUE(S)",
+                        color = if (ecoProblems.isEmpty()) SpotifyGreen else BrandCoral,
+                    )
+                    if (diagEntries.isNotEmpty()) {
+                        val okCount = diagEntries.count { it.error == null && !it.cancelled }
+                        val failCount = diagEntries.count { it.error != null }
+                        val avgMs = diagEntries.map { it.durationMs }.average().toLong()
+                        StatusLine(
+                            name = "Recent Search Telemetry",
+                            detail = "${diagEntries.size} providers probed · $okCount ok, $failCount failed · avg ${avgMs}ms",
+                            status = if (failCount == 0) "HEALTHY" else "$failCount FAIL",
+                            color = if (failCount == 0) SpotifyGreen else BrandGold,
+                        )
+                    }
                     if (failedSetupItems.isNotEmpty()) {
                         OutlinedButton(onClick = { showFailedReport = !showFailedReport }) {
                             Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = BrandCoral, modifier = Modifier.size(16.dp))

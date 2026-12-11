@@ -420,13 +420,22 @@ object OnlineRepository {
         val ordered = if (speed) ExtensionSpeed.order(apis, { it.name }, null, { ExtensionSpeed.stat(searchKey(it)) }, System.currentTimeMillis()) else apis
         for (api in ordered) {
             launch {
+                val t0 = System.currentTimeMillis()
                 // SPEED-2: a saved answer is sent at once, without waiting for a permit behind slow live searches.
-                cachedSearch(api, q)?.let { send(SearchUpdate(api.name, it)); return@launch }
+                cachedSearch(api, q)?.let {
+                    SearchDiagnostics.record(api, t0, resultCount = it.size, cacheHit = true)
+                    send(SearchUpdate(api.name, it))
+                    return@launch
+                }
                 // FE-S3 (lowram run 44884969625: a repeated search waited 15 s for a site that had just timed out): a site
                 // that failed this query in the last 2 minutes answers with that failure at once; Retry asks again.
                 val failKey = "${api.name}|${q.lowercase()}"
                 if (failMemory && !retry) searchFails[failKey]?.takeIf { System.currentTimeMillis() - it.at < SEARCH_FAIL_MS }
-                    ?.let { send(SearchUpdate(api.name, emptyList(), it.value)); return@launch }
+                    ?.let {
+                        SearchDiagnostics.record(api, t0, error = it.value, cacheHit = true)
+                        send(SearchUpdate(api.name, emptyList(), it.value))
+                        return@launch
+                    }
                 val update = parallel.withPermit {
                     val started = System.currentTimeMillis()
                     runCatching {
@@ -436,10 +445,16 @@ object OnlineRepository {
                     }.fold(
                         { if (speed) ExtensionSpeed.record(searchKey(api.name), System.currentTimeMillis() - started, ok = true)
                           searchFails.remove(failKey)
+                          SearchDiagnostics.record(api, started, resultCount = it.size)
                           SearchUpdate(api.name, it) },
-                        { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it
+                        { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) {
+                              SearchDiagnostics.record(api, started, cancelled = true)
+                              throw it
+                          }
                           if (speed) ExtensionSpeed.record(searchKey(api.name), System.currentTimeMillis() - started, ok = false)
                           val msg = OnlineErrors.friendly(it)
+                          val timedOut = it is kotlinx.coroutines.TimeoutCancellationException
+                          SearchDiagnostics.record(api, started, timedOut = timedOut, error = msg)
                           if (failMemory) { if (searchFails.size > 256) searchFails.clear(); searchFails[failKey] = Timed(System.currentTimeMillis(), msg) }
                           SearchUpdate(api.name, emptyList(), msg) },
                     )

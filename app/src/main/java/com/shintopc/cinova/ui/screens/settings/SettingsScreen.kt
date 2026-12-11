@@ -416,6 +416,7 @@ private fun CategoryPage(
                 }
                 Category.PRIVACY -> {
                     item("lock") { PrivacyLockSections() }
+                    item("popups") { GroupLabel("Extension pop-ups"); ExtensionPopupsSettingsCard() }
                     item("perm") { GroupLabel("Permissions"); PermissionsCard(onMediaGranted = onRescanClick) }
                     item("data") { GroupLabel("Clear data"); PrivacyDataCard(onClearWatchHistory = onClearWatchHistory, onClearListeningHistory = onClearListeningHistory) }
                 }

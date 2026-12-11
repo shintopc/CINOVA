@@ -182,3 +182,6 @@
 -keep class org.libtorrent4j.swig.** { *; }
 -keep class org.libtorrent4j.** { *; }
 -dontwarn org.libtorrent4j.**
+
+# Hikari .hiki DEX extensions resolve com.hikari.ext.* parent-first at runtime.
+-keep class com.hikari.ext.** { *; }

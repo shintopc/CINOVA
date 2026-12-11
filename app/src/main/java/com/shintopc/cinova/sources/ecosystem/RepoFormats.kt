@@ -60,7 +60,14 @@ object RepoFormats {
     internal val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** Order matters only where shapes overlap: SkyStream before CloudStream (both use `pluginLists`). */
-    val parsers: List<ManifestParser> = listOf(SkyStreamRepoParser, CloudStreamRepoParser, NuvioManifestParser, VegaManifestParser)
+    val parsers: List<ManifestParser> = listOf(
+        SkyStreamRepoParser,
+        CloudStreamRepoParser,
+        HikariRepoParser,
+        ZangetsuManifestParser,
+        NuvioManifestParser,
+        VegaManifestParser,
+    )
 
     /** The parser for [text], or null when no format matches (not JSON, or another kind of file). */
     fun parse(text: String, sourceUrl: String): ParsedRepo? {
@@ -201,4 +208,63 @@ object SkyStreamRepoParser : ManifestParser {
     /** F-05-S: at most this many plugin lists / child repos are read for one repository. */
     const val MAX_CHILDREN = 16
     const val MAX_PLUGINS = 300
+}
+
+/** Hikari repo.json (`{name, plugins: [{name, url: *.hiki, version, tvTypes}]}`). */
+object HikariRepoParser : ManifestParser {
+    override val format = "hikari-repo"
+    override fun accepts(root: JsonElement): Boolean = with(RepoFormats) {
+        if (root !is JsonObject) return false
+        val plugins = (root["plugins"] as? JsonArray) ?: return false
+        plugins.objects().any { it.s("url")?.substringBefore('?')?.endsWith(".hiki", ignoreCase = true) == true }
+    }
+
+    override fun parse(root: JsonElement, sourceUrl: String): ParsedRepo = with(RepoFormats) {
+        val o = root as JsonObject
+        val plugins = o["plugins"]?.objects().orEmpty().mapNotNull { p ->
+            val u = p.s("url") ?: return@mapNotNull null
+            val name = p.s("name") ?: return@mapNotNull null
+            val id = safeId(p.s("id") ?: name.lowercase().replace(" ", "_"))
+            PluginEntry(
+                id = id,
+                name = name,
+                version = p.s("version") ?: "1",
+                files = mapOf("plugin.hiki" to resolve(sourceUrl, u)),
+                types = p.strings("tvTypes"),
+                lang = p.s("lang") ?: p.s("language"),
+                icon = p.s("iconUrl") ?: p.s("icon"),
+                disabled = p.b("disabled") == true,
+            )
+        }
+        ParsedRepo(SourceHub.Ecosystem.HIKARI, format, o.s("name") ?: "Hikari Extensions", plugins)
+    }
+}
+
+/** Zangetsu index.json (`{name, sources: [{id, name, version, type, lang, file}]}`). */
+object ZangetsuManifestParser : ManifestParser {
+    override val format = "zangetsu-repo"
+    override fun accepts(root: JsonElement): Boolean = with(RepoFormats) {
+        if (root !is JsonObject) return false
+        val sources = (root["sources"] as? JsonArray) ?: return false
+        sources.objects().any { it.s("id") != null && it.s("file") != null }
+    }
+
+    override fun parse(root: JsonElement, sourceUrl: String): ParsedRepo = with(RepoFormats) {
+        val o = root as JsonObject
+        val plugins = o["sources"]?.objects().orEmpty().mapNotNull { s ->
+            val id = safeId(s.s("id") ?: return@mapNotNull null)
+            val file = s.s("file") ?: return@mapNotNull null
+            PluginEntry(
+                id = id,
+                name = s.s("name") ?: id,
+                version = s.s("version") ?: "1.0.0",
+                files = mapOf("provider.js" to resolve(sourceUrl, file)),
+                types = listOfNotNull(s.s("type")),
+                lang = s.s("lang"),
+                icon = s.s("logo")?.let { resolve(sourceUrl, it) },
+                disabled = s.b("disabled") == true,
+            )
+        }
+        ParsedRepo(SourceHub.Ecosystem.ZANGETSU, format, o.s("name") ?: "Zangetsu repository", plugins)
+    }
 }

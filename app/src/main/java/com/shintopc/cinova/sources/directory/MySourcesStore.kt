@@ -291,7 +291,7 @@ object MySourcesStore {
             SourceEcosystem.CLOUDSTREAM -> {
                 com.shintopc.cinova.online.ExtensionManager.setRepositoryEnabled(context, current.url, enabled)
             }
-            SourceEcosystem.VEGA, SourceEcosystem.NUVIO, SourceEcosystem.SKYSTREAM -> {
+            SourceEcosystem.VEGA, SourceEcosystem.NUVIO, SourceEcosystem.SKYSTREAM, SourceEcosystem.HIKARI, SourceEcosystem.ZANGETSU -> {
                 com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setRepoEnabled(context, current.url, enabled)
             }
             else -> {
@@ -316,6 +316,8 @@ object MySourcesStore {
             SourceEcosystem.VEGA -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.VEGA, enabled)
             SourceEcosystem.NUVIO -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.NUVIO, enabled)
             SourceEcosystem.SKYSTREAM -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.SKYSTREAM, enabled)
+            SourceEcosystem.HIKARI -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.HIKARI, enabled)
+            SourceEcosystem.ZANGETSU -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.ZANGETSU, enabled)
             SourceEcosystem.MANGAYOMI -> com.shintopc.cinova.sources.js.JsSources.setAllEnabled(context, enabled)
             SourceEcosystem.STREMIO -> com.shintopc.cinova.sources.stremio.StremioAddons.setAllEnabled(context, enabled)
             else -> {

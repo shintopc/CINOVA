@@ -184,20 +184,8 @@ fun SourcesHubScreen(
                 SourceDetailPage.JAVASCRIPT -> JsTab()
                 SourceDetailPage.STREMIO -> StremioTab()
                 SourceDetailPage.VEGA -> ScriptReposTab(SourceHub.Ecosystem.VEGA, onOpenAddSource)
-                SourceDetailPage.HIKARI -> ExternalExtensionInfoTab(
-                    name = "Hikari",
-                    summary = "Native Hikari extension packages are not bundled in CINOVA yet.",
-                    formatNote = "Sources commonly used with Hikari—such as CloudStream (.cs3), Aniyomi, Stremio, and Vega JS repositories—can be added directly via Source Directory or CloudStream.",
-                    onOpenAddSource = onOpenAddSource,
-                    onOpenExtensions = onOpenExtensions,
-                )
-                SourceDetailPage.ZANGETSU -> ExternalExtensionInfoTab(
-                    name = "Zangetsu",
-                    summary = "Native Zangetsu extension packages are not bundled in CINOVA yet.",
-                    formatNote = "Compatible CloudStream (.cs3), Aniyomi, Mihon, and Stremio repositories can be added directly via Source Directory or CloudStream.",
-                    onOpenAddSource = onOpenAddSource,
-                    onOpenExtensions = onOpenExtensions,
-                )
+                SourceDetailPage.HIKARI -> ScriptReposTab(SourceHub.Ecosystem.HIKARI, onOpenAddSource)
+                SourceDetailPage.ZANGETSU -> ScriptReposTab(SourceHub.Ecosystem.ZANGETSU, onOpenAddSource)
                 SourceDetailPage.SKYSTREAM -> ScriptReposTab(SourceHub.Ecosystem.SKYSTREAM, onOpenAddSource)
                 SourceDetailPage.NUVIO -> ScriptReposTab(SourceHub.Ecosystem.NUVIO, onOpenAddSource)
                 SourceDetailPage.SCRIPT_REPOS -> ScriptReposTab(null, onOpenAddSource)
@@ -231,6 +219,12 @@ private fun SourcesOverview(
     val vegaExt = scriptState.installed.count { it.ecosystem == SourceHub.Ecosystem.VEGA }
     val vegaRepos = scriptState.repos.count { it.ecosystem == SourceHub.Ecosystem.VEGA }
     val vegaEnabled = remember(scriptState) { EcosystemRegistry.isEcosystemEnabled(SourceHub.Ecosystem.VEGA) }
+    val hikariExt = scriptState.installed.count { it.ecosystem == SourceHub.Ecosystem.HIKARI }
+    val hikariRepos = scriptState.repos.count { it.ecosystem == SourceHub.Ecosystem.HIKARI }
+    val hikariEnabled = remember(scriptState) { EcosystemRegistry.isEcosystemEnabled(SourceHub.Ecosystem.HIKARI) }
+    val zangetsuExt = scriptState.installed.count { it.ecosystem == SourceHub.Ecosystem.ZANGETSU }
+    val zangetsuRepos = scriptState.repos.count { it.ecosystem == SourceHub.Ecosystem.ZANGETSU }
+    val zangetsuEnabled = remember(scriptState) { EcosystemRegistry.isEcosystemEnabled(SourceHub.Ecosystem.ZANGETSU) }
     val skyExt = scriptState.installed.count { it.ecosystem == SourceHub.Ecosystem.SKYSTREAM }
     val skyRepos = scriptState.repos.count { it.ecosystem == SourceHub.Ecosystem.SKYSTREAM }
     val skyEnabled = remember(scriptState) { EcosystemRegistry.isEcosystemEnabled(SourceHub.Ecosystem.SKYSTREAM) }
@@ -317,8 +311,18 @@ private fun SourcesOverview(
             SourceOverviewCard(
                 icon = Icons.Default.Extension,
                 title = "Hikari",
-                subtitle = "Hikari extensions",
-                status = "Not set up",
+                subtitle = "Hikari .hiki extensions",
+                status = countLabel(hikariExt, hikariRepos, "extension", "extensions"),
+                enabled = if (hikariExt > 0 || hikariRepos > 0) hikariEnabled else null,
+                onToggleEnabled = if (hikariExt > 0 || hikariRepos > 0) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.HIKARI,
+                            on,
+                        )
+                    }
+                } else null,
                 onClick = { onSelect(SourceDetailPage.HIKARI) },
             )
         }
@@ -326,8 +330,18 @@ private fun SourcesOverview(
             SourceOverviewCard(
                 icon = Icons.Default.Extension,
                 title = "Zangetsu",
-                subtitle = "Zangetsu extensions",
-                status = "Not set up",
+                subtitle = "Zangetsu JavaScript providers",
+                status = countLabel(zangetsuExt, zangetsuRepos, "source", "sources"),
+                enabled = if (zangetsuExt > 0 || zangetsuRepos > 0) zangetsuEnabled else null,
+                onToggleEnabled = if (zangetsuExt > 0 || zangetsuRepos > 0) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.ZANGETSU,
+                            on,
+                        )
+                    }
+                } else null,
                 onClick = { onSelect(SourceDetailPage.ZANGETSU) },
             )
         }
@@ -729,6 +743,7 @@ private fun JsTab() {
     var available by remember { mutableStateOf<List<JsSources.Entry>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var selectedType by remember { mutableStateOf<Int?>(null) }
     suspend fun refresh() { loading = true; available = runCatching { JsSources.available(context) }.getOrDefault(available); loading = false }
     LaunchedEffect(state.repos.size) { if (state.repos.isNotEmpty()) refresh() }
     suspend fun addRepo(url: String): Boolean {
@@ -791,22 +806,48 @@ private fun JsTab() {
                 HubPart.BROWSE -> {
                     if (state.repos.isEmpty()) item("nobrowse") { HubEmpty("Add a repository first; its sources are listed here.", "Add a repository" to { picked = HubPart.REPOS }) }
                     else {
+                        val filteredShown = if (selectedType == null) shown else shown.filter { it.itemType == selectedType }
                         item("avail") {
-                            val pending = shown.filter { e ->
+                            val pending = filteredShown.filter { e ->
                                 val have = installedIds[e.id]
                                 have == null || have.version != e.version
                             }
+                            val typeLabel = when (selectedType) {
+                                1 -> "Anime / Video"
+                                0 -> "Manga"
+                                else -> "all"
+                            }
                             SectionTitle(
                                 "Available",
-                                "${shown.size} JavaScript sources",
-                                action = if (pending.isNotEmpty() && !loading) ("Install all (${pending.size})" to { installAllJsSources(pending) }) else null,
+                                "${filteredShown.size} JavaScript sources",
+                                action = if (pending.isNotEmpty() && !loading) ("Install $typeLabel (${pending.size})" to { installAllJsSources(pending) }) else null,
                                 secondaryAction = "Refresh" to { scope.launch { refresh() } },
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = selectedType == null,
+                                    onClick = { selectedType = null },
+                                    label = { Text("All (${shown.size})") },
+                                )
+                                androidx.compose.material3.FilterChip(
+                                    selected = selectedType == 1,
+                                    onClick = { selectedType = if (selectedType == 1) null else 1 },
+                                    label = { Text("Anime / Video") },
+                                )
+                                androidx.compose.material3.FilterChip(
+                                    selected = selectedType == 0,
+                                    onClick = { selectedType = if (selectedType == 0) null else 0 },
+                                    label = { Text("Manga") },
+                                )
+                            }
                             OutlinedTextField(query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
                                 placeholder = { Text("Filter by name or language") }, modifier = Modifier.fillMaxWidth())
                         }
-                        if (shown.isEmpty() && !loading) note("noavail", if (query.isBlank()) "Your repositories list no JavaScript sources yet." else "Nothing matches \"$query\".")
-                        items(shown.take(400), key = { "a" + it.id }) { e ->
+                        if (filteredShown.isEmpty() && !loading) note("noavail", if (query.isBlank()) "Your repositories list no JavaScript sources yet." else "Nothing matches \"$query\".")
+                        items(filteredShown.take(400), key = { "a" + it.id }) { e ->
                             val have = installedIds[e.id]
                             val upd = have != null && have.version != e.version
                             HubCard(e.name, "${e.kindLabel} · ${e.lang.uppercase()} · v${e.version}" + if (e.nsfw) " · 18+" else "", badge = if (have != null && !upd) "Installed" else null) {

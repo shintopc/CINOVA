@@ -615,6 +615,17 @@ fun OnlineHomeScreen(
                         if (continueItems.isNotEmpty()) st.item("continue") {
                             ContinueRow(continueItems, onClick = { onOpenTitle(it) }, onSeeAll = onOpenHistory, edgePadding = spec.horizontalGutter)
                         }
+                        st.item("explore_genres") {
+                            ExploreGenresSection(
+                                readyRows = ready,
+                                fallbackItems = picks + banner.first,
+                                edgePadding = spec.horizontalGutter,
+                                onSelectGenre = { genre ->
+                                    OnlineSearchPending.query = genre
+                                    onOpenSearch()
+                                },
+                            )
+                        }
                         val saved = bookmarks.filter { b -> providers.any { it.name == b.api } }.distinctBy { it.api + "|" + it.url }
                         // F-09: My List holds listed titles; Favorites get their own shelf (a Favorite can be in both).
                         val mine = saved.filter { it.listed }

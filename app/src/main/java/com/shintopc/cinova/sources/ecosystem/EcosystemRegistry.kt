@@ -64,11 +64,19 @@ object EcosystemRegistry {
     const val MAX_FILE_BYTES = 2L * 1024 * 1024
     const val MAX_TOTAL_BYTES = 50L * 1024 * 1024
 
-    /** Ecosystems that can run in this version (Vega ADR-047, Nuvio ADR-057, SkyStream ADR-058 behind scripts_skystream). */
-    val adapters: Map<SourceHub.Ecosystem, RuntimeAdapter> = listOf<RuntimeAdapter>(VegaAdapter, NuvioAdapter, SkyStreamAdapter).associateBy { it.ecosystem }
+    /** Ecosystems that can run in this version (Vega ADR-047, Nuvio ADR-057, SkyStream ADR-058, Hikari, Zangetsu). */
+    val adapters: Map<SourceHub.Ecosystem, RuntimeAdapter> = listOf<RuntimeAdapter>(
+        VegaAdapter, NuvioAdapter, SkyStreamAdapter, HikariAdapter, ZangetsuAdapter,
+    ).associateBy { it.ecosystem }
 
     /** Script ecosystems the registry knows the format of. */
-    val known = setOf(SourceHub.Ecosystem.VEGA, SourceHub.Ecosystem.NUVIO, SourceHub.Ecosystem.SKYSTREAM)
+    val known = setOf(
+        SourceHub.Ecosystem.VEGA,
+        SourceHub.Ecosystem.NUVIO,
+        SourceHub.Ecosystem.SKYSTREAM,
+        SourceHub.Ecosystem.HIKARI,
+        SourceHub.Ecosystem.ZANGETSU,
+    )
 
     data class Repo(val url: String, val ecosystem: SourceHub.Ecosystem, val name: String, val addedAt: Long) {
         val key: String get() = sha256(url).take(12)

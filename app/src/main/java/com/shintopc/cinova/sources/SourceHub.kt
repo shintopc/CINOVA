@@ -31,6 +31,7 @@ object SourceHub {
         SMB("SMB share"), WEBDAV("WebDAV"), YUMEIRO("CINOVA"),
         // ADR-047: script ecosystems run through sources/ecosystem (one registry, one adapter each).
         VEGA("Vega"), NUVIO("Nuvio"), SKYSTREAM("SkyStream"),
+        HIKARI("Hikari"), ZANGETSU("Zangetsu"),
     }
 
     data class State(

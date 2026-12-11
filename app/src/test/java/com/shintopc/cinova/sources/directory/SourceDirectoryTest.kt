@@ -142,4 +142,69 @@ class SourceDirectoryTest {
         assertFalse(decoded.first().isThirdParty)
         assertEquals(1, decoded.first().addons.size)
     }
+
+    @Test
+    fun seedReposHaveNoDuplicatesAndPassSecurityAndLanguageFilters() {
+        val seeds = SourceDirectoryCatalog.seedRepos(now = 10_000L)
+        val seenKeys = HashSet<String>()
+        seeds.forEach { r ->
+            assertTrue("Invalid URL for ${r.name}: ${r.url}", SourceUrlSecurity.validateRepoUrl(r.url) is SourceUrlSecurity.ValidationResult.Valid)
+            assertTrue("Filtered out by language rules: ${r.name}", SourceDirectoryCatalog.isAllowedContent(r.languages, r.name, r.description))
+            val key = SourceDirectoryCatalog.normalizeKey(r.url)
+            assertTrue("Duplicate normalized URL in seedRepos: ${r.url}", seenKeys.add(key))
+            assertEquals(if (r.isOfficial) TrustClassification.OFFICIAL else TrustClassification.COMMUNITY, r.trust)
+        }
+        val ecosystems = seeds.map { it.ecosystem }.toSet()
+        assertTrue(SourceEcosystem.CLOUDSTREAM in ecosystems)
+        assertTrue(SourceEcosystem.VEGA in ecosystems)
+        assertTrue(SourceEcosystem.MANGAYOMI in ecosystems)
+        assertTrue(SourceEcosystem.SKYSTREAM in ecosystems)
+        assertTrue(SourceEcosystem.NUVIO in ecosystems)
+        assertTrue(SourceEcosystem.STREMIO in ecosystems)
+        assertTrue(SourceEcosystem.HIKARI in ecosystems)
+        assertTrue(SourceEcosystem.ZANGETSU in ecosystems)
+    }
+
+    @Test
+    fun mergeAllDeduplicatesRefsHeadsVariants() {
+        val a = DirectoryRepo(
+            id = "a",
+            name = "Test Repo",
+            url = "https://raw.githubusercontent.com/org/repo/refs/heads/main/manifest.json",
+            description = "Community copy",
+            ecosystem = SourceEcosystem.NUVIO,
+            developer = "org",
+            popularityScore = 10.0,
+            isOfficial = false,
+        )
+        val b = a.copy(
+            id = "b",
+            url = "https://raw.githubusercontent.com/org/repo/main/manifest.json",
+            popularityScore = 50.0,
+            isOfficial = true,
+        )
+        val merged = SourceDirectoryCatalog.mergeAll(listOf(a, b), null, null, 1000L)
+        val matches = merged.filter { SourceDirectoryCatalog.normalizeKey(it.url) == SourceDirectoryCatalog.normalizeKey(a.url) }
+        assertEquals(1, matches.size)
+        assertTrue(matches.first().isOfficial)
+    }
+
+    @Test
+    fun classifyManifestDetectsHikariAndZangetsu() {
+        val hikari = SourceAdapterRegistry.classifyManifest(
+            "https://example.com/hikari/repo.json",
+            """{"name":"Hikari Extensions","plugins":[{"name":"AniKoto","url":"https://example.com/anikoto.hiki","version":2,"tvTypes":["series","movie"]}]}""",
+        )
+        assertEquals(SourceEcosystem.HIKARI, hikari.ecosystem)
+        assertEquals(Compatibility.SUPPORTED, hikari.compatibility)
+        assertEquals(1, hikari.addons.size)
+
+        val zangetsu = SourceAdapterRegistry.classifyManifest(
+            "https://example.com/zangetsu/index.json",
+            """{"name":"Zangetsu Repo","sources":[{"id":"cinejoy","name":"Cinejoy","version":"1.0.0","type":"movie","lang":"en","file":"providers/cinejoy.js"}]}""",
+        )
+        assertEquals(SourceEcosystem.ZANGETSU, zangetsu.ecosystem)
+        assertEquals(Compatibility.SUPPORTED, zangetsu.compatibility)
+        assertEquals(1, zangetsu.addons.size)
+    }
 }

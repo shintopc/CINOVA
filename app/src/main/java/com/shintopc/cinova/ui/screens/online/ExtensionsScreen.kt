@@ -120,6 +120,8 @@ fun ExtensionsScreen(onBack: () -> Unit, onOpenMarket: () -> Unit, onOpenSources
     var addingRepoUrl by remember { mutableStateOf<String?>(null) }
 
     var available by remember { mutableStateOf<List<RemoteExtension>>(emptyList()) }
+    var selectedAvailCategory by remember { mutableStateOf<String?>(null) }
+    var installingBulk by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
     var showRepoDialog by remember { mutableStateOf(false) }
@@ -371,6 +373,98 @@ fun ExtensionsScreen(onBack: () -> Unit, onOpenMarket: () -> Unit, onOpenSources
                                 modifier = Modifier.testTag("extensions_repo_toggle"),
                             )
                             IconButton(onClick = { confirmRepo = repo }) { Icon(Icons.Default.Delete, "Remove repository", tint = TextSecondary) }
+                        }
+                    }
+                }
+                if (engine.repos.isNotEmpty() && available.isNotEmpty()) {
+                    val installedByKey = engine.installed.associateBy { it.key }
+                    val availCategories = available.flatMap { it.categories.ifEmpty { com.shintopc.cinova.online.ExtensionFormats.categoriesOf(it.tvTypes) } }.distinct()
+                    val filteredAvail = if (selectedAvailCategory == null) available
+                    else available.filter { ext ->
+                        val cats = ext.categories.ifEmpty { com.shintopc.cinova.online.ExtensionFormats.categoriesOf(ext.tvTypes) }
+                        selectedAvailCategory in cats
+                    }
+                    val pendingAvail = filteredAvail.filter { r ->
+                        val have = installedByKey[r.key]
+                        have == null || r.version > have.version
+                    }
+                    item("avail_from_repos_hdr") {
+                        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Available from your repositories", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text("${filteredAvail.size} extensions", color = TextTertiary, fontSize = 11.sp)
+                            }
+                            if (pendingAvail.isNotEmpty()) {
+                                TextButton(
+                                    enabled = !installingBulk && !working,
+                                    onClick = {
+                                        scope.launch {
+                                            installingBulk = true
+                                            var count = 0
+                                            for (r in pendingAvail) {
+                                                runCatching { ExtensionManager.install(context, r, com.shintopc.cinova.online.ExtensionReview.Mode.AUTO) }.onSuccess { count++ }
+                                            }
+                                            installingBulk = false
+                                            afterChange()
+                                            AppMessages.success(context, "Installed $count of ${pendingAvail.size} extensions")
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("extensions_install_category_all"),
+                                ) {
+                                    val label = if (selectedAvailCategory == "TV") "Series" else selectedAvailCategory ?: "all"
+                                    Text(if (installingBulk) "Installing…" else "Install $label (${pendingAvail.size})", color = SpotifyGreen)
+                                }
+                            }
+                        }
+                        if (availCategories.size > 1) {
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            ) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = selectedAvailCategory == null,
+                                    onClick = { selectedAvailCategory = null },
+                                    label = { Text("All (${available.size})") },
+                                )
+                                availCategories.forEach { cat ->
+                                    val display = if (cat == "TV") "Series" else cat
+                                    androidx.compose.material3.FilterChip(
+                                        selected = selectedAvailCategory == cat,
+                                        onClick = { selectedAvailCategory = if (selectedAvailCategory == cat) null else cat },
+                                        label = { Text(display) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(filteredAvail.take(120), key = { "cs_avail_" + it.key }) { r ->
+                        val have = installedByKey[r.key]
+                        val upd = have != null && r.version > have.version
+                        Surface(shape = RoundedCornerShape(16.dp), color = GlassFill, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val cats = r.categories.ifEmpty { com.shintopc.cinova.online.ExtensionFormats.categoriesOf(r.tvTypes) }
+                                    Text("${r.repoName} · v${r.version} · ${cats.joinToString(", ")}", color = TextTertiary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (have == null || upd) {
+                                    TextButton(
+                                        enabled = !installingBulk && !working,
+                                        onClick = {
+                                            scope.launch {
+                                                working = true
+                                                runCatching { ExtensionManager.install(context, r, com.shintopc.cinova.online.ExtensionReview.Mode.AUTO) }
+                                                    .onSuccess { AppMessages.success(context, "${r.name} installed"); afterChange() }
+                                                    .onFailure { AppMessages.error(context, OnlineErrors.friendly(it)) }
+                                                working = false
+                                            }
+                                        },
+                                    ) { Text(if (upd) "Update" else "Install", color = SpotifyGreen) }
+                                } else {
+                                    Text("Installed", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                                }
+                            }
                         }
                     }
                 }

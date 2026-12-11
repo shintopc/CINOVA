@@ -18,6 +18,8 @@ enum class SourceEcosystem(
     ANIYOMI("Aniyomi", "Aniyomi", Compatibility.SUPPORTED),
     MIHON("Mihon", "Mihon", Compatibility.SUPPORTED),
     MANGAYOMI("Mangayomi JS", "Mangayomi", Compatibility.SUPPORTED),
+    HIKARI("Hikari", "Hikari", Compatibility.SUPPORTED),
+    ZANGETSU("Zangetsu", "Zangetsu JS", Compatibility.SUPPORTED),
     UNSUPPORTED("Unsupported", "Unsupported", Compatibility.UNSUPPORTED),
     ;
 
@@ -31,6 +33,8 @@ enum class SourceEcosystem(
             "aniyomi" -> ANIYOMI
             "mihon" -> MIHON
             "mangayomi", "js", "javascript" -> MANGAYOMI
+            "hikari", "hikari-repo" -> HIKARI
+            "zangetsu", "zangetsu-repo" -> ZANGETSU
             else -> UNSUPPORTED
         }
     }
@@ -40,6 +44,14 @@ enum class Compatibility(val label: String) {
     SUPPORTED("Supported"),
     LIMITED("Limited"),
     UNSUPPORTED("Unsupported"),
+}
+
+enum class TrustClassification(val label: String) {
+    OFFICIAL("Official"),
+    COMMUNITY("Community"),
+    UNVERIFIED("Unverified"),
+    INCOMPATIBLE("Incompatible"),
+    UNAVAILABLE("Unavailable"),
 }
 
 enum class DirectoryCollection(val label: String) {
@@ -77,6 +89,7 @@ data class DirectoryRepo(
     val languages: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
     val adultOnly: Boolean = false,
+    val trust: TrustClassification = if (isOfficial) TrustClassification.OFFICIAL else TrustClassification.COMMUNITY,
 ) {
     val isThirdParty: Boolean get() = !isOfficial
 }

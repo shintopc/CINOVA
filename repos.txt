@@ -124,6 +124,55 @@ https://github.com/arranoust/MiraiExt-SkyStream
 MiraiExt Repository JSON
 https://raw.githubusercontent.com/arranoust/MiraiExt-SkyStream/main/repo.json
 
+3. SkyStream Official Plugins
+https://raw.githubusercontent.com/akashdh11/skystream-plugins/main/repo.json
+
+4. TJ-Plugins (SkyStream)
+https://raw.githubusercontent.com/Skywave22/TJ-Plugins/main/repo.json
+
+
+==================================================
+[ECOSYSTEM: VEGA]
+==================================================
+
+1. Vega Providers (Official)
+https://raw.githubusercontent.com/Zenda-Cross/vega-providers/main/manifest.json
+
+2. Alowedan Vega Providers
+https://raw.githubusercontent.com/alowedan/vega-providers/main/manifest.json
+
+3. Rifgz24 Vega Providers
+https://raw.githubusercontent.com/Rifgz24/vega-providers/main/manifest.json
+
+4. VikramMaurya Vega Providers
+https://raw.githubusercontent.com/VikramMaurya6789/vega-providers/main/manifest.json
+
+
+==================================================
+[ECOSYSTEM: MANGAYOMI]
+==================================================
+
+1. Swakshan Mangayomi (Anime)
+https://raw.githubusercontent.com/Swakshan/mangayomi-swak-extensions/main/anime_index.json
+
+2. Swakshan Mangayomi (Manga)
+https://raw.githubusercontent.com/Swakshan/mangayomi-swak-extensions/main/index.json
+
+3. Mallyd11 Mangayomi (Anime)
+https://raw.githubusercontent.com/Mallyd11/mangayomi-anime-extensions/main/anime_index.json
+
+4. Mangayomi Forked (Anime JS)
+https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/anime_index.json
+
+5. Mangayomi Forked (Manga JS)
+https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/index.json
+
+6. Freitez93 Mangayomi JS
+https://raw.githubusercontent.com/Freitez93/mangayomi-extensions/main/index.json
+
+7. Adam72881 Mangayomi (Anime)
+https://raw.githubusercontent.com/adam72881/mangayomi-anime-extensions/main/anime_index.json
+
 
 ==================================================
 [ECOSYSTEM: NUVIO]
@@ -151,19 +200,25 @@ https://raw.githubusercontent.com/D3adlyRocket/All-in-One-Nuvio/refs/heads/main/
 https://raw.githubusercontent.com/michat88/nuvio-providers/refs/heads/main/manifest.json
 
 8. D3adlyRocket Anime Nuvio
-https://github.com/D3adlyRocket/Anime-Nuvio
+https://raw.githubusercontent.com/D3adlyRocket/Anime-Nuvio/main/manifest.json
 
 9. D3adlyRocket Hindi Nuvio
-https://github.com/D3adlyRocket/Hindi-Nuvio
+https://raw.githubusercontent.com/D3adlyRocket/Hindi-Nuvio/main/manifest.json
 
 10. Nuvio TV
-https://github.com/D3adlyRocket/Nuvio-TV
+https://raw.githubusercontent.com/D3adlyRocket/Nuvio-TV/main/manifest.json
 
 11. Showbox TV
-https://github.com/D3adlyRocket/ShowboxTV
+https://raw.githubusercontent.com/D3adlyRocket/ShowboxTV/main/manifest.json
 
-12. Nuvio Community Plugins
-https://github.com/NuvioCommunity/plugins
+12. Gowaru Nuvio Providers
+https://raw.githubusercontent.com/Gowaru/gowaru-nuvio-providers/main/manifest.json
+
+13. NiakVIO
+https://raw.githubusercontent.com/niakw/NiakVIO/main/manifest.json
+
+14. Viniciusss100 Nuvio Plugins
+https://raw.githubusercontent.com/viniciusss100/nuvio-plugins/main/manifest.json
 
 NUVIO PLUGIN LIBRARY
 https://nuvio-plugin-library.vercel.app/
@@ -189,7 +244,25 @@ https://github.com/Stremio/stremio-addon-sdk
 https://github.com/stremio-community/stremio-addon-manifest-validator
 
 6. Torrentio
-https://torrentio.strem.fun/configure
+https://torrentio.strem.fun/manifest.json
+
+7. OpenSubtitles v3
+https://opensubtitles-v3.strem.io/manifest.json
+
+8. WatchHub
+https://watchhub.strem.io/manifest.json
+
+9. The Movie Database Addon
+https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json
+
+10. DhakaFlix
+https://dhakaflix-five.vercel.app/manifest.json
+
+11. Armation
+https://armation.vercel.app/manifest.json
+
+12. SubMaker
+https://submaker.watcher6.de5.net/manifest.json
 
 
 ==================================================

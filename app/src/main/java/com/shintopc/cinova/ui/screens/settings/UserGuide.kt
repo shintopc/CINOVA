@@ -39,13 +39,17 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
@@ -384,15 +388,79 @@ private fun PhoneMock(modifier: Modifier, content: @Composable () -> Unit) {
 @Composable
 private fun guideChapters(): List<GuideChapter> = listOf(
     GuideChapter(
-        "home", Icons.Default.Home, "Home",
-        "Your starting point. It remembers what you played last and keeps suggesting more.",
+        "home", Icons.Default.Home, "Home navigation",
+        "Your starting point for movies, series, music moods, and quick shortcuts.",
         listOf(
-            "Tap the song or video card under Continue to pick up where you stopped.",
-            "Spaces jump to every part of CINOVA. Eight show at first; tap Show all for the rest.",
-            "Mood of the hour changes with the time of day; tap Shuffle for another. Yumix random at the bottom never ends.",
+            "Tap Continue at the top to resume your last watched item.",
+            "Use Spaces tiles to jump straight to Movies & Series, Videos, Live TV, Search, or Settings.",
+            "Mood of the hour picks music for the time of day, while New episodes and New arrivals surface fresh picks from your installed extensions.",
         ),
-        tip = "Customize home (at the bottom) turns sections on or off. Search, alerts and Settings sit in the top-right corner.",
+        tip = "Use Customize home at the bottom to toggle sections. Search, notifications, and Settings sit in the top-right corner.",
     ) { HomeDiagram() },
+    GuideChapter(
+        "movies_series", Icons.Default.Extension, "Movies, series & extensions",
+        "Browse movies, shows, and anime from CloudStream, Stremio, Aniyomi, and JavaScript sources.",
+        listOf(
+            "Open Settings → Add Source (or Market) to add a repository URL or browse compatible repositories.",
+            "Install extensions you trust and open Videos → Online to browse catalogs and episodes.",
+            "CINOVA picks the best stream and lets you switch servers or open-as modes on the watch page.",
+        ),
+        tip = "Only add repositories and extensions from sources you trust.",
+    ) { Flow("Add repo" to Icons.Default.Link, "Install extension" to Icons.Default.Extension, "Pick title" to Icons.Default.Search, "Watch" to Icons.Default.PlayArrow) },
+    GuideChapter(
+        "videos", Icons.Default.VideoLibrary, "Videos",
+        "All device videos, YouTube, and online extension catalogs live inside the Videos tab.",
+        listOf(
+            "Open the Videos tab from the bottom bar (or the side rail on Android TV).",
+            "Switch between Online, YouTube, Live TV, and On device using the source selector at the top.",
+            "Tap any video to open the player with swipe gestures, subtitles, speed control, and picture-in-picture.",
+        ),
+    ) { Flow("Videos tab" to Icons.Default.VideoLibrary, "Pick source" to Icons.Default.SmartDisplay, "Watch" to Icons.Default.PlayArrow) },
+    GuideChapter(
+        "stream", Icons.Default.LiveTv, "IPTV & favourite channels",
+        "Watch Live TV from M3U playlists or direct stream links, and save your favourite channels.",
+        listOf(
+            "Open Videos → Live TV and add an M3U playlist URL, local .m3u file, or pick a list from the Playlist Market.",
+            "Tap the star icon on any channel tile to add or remove it from Favourites.",
+            "Use the Favourites filter chip at the top of Live TV to view only your saved channels across restarts.",
+            "Filter by language, category, or country, or search by channel name.",
+        ),
+        tip = "Each profile keeps its own favourite channels and pinned playlists.",
+    ) { Flow("Add M3U" to Icons.Default.Link, "Star favourites" to Icons.Default.Star, "Filter & watch" to Icons.Default.LiveTv) },
+    GuideChapter(
+        "search", Icons.Default.Search, "Direct online search",
+        "Find movies, series, anime, and channels across all installed sources in one tap.",
+        listOf(
+            "Tap the Search icon in the top bar from Home or Videos to open the online search screen directly.",
+            "Type a title and filter results by source or category.",
+            "Tap any result to open its details, episodes, and streams.",
+        ),
+    ) { Flow("Tap Search" to Icons.Default.Search, "Filter results" to Icons.Default.Tune, "Play" to Icons.Default.PlayArrow) },
+    GuideChapter(
+        "profiles", Icons.Default.Groups, "Profiles & switching profiles",
+        "Keep watch history, Continue watching, My List, and IPTV favourites separate for each person.",
+        listOf(
+            "Open Settings → Profiles to create, rename, colour, or lock profiles with a PIN or device lock.",
+            "Tap the colourful Sign out & switch profile button (and confirm) to return to the Who's watching? picker.",
+        ),
+    ) { Flow("Settings → Profiles" to Icons.Default.Groups, "Sign out & switch" to Icons.Default.Shield, "Pick profile" to Icons.Default.PlayArrow) },
+    GuideChapter(
+        "cast", Icons.Default.Cast, "Chromecast & TV casting",
+        "Cast movies, series, subtitles, and IPTV streams to Chromecast or DLNA TVs on the same Wi-Fi.",
+        listOf(
+            "Tap the Cast button in the video player and choose your Chromecast or DLNA TV.",
+            "Control play, pause, seek, volume, and subtitles from the player or notification bar.",
+            "Casting continues reliably in the background even when your phone screen turns off.",
+        ),
+    ) { Flow("Tap Cast" to Icons.Default.Cast, "Pick TV" to Icons.Default.LiveTv, "Background play" to Icons.Default.PlayArrow) },
+    GuideChapter(
+        "settings", Icons.Default.Settings, "Settings & customization",
+        "Tune playback, subtitles, DNS-over-HTTPS, downloads, themes, and app updates.",
+        listOf(
+            "Open Settings from the top-right gear icon (or bottom of the TV rail).",
+            "Configure Video Player gestures/PiP, Network/DoH, Storage & Downloads, Profiles, and App Updates.",
+        ),
+    ) { Flow("Settings" to Icons.Default.Settings, "Player & Network" to Icons.Default.Tune, "Updates" to Icons.Default.SystemUpdate) },
     GuideChapter(
         "music", Icons.Default.MusicNote, "Music & Now Playing",
         "Everything on your phone plus YouTube Music, with lyrics, equalizer and a sleep timer.",
@@ -423,56 +491,6 @@ private fun guideChapters(): List<GuideChapter> = listOf(
         ),
         tip = "Settings → Video Player → Back button lets you choose picture-in-picture, floating player or close.",
     ) { FloatingDiagram() },
-    GuideChapter(
-        "watch", Icons.Default.PlayArrow, "Watch page: the moon dial",
-        "Under every Yumix, YouTube and Live TV player sits CINOVA's moon dial and source card.",
-        listOf(
-            "Dim veils everything except the player; tap anywhere to brighten again.",
-            "Autoplay starts the video as soon as it opens; Auto-advance (Auto-zap for live TV) moves to the next one when it ends or fails.",
-            "Skip intros jumps over openings when the extension marks them.",
-            "The source card shows what is playing. Stuck on black? Tap another source or open-as mode. CINOVA remembers what worked for each site.",
-            "Long series show an episode board: pick a range, type a number in Jump to #, tap a tile.",
-        ),
-    ) { Flow("Moon dial" to Icons.Default.Tune, "Source card" to Icons.Default.LiveTv, "Episode board" to Icons.Default.PlayArrow) },
-    GuideChapter(
-        "hues", Icons.Default.Extension, "Yumix (extensions)",
-        "Yumix extensions are CloudStream-compatible extensions that add online catalogues for anime, movies and shows.",
-        listOf(
-            "Open the Yumix store from Home → Explore, add a repository link, then install the extensions you want.",
-            "Browse an extension or open For you to see picks from all of them; tap a title, then an episode.",
-            "CINOVA picks the best source and automatically switches server if one fails.",
-        ),
-        tip = "Only install extensions for content you have the right to watch.",
-    ) { Flow("Add repo" to Icons.Default.Link, "Install extension" to Icons.Default.Extension, "Pick title" to Icons.Default.Search, "Watch" to Icons.Default.PlayArrow) },
-    GuideChapter(
-        "stream", Icons.Default.LiveTv, "Live TV: links & IPTV",
-        "Paste any video link or IPTV playlist. CINOVA inspects it and plays it in a watch page with the channel list below.",
-        listOf(
-            "Open Videos → Live TV, paste a link (or open an .m3u file / pick one in the playlist market) and tap Play.",
-            "CINOVA checks the link. If the server refuses it, it retries automatically like a browser, like the site's own player and like VLC.",
-            "While watching, switch channels from the list under the player or use Previous / Next channel.",
-        ),
-        tip = "Still \"Access denied\"? Refresh the playlist (tokens expire) or add the site's Referer / Cookie under Headers & DRM.",
-    ) { Flow("Paste link" to Icons.Default.Link, "Check & fix headers" to Icons.Default.AutoAwesome, "Watch page" to Icons.Default.LiveTv) },
-    GuideChapter(
-        "youtube", Icons.Default.SmartDisplay, "YouTube & YouTube Music",
-        "No account needed. Search, trending, live and music with background play.",
-        listOf(
-            "Open Videos → YouTube, or Music → YouTube Music.",
-            "Tap a video to open its watch page with related videos below the player.",
-            "Songs from YouTube Music play in the music player, so the sleep timer and lyrics work too.",
-        ),
-    ) { Flow("Search" to Icons.Default.Search, "Watch page" to Icons.Default.SmartDisplay, "Up next" to Icons.Default.PlayArrow) },
-    GuideChapter(
-        "errors", Icons.Default.Shield, "When something goes wrong",
-        "Every error shows what happened and a short \"Try this\" list with the fixes that usually work.",
-        listOf(
-            "Read the Try this tips on the error card and tap Retry.",
-            "For online videos, tap another source on the source card under the player.",
-            "Check your connection and turn off VPN or data saver if streams keep failing.",
-        ),
-        tip = "CINOVA never bypasses region locks or logins — some content can only be played in its own app.",
-    ) { Flow("Error" to Icons.Default.Shield, "Try this tips" to Icons.Outlined.Lightbulb, "Retry" to Icons.Default.PlayArrow) },
     GuideChapter(
         "updates", Icons.Default.SystemUpdate, "Updates",
         "CINOVA updates itself from GitHub Releases. Every update is checked against the official signature.",

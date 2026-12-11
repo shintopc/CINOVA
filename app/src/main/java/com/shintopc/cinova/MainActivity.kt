@@ -62,9 +62,13 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         // SPLASH-2: the window is the saved theme's page colour from the first pixel (it was always black).
         com.shintopc.cinova.ui.theme.LaunchLook.beforeFirstFrame(this)
         StreamRepository.init(this)
-        // Messages from extensions use the app's own message bar.
+        // Non-critical plugin toasts are collected into a collapsed tray; critical errors/warnings surface immediately.
         com.lagradost.cloudstream3.CommonActivity.toastHandler = { text, _ ->
-            com.shintopc.cinova.ui.components.AppMessages.show(this, text)
+            if (com.shintopc.cinova.online.PluginNotifications.isCritical(text)) {
+                com.shintopc.cinova.ui.components.AppMessages.error(this, text)
+            } else {
+                com.shintopc.cinova.online.PluginNotifications.record(text)
+            }
         }
 
         // Background update check on app open (once per process; restores running downloads).

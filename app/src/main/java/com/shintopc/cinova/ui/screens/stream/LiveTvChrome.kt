@@ -138,7 +138,13 @@ internal fun LiveCategoryBar(
 }
 
 /** The merged feed's rows (category headings and tile rows) for a LazyColumn. */
-internal fun LazyListScope.liveFeedItems(rows: List<LiveChannelFeed.Row>, columns: Int, onPlay: (LiveChannelFeed.Entry) -> Unit) {
+internal fun LazyListScope.liveFeedItems(
+    rows: List<LiveChannelFeed.Row>,
+    columns: Int,
+    favoriteUrls: Set<String> = emptySet(),
+    onToggleFavorite: ((com.shintopc.cinova.stream.StreamRequest) -> Unit)? = null,
+    onPlay: (LiveChannelFeed.Entry) -> Unit,
+) {
     items(rows, key = { it.key }, contentType = { if (it is LiveChannelFeed.Row.Header) "live_cat_h" else "live_row" }) { r ->
         when (r) {
             is LiveChannelFeed.Row.Header -> Row(
@@ -150,7 +156,15 @@ internal fun LazyListScope.liveFeedItems(rows: List<LiveChannelFeed.Row>, column
                 Text("${r.count}", color = TextTertiary, fontSize = 12.sp, maxLines = 1)
             }
             is LiveChannelFeed.Row.Tiles -> Row(Modifier.fillMaxWidth().padding(top = 10.dp).testTag("live_grid_row"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                r.entries.forEach { e -> LiveChannelTile(e.channel, onClick = { onPlay(e) }, modifier = Modifier.weight(1f)) }
+                r.entries.forEach { e ->
+                    LiveChannelTile(
+                        e.channel,
+                        onClick = { onPlay(e) },
+                        modifier = Modifier.weight(1f),
+                        isFavorite = e.channel.url.trim() in favoriteUrls,
+                        onToggleFavorite = onToggleFavorite?.let { toggle -> { toggle(e.channel) } },
+                    )
+                }
                 repeat(columns - r.entries.size) { Spacer(Modifier.weight(1f)) }
             }
         }

@@ -90,6 +90,7 @@ import com.shintopc.cinova.ui.screens.stream.StreamScreen
 import com.shintopc.cinova.ui.screens.stream.PlaylistDetailScreen
 import com.shintopc.cinova.ui.screens.stream.PlaylistMarketScreen
 import com.shintopc.cinova.ui.components.AppMessageHost
+import com.shintopc.cinova.ui.components.PluginNotificationHost
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.shintopc.cinova.stream.IncomingMedia
@@ -567,14 +568,8 @@ fun MTPlayerApp(
                             Screen.Videos.route -> videoSource != com.shintopc.cinova.ui.screens.online.VideoSource.LIVE
                             else -> true
                         },
-                        onSearchClick = when {
-                            tabRoute == Screen.Videos.route && videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.ONLINE -> ({ navigateSub(Screen.OnlineSearch.route) })
-                            else -> null
-                        },
-                        searchDescription = when {
-                            tabRoute == Screen.Videos.route && videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.ONLINE -> "Search every extension"
-                            else -> "Search your library"
-                        },
+                        onSearchClick = { navigateSub(Screen.OnlineSearch.route) },
+                        searchDescription = "Search online",
                         offline = !isOnline,
                         onSearchOnline = if (onlineSearchFlag) ({ q ->
                             com.shintopc.cinova.ui.screens.online.OnlineSearchPending.query = q
@@ -1603,11 +1598,13 @@ fun MTPlayerApp(
         // (the rail is on the left), so the pill floated at 72 % of a 540 dp screen, over the Home cards
         // (tv-api34: a quick card left 44 dp uncovered under it). TV: at the bottom, above the mini player.
         val tvMessages = com.shintopc.cinova.ui.tv.LocalTvMode.current
-        AppMessageHost(bottomPadding = when {
+        val msgBottom = when {
             isSubpage -> androidx.compose.ui.unit.Dp(24f)
             tvMessages -> if (playbackState.currentTrack != null) androidx.compose.ui.unit.Dp(96f) else androidx.compose.ui.unit.Dp(24f)
             else -> androidx.compose.ui.unit.Dp(150f)
-        })
+        }
+        AppMessageHost(bottomPadding = msgBottom)
+        PluginNotificationHost(bottomPadding = msgBottom)
 
         // In-app updater popup (GitHub Releases). Hidden during splash and fullscreen video.
         com.shintopc.cinova.ui.components.AfterFirstFrame { UpdateHost(enabled = !showSplash && activePlayingVideo == null) }

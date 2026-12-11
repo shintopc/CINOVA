@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -71,19 +72,21 @@ fun SplashScreen(
     val reduced = com.shintopc.cinova.ui.components.reducedMotion() ||
         remember { com.shintopc.cinova.ui.components.isReducedMotion(context) }
     val halo = remember { Animatable(if (reduced) 1f else 0f) }
+    val logoAnim = remember { Animatable(if (reduced) 1f else 0f) }
     val words = remember { Animatable(if (reduced) 1f else 0f) }
     val ease = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) } // M3 emphasized decelerate
 
     LaunchedEffect(Unit) {
         if (!reduced) {
+            launch { logoAnim.animateTo(1f, tween(450, easing = ease)) }
             launch { halo.animateTo(1f, tween(620, easing = ease)) }
-            launch { delay(120); words.animateTo(1f, tween(420, easing = ease)) }
+            launch { delay(100); words.animateTo(1f, tween(420, easing = ease)) }
         }
         delay(SplashTiming.hold(reduced))
         onSplashFinished()
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             // Flat page colour (the system splash's colour); the backdrop scene appears as this fades out.
@@ -93,27 +96,40 @@ fun SplashScreen(
             .testTag("splash_screen_root"),
         contentAlignment = Alignment.Center,
     ) {
-        // Moonlight halo: one ring that widens and fades, drawn behind the mark (no infinite animation).
-        Canvas(Modifier.size(288.dp).testTag("splash_halo")) {
+        val logoSize = if (maxWidth < 360.dp || maxHeight < 560.dp) 220.dp else 288.dp
+        val wordOffset = if (maxHeight < 560.dp) 92.dp else 112.dp
+        val logoScale = 0.90f + 0.10f * logoAnim.value
+        val logoAlpha = 0.85f + 0.15f * logoAnim.value
+
+        // Moonlight halo: subtle dual-ring glow that widens and settles behind the mark.
+        Canvas(Modifier.size(logoSize).testTag("splash_halo")) {
             val t = halo.value
             if (t <= 0f || t >= 1f && !reduced) return@Canvas
-            val r = size.minDimension * (0.26f + 0.20f * t)
-            val a = if (reduced) 0.10f else 0.22f * (1f - t)
+            val r = size.minDimension * (0.26f + 0.22f * t)
+            val a = if (reduced) 0.10f else 0.24f * (1f - t)
             drawCircle(
-                Brush.radialGradient(listOf(p.accent.copy(alpha = a), Color.Transparent), center = center, radius = r * 1.25f),
-                radius = r * 1.25f,
+                Brush.radialGradient(listOf(p.accent.copy(alpha = a), Color.Transparent), center = center, radius = r * 1.3f),
+                radius = r * 1.3f,
             )
-            drawCircle(p.accent.copy(alpha = a * 1.4f), radius = r, style = Stroke(width = 1.5.dp.toPx()))
+            drawCircle(p.accent.copy(alpha = a * 1.4f), radius = r, style = Stroke(width = 1.6.dp.toPx()))
+            drawCircle(com.shintopc.cinova.ui.theme.BrandGold.copy(alpha = a * 0.85f), radius = r * 0.82f, style = Stroke(width = 1.dp.toPx()))
         }
         Image(
             painter = painterResource(R.drawable.ic_launch_cinova),
             contentDescription = null,
-            modifier = Modifier.size(288.dp).testTag("splash_logo_icon"),
+            modifier = Modifier
+                .size(logoSize)
+                .graphicsLayer {
+                    scaleX = logoScale
+                    scaleY = logoScale
+                    alpha = logoAlpha
+                }
+                .testTag("splash_logo_icon"),
         )
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .offset(y = 112.dp)
+                .offset(y = wordOffset)
                 .graphicsLayer {
                     alpha = words.value
                     translationY = (1f - words.value) * 12.dp.toPx()
@@ -124,7 +140,7 @@ fun SplashScreen(
             Text("YOUR ENTERTAINMENT UNIVERSE", color = p.textSecondary, fontSize = 11.sp, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Text(
-            text = "by Shinto PC",
+            text = "Made by Shinto",
             color = p.textTertiary,
             fontSize = 11.sp,
             modifier = Modifier

@@ -265,6 +265,7 @@ object CastSupport {
 
     fun warm(ctx: Context, forceRetry: Boolean = false) {
         val appCtx = ctx.applicationContext
+        if (discoveryContext == null) discoveryContext = appCtx
         val hasPerm = hasLocalNetworkPermission(appCtx)
         _state.update { it.copy(localNetworkGranted = hasPerm) }
         if (castContext != null) {
@@ -1032,6 +1033,7 @@ object CastSupport {
             Log.i(TAG, "onSessionStarted: device=${session.castDevice?.friendlyName} sessionId=$sessionId")
             attachMediaListeners(session, session.remoteMediaClient)
             syncVolumeFromSession(session)
+            CastPlaybackService.start(discoveryContext, session.castDevice?.friendlyName, _state.value.mediaTitle)
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.CONNECTED,
@@ -1082,6 +1084,7 @@ object CastSupport {
             Log.i(TAG, "onSessionEnded: error=$error reason=$reasonCode userInitiated=$userInitiatedDisconnect")
             CastSubtitleServer.stop()
             CastMediaProxy.stop()
+            CastPlaybackService.stop(discoveryContext)
             detachMediaListeners()
             val unexpectedError = !userInitiatedDisconnect && error != CastStatusCodes.SUCCESS
             val errMsg = if (unexpectedError) decodeCastError(error, null, null) else null
@@ -1121,6 +1124,7 @@ object CastSupport {
             Log.i(TAG, "onSessionResumed: ${session.castDevice?.friendlyName} wasSuspended=$wasSuspended")
             attachMediaListeners(session, session.remoteMediaClient)
             syncVolumeFromSession(session)
+            CastPlaybackService.start(discoveryContext, session.castDevice?.friendlyName, _state.value.mediaTitle)
             _state.update {
                 it.copy(
                     connectionState = CastConnectionState.CONNECTED,

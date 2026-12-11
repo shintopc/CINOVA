@@ -610,57 +610,6 @@ fun HomeScreen(
                         items(arrivals, key = { "na_" + it.key }) { item -> com.shintopc.cinova.ui.feed.FeedSlot("new_row") { PosterCard(item, onClick = { onOpenOnlineTitle(item) }, width = 108.dp, showSource = true) } }
                     }
                 }
-            } else if ("new" !in hidden && channels.isEmpty() && !feed.loading && recentVideos.isNotEmpty()) {
-                // No extensions yet: the newest videos on this phone stand in.
-                val local = recentVideos.sortedByDescending { it.dateAdded }.take(12)
-                item(key = "new_header", contentType = "header") { YuSection("新作", "New arrivals", "Newest on this phone") }
-                item(key = "new_row", contentType = "row") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_new_arrivals")) {
-                        items(local, key = { "nv_${it.id}" }) { a ->
-                            SquareCard(a.title, a.folderName, "home_small_video_${a.id}", video = true, onClick = { onVideoClick(a, local) }) {
-                                TrackArtwork(artUri = null, key = a.id, size = 400.dp, cornerRadius = 0.dp, icon = Icons.Default.Movie, modifier = Modifier.fillMaxSize())
-                                AsyncImage(model = com.shintopc.cinova.ui.image.VideoThumb(a.uri), contentDescription = a.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ---- 人気 Most played --------------------------------------------------------------------
-            val playedVideos = played.filterIsInstance<Played.Video>()
-            if ("most" !in hidden && playedVideos.isNotEmpty()) {
-                item(key = "most_header", contentType = "header") {
-                    YuSection("人気", "Most played", "Your top videos", action = "See all", onAction = onNavigateToLibrary)
-                }
-                item(key = "most_row", contentType = "row") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_most_played")) {
-                        items(playedVideos, key = { "most_" + it.key }) { item ->
-                            val e = item.entry
-                            SquareCard(
-                                e.title,
-                                plays(e.count, e.subtitle),
-                                "home_most_${e.key}",
-                                video = true,
-                                onClick = {
-                                    when (e.kind) {
-                                        PlayCounts.Kind.DEVICE -> item.device?.let { onVideoClick(it, listOf(it)) }
-                                        PlayCounts.Kind.ONLINE -> if (e.api != null && e.url != null) onOpenOnlineTitle(OnlineItem(e.title, e.url, e.api, e.thumbnail, e.headers))
-                                        PlayCounts.Kind.YOUTUBE -> YtItem(e.id, "https://www.youtube.com/watch?v=${e.id}", e.title, e.subtitle, thumbnail = e.thumbnail).let { onPlayYouTube(it, listOf(it)) }
-                                    }
-                                },
-                                onRemove = { PlayCounts.remove(context, e.kind, e.id) },
-                            ) {
-                                // Painted art underneath, so a missing or slow thumbnail never leaves a blank tile.
-                                TrackArtwork(artUri = null, key = e.key, size = 400.dp, cornerRadius = 0.dp, icon = Icons.Default.Movie, modifier = Modifier.fillMaxSize())
-                                when (e.kind) {
-                                    PlayCounts.Kind.DEVICE -> AsyncImage(model = com.shintopc.cinova.ui.image.VideoThumb(e.thumbnail.orEmpty()), contentDescription = e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    PlayCounts.Kind.ONLINE -> PosterImage(e.thumbnail, e.headers, Modifier.fillMaxSize())
-                                    PlayCounts.Kind.YOUTUBE -> AsyncImage(model = e.thumbnail, contentDescription = e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             // ---- 乱 Yumix random: endless, grouped by extension ----------------------------------------
@@ -1165,24 +1114,18 @@ private fun MoodSection(
     var seed by rememberSaveable { mutableStateOf(System.nanoTime()) }
     var tick by remember { mutableIntStateOf(0) }
     var songs by remember { mutableStateOf<List<YtItem>?>(null) }
-    var videos by remember { mutableStateOf<List<YtItem>>(emptyList()) }
     var failed by remember { mutableStateOf(false) }
     // Unit tests have no network: don't start a real request there.
     val autoLoad = remember { android.os.Build.FINGERPRINT != "robolectric" }
     LaunchedEffect(mood, tick) {
         if (!autoLoad && tick == 0) { songs = emptyList(); return@LaunchedEffect }
-        songs = null; failed = false; videos = emptyList()
+        songs = null; failed = false
         val r = kotlinx.coroutines.withTimeoutOrNull(20_000) {
             runCatching {
                 YouTube.feed(context, com.shintopc.cinova.youtube.YtFeed(com.shintopc.cinova.youtube.YtFeed.Kind.QUERY, mood.musicQuery, mood.title, "Mood", true)).items
             }.getOrNull()
         }
         if (r == null) { failed = true; songs = emptyList() } else songs = r.distinctBy { it.id }.map { it.copy(music = true) }.shuffled(java.util.Random(seed)).take(14)
-        videos = kotlinx.coroutines.withTimeoutOrNull(20_000) {
-            runCatching {
-                YouTube.feed(context, com.shintopc.cinova.youtube.YtFeed(com.shintopc.cinova.youtube.YtFeed.Kind.QUERY, mood.videoQuery, mood.title, "Mood", false)).items
-            }.getOrNull()
-        }.orEmpty().filterNot { it.live }.distinctBy { it.id }.shuffled(java.util.Random(seed)).take(10)
     }
     val picks = remember(mood, channels, seed) { HomeMoods.extensionPicks(mood, channels, seed) }
 
@@ -1211,10 +1154,10 @@ private fun MoodSection(
         val list = songs
         when {
             list == null -> Row(horizontalArrangement = Arrangement.spacedBy(RowGap)) { repeat(3) { SkeletonBlock(120.dp, 120.dp, shape = RoundedCornerShape(14.dp)) } }
-            list.isEmpty() && videos.isEmpty() && picks.isEmpty() -> HintRow(
+            list.isEmpty() && picks.isEmpty() -> HintRow(
                 Icons.Default.Album,
                 if (failed) "Couldn't load ${mood.title}" else "Tap to load this mood",
-                if (failed) "Check your connection, then try again." else "Songs and videos come from YouTube.",
+                if (failed) "Check your connection, then try again." else "Songs come from YouTube Music.",
                 if (failed) "Try again" else "Load", onClick = { tick++ }, tag = "home_moods_retry",
             )
             else -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1222,9 +1165,6 @@ private fun MoodSection(
                     items(list, key = { "ms_" + it.id }) { yt -> YtCard(yt, square = true) { onPlay(yt, list) } }
                 }
                 if (list.isEmpty()) HintRow(Icons.Default.Album, if (failed) "Songs didn't load" else "Load songs for this mood", "From YouTube Music.", if (failed) "Try again" else "Load", onClick = { tick++ }, tag = "home_moods_retry")
-                if (videos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth()) {
-                    items(videos, key = { "mv_" + it.id }) { yt -> YtCard(yt, square = false) { onPlay(yt, videos) } }
-                }
                 if (picks.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_mood_extensions")) {
                     items(picks, key = { "mx_" + it.key }) { item -> com.shintopc.cinova.ui.feed.FeedSlot("mood_row") { PosterCard(item, onClick = { onOpenTitle(item) }, width = 96.dp, showSource = true) } }
                 }

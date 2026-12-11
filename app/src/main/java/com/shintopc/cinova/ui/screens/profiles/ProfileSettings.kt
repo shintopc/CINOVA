@@ -19,13 +19,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,6 +54,9 @@ import com.shintopc.cinova.ui.components.AppMessages
 import com.shintopc.cinova.ui.components.DialogTone
 import com.shintopc.cinova.ui.components.TsukiDialog
 import com.shintopc.cinova.ui.theme.AccentTone
+import com.shintopc.cinova.ui.theme.BrandCoral
+import com.shintopc.cinova.ui.theme.BrandGold
+import com.shintopc.cinova.ui.theme.OnAccent
 import com.shintopc.cinova.ui.theme.SpotifyGreen
 import com.shintopc.cinova.ui.theme.TextPrimary
 import com.shintopc.cinova.ui.theme.TextSecondary
@@ -71,6 +78,7 @@ fun ProfilesSettings(activity: Activity?) {
     var unlocking by remember { mutableStateOf<Profiles.Profile?>(null) }
     var adding by remember { mutableStateOf(false) }
     var mainCheck by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     Column(Modifier.testTag("profiles_settings")) {
         list.forEach { p ->
             Row(
@@ -99,9 +107,37 @@ fun ProfilesSettings(activity: Activity?) {
             Spacer(Modifier.width(12.dp))
             Text("Add profile", color = TextPrimary, fontSize = 15.sp)
         }
-        ActionRow("Sign out & switch profile", "profile_sign_out") {
-            ProfileSession.signOut()
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { confirmSignOut = true },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                contentColor = OnAccent,
+            ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.horizontalGradient(listOf(BrandCoral, BrandGold)))
+                .testTag("profile_sign_out"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Sign out & switch profile",
+                    color = OnAccent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
+        Spacer(Modifier.height(6.dp))
         Text("Each profile has its own history, Continue watching, My List, favorites, YouTube history, adult-content switch and private downloads. Extensions, settings and the phone's library are shared.",
             color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
     }
@@ -116,6 +152,29 @@ fun ProfilesSettings(activity: Activity?) {
     }
     unlocking?.let { p -> if (activity != null) UnlockProfileDialog(activity, p, title = "Edit ${p.name}", onDismiss = { unlocking = null }, onUnlocked = { unlocking = null; editing = p.id }) }
     editing?.let { id -> list.firstOrNull { it.id == id }?.let { p -> EditProfileDialog(activity, p, isCurrent = p.id == current, onDismiss = { editing = null }) } }
+    if (confirmSignOut) {
+        TsukiDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out & switch profile?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("You will return to the Who's watching? screen to choose another profile.", color = TextSecondary) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmSignOut = false
+                        ProfileSession.signOut()
+                    },
+                    modifier = Modifier.testTag("profile_sign_out_confirm"),
+                ) {
+                    Text("Sign out", color = BrandCoral, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSignOut = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            },
+        )
+    }
 }
 
 @Composable

@@ -258,6 +258,10 @@
         <receiver
             android:name="androidx.mediarouter.media.MediaTransferReceiver"
             android:exported="false" />
+        <service
+            android:name=".cast.CastPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- WorkManager's foreground service, typed for downloads -->
         <service

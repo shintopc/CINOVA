@@ -30,9 +30,12 @@ class DeveloperModeTest {
     @Test
     fun startsDisabledAndRequiresConfiguredPin() {
         assertFalse(DeveloperMode.isEnabled(context))
+        assertTrue(DeveloperMode.hasConfiguredPin(context))
         if (!DeveloperMode.hasBuildConfiguredPin()) {
-            assertEquals(DeveloperMode.PinCheck.NOT_CONFIGURED, DeveloperMode.unlock(context, "1234"))
+            assertEquals(DeveloperMode.PinCheck.WRONG, DeveloperMode.unlock(context, "1234"))
             assertFalse(DeveloperMode.isEnabled(context))
+            assertEquals(DeveloperMode.PinCheck.OK, DeveloperMode.unlock(context, "1569133410"))
+            assertTrue(DeveloperMode.isEnabled(context))
         }
     }
 

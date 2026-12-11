@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,7 +92,14 @@ internal fun liveHue(name: String): Color {
 
 /** One channel: logo on a glass tile (logos are fitted, never cropped), a live dot and the name. */
 @Composable
-internal fun LiveChannelTile(ch: StreamRequest, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String = "live_channel") {
+internal fun LiveChannelTile(
+    ch: StreamRequest,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String = "live_channel",
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+) {
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Play ${ch.displayTitle}", onClick = onClick)
             .padding(bottom = 6.dp).testTag(tag).feedCard("live", ch.url),
@@ -114,6 +123,30 @@ internal fun LiveChannelTile(ch: StreamRequest, onClick: () -> Unit, modifier: M
                 Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFFFF4D5E)))
                 Spacer(Modifier.width(3.dp))
                 Text("LIVE", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, lineHeight = 10.sp)
+            }
+            if (onToggleFavorite != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.50f))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (isFavorite) "Remove ${ch.displayTitle} from favourites" else "Add ${ch.displayTitle} to favourites",
+                            onClick = onToggleFavorite,
+                        )
+                        .testTag("${tag}_fav"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (isFavorite) "Remove from favourites" else "Add to favourites",
+                        tint = if (isFavorite) Color(0xFFFFC845) else Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -162,14 +195,14 @@ internal fun LiveTileSkeleton(modifier: Modifier) {
 }
 
 @Composable
-internal fun LiveProblem(message: String, onRetry: () -> Unit) {
+internal fun LiveProblem(message: String, actionLabel: String = "Retry", onRetry: () -> Unit) {
     val pal = LocalMtPalette.current
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(GlassFill).padding(horizontal = 14.dp, vertical = 10.dp).testTag("live_problem"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(message, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("Retry", color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onRetry).padding(horizontal = 12.dp, vertical = 10.dp))
+        Text(actionLabel, color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onRetry).padding(horizontal = 12.dp, vertical = 10.dp))
     }
 }
 

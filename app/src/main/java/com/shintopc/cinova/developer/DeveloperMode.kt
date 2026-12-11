@@ -43,6 +43,10 @@ object DeveloperMode {
     const val MAX_PIN_LENGTH = 16
     const val REQUIRED_VERSION_TAPS = 7
 
+    // Salted PBKDF2-HMAC-SHA256 fallback PIN used when no local or build-time PIN is configured.
+    private const val FALLBACK_PIN_SALT = "CTfkzAgPbh5RUWGTsQk9Dg=="
+    private const val FALLBACK_PIN_HASH = "XaappMspKsjFZJq+oO3PaEcAGmsUWGBEG8ySXxno96c="
+
     enum class PinCheck { OK, WRONG, LOCKED_OUT, NOT_CONFIGURED }
 
     private val _enabled = MutableStateFlow(false)
@@ -81,7 +85,8 @@ object DeveloperMode {
     }
 
     fun hasConfiguredPin(context: Context): Boolean =
-        hasLocalConfiguredPin(context) || hasBuildConfiguredPin()
+        hasLocalConfiguredPin(context) || hasBuildConfiguredPin() ||
+            (FALLBACK_PIN_HASH.isNotBlank() && FALLBACK_PIN_SALT.isNotBlank())
 
     fun lockoutRemainingMs(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
         val until = guardPrefs(context).getLong(KEY_LOCK_UNTIL, 0L)
@@ -130,6 +135,7 @@ object DeveloperMode {
         val (expectedHash, expectedSalt) = when {
             localHash != null && localSalt != null -> localHash to localSalt
             hasBuildConfiguredPin() -> BuildConfig.DEV_PIN_HASH to BuildConfig.DEV_PIN_SALT
+            FALLBACK_PIN_HASH.isNotBlank() && FALLBACK_PIN_SALT.isNotBlank() -> FALLBACK_PIN_HASH to FALLBACK_PIN_SALT
             else -> return PinCheck.NOT_CONFIGURED
         }
 

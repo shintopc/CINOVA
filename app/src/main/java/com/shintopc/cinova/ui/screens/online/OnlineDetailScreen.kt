@@ -229,56 +229,135 @@ private fun DetailContent(d: OnlineDetail, onBack: () -> Unit, onOpenTitle: (Onl
     LazyColumn(Modifier.fillMaxSize().testTag("online_detail_list"), contentPadding = PaddingValues(bottom = 48.dp)) {
         item("hero") {
             Box(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().height(260.dp)) {
+                // Full-bleed NuvioTV-style backdrop with vertical + left directional gradients.
+                Box(Modifier.matchParentSize()) {
                     PosterImage(d.backgroundUrl ?: d.posterUrl, d.posterHeaders, Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent, DarkBackground))))
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.45f),
+                                0.35f to Color.Transparent,
+                                0.72f to DarkBackground.copy(alpha = 0.78f),
+                                1.0f to DarkBackground,
+                            )
+                        )
+                    )
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.horizontalGradient(
+                                0.0f to DarkBackground.copy(alpha = 0.85f),
+                                0.65f to DarkBackground.copy(alpha = 0.25f),
+                                1.0f to Color.Transparent,
+                            )
+                        )
+                    )
                 }
-                Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).testTag("subpage_back")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.42f))
+                                .testTag("subpage_back"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.Black.copy(alpha = 0.45f),
+                        ) {
+                            Text(
+                                d.api,
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        com.shintopc.cinova.ui.components.YumeiroMark(light = true)
-                        Text(d.api, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
-                Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 170.dp), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp))) {
-                        PosterImage(d.posterUrl, d.posterHeaders, Modifier.fillMaxSize())
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
-                        Text(d.name, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 25.sp, modifier = Modifier.testTag("online_detail_title"))
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Pill(d.type)
-                            year?.let { Pill("$it", TextSecondary) }
-                            runtime?.let { Pill(if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m", TextSecondary) }
-                            (d.contentRating ?: facts.certification)?.let { Pill(it, TextSecondary) }
-                            d.score?.takeIf { it > 0 }?.let {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Star, null, tint = com.shintopc.cinova.ui.theme.StarTone, modifier = Modifier.size(14.dp))
-                                    Text(String.format(java.util.Locale.US, " %.1f", it), color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
+
+                    Spacer(Modifier.height(128.dp))
+
+                    Text(
+                        d.name,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("online_detail_title"),
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // NuvioTV-style inline metadata & ratings strip.
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Pill(d.type)
+                        year?.let { Text("$it", color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                        runtime?.let {
+                            Text("·", color = TextTertiary, fontSize = 13.sp)
+                            Text(if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m", color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                        (d.contentRating ?: facts.certification)?.let {
+                            Text("·", color = TextTertiary, fontSize = 13.sp)
+                            Pill(it, TextSecondary)
+                        }
+                        d.score?.takeIf { it > 0 }?.let {
+                            Text("·", color = TextTertiary, fontSize = 13.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Star, null, tint = com.shintopc.cinova.ui.theme.StarTone, modifier = Modifier.size(14.dp))
+                                Text(String.format(java.util.Locale.US, " %.1f", it), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         facts.rating?.let { r ->
-                            Row(Modifier.padding(top = 6.dp).testTag("online_detail_imdb"), verticalAlignment = Alignment.CenterVertically) {
-                                Text("IMDb", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFF5C518)).padding(horizontal = 5.dp, vertical = 1.dp))
-                                Text(String.format(java.util.Locale.US, " %.1f", r), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                facts.votes?.let { Text(" · " + com.shintopc.cinova.online.meta.TitleFacts.votesText(it), color = TextSecondary, fontSize = 12.sp) }
+                            Row(Modifier.testTag("online_detail_imdb"), verticalAlignment = Alignment.CenterVertically) {
+                                Text("·", color = TextTertiary, fontSize = 13.sp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "IMDb",
+                                    color = Color.Black,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFF5C518)).padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                                Text(String.format(java.util.Locale.US, " %.1f", r), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                facts.votes?.let { Text(" (${com.shintopc.cinova.online.meta.TitleFacts.votesText(it)})", color = TextSecondary, fontSize = 12.sp) }
                             }
                         }
-                        Text(d.api, color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+
+                    if (d.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            d.tags.take(5).forEach { tag ->
+                                Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.12f)) {
+                                    Text(tag, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         item("actions") {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 d.unsupportedReason?.let {
                     StateMessage(Icons.Default.ErrorOutline, "Can't play this title", it, tint = WarnColor, testTag = "online_detail_unsupported")
                 }
@@ -289,8 +368,9 @@ private fun DetailContent(d: OnlineDetail, onBack: () -> Unit, onOpenTitle: (Onl
                     val resumeText = resume?.takeIf { it.positionMs > 15_000 }?.let { r -> " · " + formatClock(r.positionMs) + " left of " + formatClock(r.durationMs) }
                     Button(
                         onClick = { if (targetEp != null) onPlay(version, target) else onPlay(version, -1) },
-                        shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent),
-                        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("online_detail_play"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("online_detail_play"),
                     ) {
                         Icon(Icons.Default.PlayArrow, null)
                         Spacer(Modifier.width(6.dp))
@@ -315,16 +395,23 @@ private fun DetailContent(d: OnlineDetail, onBack: () -> Unit, onOpenTitle: (Onl
                 }
                 d.plot?.takeIf { it.isNotBlank() }?.let { plot ->
                     Spacer(Modifier.height(14.dp))
-                    Text(
-                        plot, color = TextSecondary, fontSize = 13.sp, lineHeight = 19.sp,
-                        maxLines = if (plotExpanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.animateContentSize().clickable { plotExpanded = !plotExpanded }.testTag("online_detail_plot"),
-                    )
-                }
-                if (d.tags.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        d.tags.forEach { Pill(it, TextTertiary) }
+                    Column(Modifier.animateContentSize().clickable { plotExpanded = !plotExpanded }) {
+                        Text(
+                            plot,
+                            color = TextSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            maxLines = if (plotExpanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("online_detail_plot"),
+                        )
+                        Text(
+                            if (plotExpanded) "Show less" else "Read more",
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
                     }
                 }
             }

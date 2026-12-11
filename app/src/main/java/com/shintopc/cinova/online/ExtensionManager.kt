@@ -70,7 +70,7 @@ object ExtensionManager {
     private const val LEGACY_DEFAULT_MIGRATION = "migration:no-default-extension"
     val DEFAULT_KEY: String get() = RemoteExtension.keyOf(DEFAULT_REPO, DEFAULT_INTERNAL_NAME)
 
-    data class RepoRef(val url: String, val name: String, val addedAt: Long)
+    data class RepoRef(val url: String, val name: String, val addedAt: Long, val enabled: Boolean = true)
 
     /** Runtime state of one installed extension. */
     data class LoadInfo(val providers: List<String> = emptyList(), val error: String? = null, val loaded: Boolean = false)
@@ -651,6 +651,64 @@ object ExtensionManager {
         }
     }
 
+    /**
+     * Enables or disables [url] and every installed extension belonging to that repository,
+     * unloading/loading their providers and clearing cached feeds/search results.
+     */
+    suspend fun setRepositoryEnabled(context: Context, url: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        ensureLoaded(context)
+        val target = normalizeRepoUrl(url)
+        mutex.withLock {
+            val nextRepos = _state.value.repos.map { r ->
+                if (normalizeRepoUrl(r.url).equals(target, ignoreCase = true)) r.copy(enabled = enabled) else r
+            }
+            val nextRuntime = _state.value.runtime.toMutableMap()
+            val nextInstalled = _state.value.installed.map { ext ->
+                if (normalizeRepoUrl(ext.repoUrl).equals(target, ignoreCase = true)) {
+                    val updated = ext.copy(enabled = enabled)
+                    nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else { unloadInternal(ext.key); LoadInfo() }
+                    updated
+                } else {
+                    ext
+                }
+            }
+            _state.update { s ->
+                s.copy(
+                    installed = nextInstalled,
+                    repos = nextRepos,
+                    runtime = nextRuntime,
+                    generation = s.generation + 1,
+                )
+            }
+            writeState(context)
+        }
+        runCatching { OnlineRepository.clearCaches() }
+    }
+
+    /** One-click enable or disable for every CloudStream repository and installed extension. */
+    suspend fun setAllEnabled(context: Context, enabled: Boolean) = withContext(Dispatchers.IO) {
+        ensureLoaded(context)
+        mutex.withLock {
+            val nextRepos = _state.value.repos.map { it.copy(enabled = enabled) }
+            val nextRuntime = _state.value.runtime.toMutableMap()
+            val nextInstalled = _state.value.installed.map { ext ->
+                val updated = ext.copy(enabled = enabled)
+                nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else { unloadInternal(ext.key); LoadInfo() }
+                updated
+            }
+            _state.update { s ->
+                s.copy(
+                    installed = nextInstalled,
+                    repos = nextRepos,
+                    runtime = nextRuntime,
+                    generation = s.generation + 1,
+                )
+            }
+            writeState(context)
+        }
+        runCatching { OnlineRepository.clearCaches() }
+    }
+
     // endregion
 
     // region sync & updates
@@ -945,7 +1003,7 @@ object ExtensionManager {
         if (o == null) { removedDefaults.add(LEGACY_DEFAULT_MIGRATION); _state.update { it.copy(installed = emptyList(), repos = emptyList()) }; return }
         val installed = o.optJSONArray("installed")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(InstalledExtension::fromJson) } }.orEmpty()
         val repos = o.optJSONArray("repos")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { r -> r.optString("url").ifBlank { null }?.let { RepoRef(it, r.optString("name").ifBlank { it }, r.optLong("addedAt")) } } }
+            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { r -> r.optString("url").ifBlank { null }?.let { RepoRef(it, r.optString("name").ifBlank { it }, r.optLong("addedAt"), r.optBoolean("enabled", true)) } } }
         }.orEmpty()
         removedDefaults = o.optJSONArray("removedDefaults").strings().toMutableSet()
         if (!legacyDefaultMigrationDue(removedDefaults, installed.map { it.key })) removedDefaults.add(LEGACY_DEFAULT_MIGRATION)
@@ -962,7 +1020,7 @@ object ExtensionManager {
         val o = JSONObject()
             .put("version", STATE_VERSION)
             .put("installed", JSONArray().apply { (s.installed + otherInstalled.filter { o -> s.installed.none { it.key == o.key } }).forEach { put(it.toJson()) } })
-            .put("repos", JSONArray().apply { (s.repos + otherRepos.filter { o -> s.repos.none { it.url == o.url } }).forEach { put(JSONObject().put("url", it.url).put("name", it.name).put("addedAt", it.addedAt)) } })
+            .put("repos", JSONArray().apply { (s.repos + otherRepos.filter { o -> s.repos.none { it.url == o.url } }).forEach { put(JSONObject().put("url", it.url).put("name", it.name).put("addedAt", it.addedAt).put("enabled", it.enabled)) } })
             .put("removedDefaults", JSONArray(removedDefaults.toList()))
             .put("lastSync", s.lastSync)
         val f = stateFile(context)

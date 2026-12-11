@@ -92,6 +92,7 @@ object HomeLayout {
 
     /** The sections that can be switched off, in page order: key to label. */
     val sections = listOf(
+        "regional" to "Malayalam & Tamil releases",
         "episodes" to "New episodes",
         "spaces" to "Your spaces",
         "moods" to "Mood of the hour",

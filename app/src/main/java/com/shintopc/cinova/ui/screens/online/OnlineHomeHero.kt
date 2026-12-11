@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.sp
 import com.shintopc.cinova.online.OnlineBookmarks
 import com.shintopc.cinova.online.OnlineHistory
 import com.shintopc.cinova.online.OnlineItem
+import com.shintopc.cinova.ui.screens.home.v2.HomeDesignTokens
+import com.shintopc.cinova.ui.screens.home.v2.HomeMotion
 import com.shintopc.cinova.ui.theme.SpotifyGreen
 import com.shintopc.cinova.ui.theme.TextPrimary
 import com.shintopc.cinova.ui.theme.TextTertiary
@@ -119,7 +121,7 @@ internal fun HeroCarousel(
     LaunchedEffect(n, held, focused, reduced, started) {
         if (n < 2 || !started || held || focused || reduced) return@LaunchedEffect
         while (true) {
-            delay(6_500)
+            delay(HomeMotion.CarouselAutoAdvanceDelayMs)
             if (!pager.isScrollInProgress && com.shintopc.cinova.player.HeatGuard.allowDecorativeMotion()) pager.animateScrollToPage(pager.currentPage + 1, animationSpec = androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
     }
@@ -355,13 +357,23 @@ internal fun ContinueRow(entries: List<OnlineHistory.Entry>, onClick: (OnlineIte
 
 /** A titled horizontal row of posters with "See all" (the classic streaming-app shelf). */
 @Composable
-internal fun PosterShelf(title: String, subtitle: String?, items: List<OnlineItem>, horizontal: Boolean, onClick: (OnlineItem) -> Unit, onSeeAll: (() -> Unit)?) {
+internal fun PosterShelf(
+    title: String,
+    subtitle: String?,
+    items: List<OnlineItem>,
+    horizontal: Boolean,
+    onClick: (OnlineItem) -> Unit,
+    onSeeAll: (() -> Unit)?,
+    cardWidth: androidx.compose.ui.unit.Dp = 112.dp,
+    edgePadding: androidx.compose.ui.unit.Dp = 16.dp,
+    itemSpacing: androidx.compose.ui.unit.Dp = 10.dp,
+) {
     if (items.isEmpty()) return
     Column(Modifier.testTag("online_row")) {
         SectionHeader(title, subtitle = subtitle) { if (onSeeAll != null) SeeAllButton(onSeeAll) }
         com.shintopc.cinova.ui.feed.FeedSlot("shelf:$title|${subtitle.orEmpty()}") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                itemsIndexed(items, key = { i, it -> "${i}_${it.key}" }) { _, it -> PosterCard(it, onClick = { onClick(it) }, horizontal = horizontal, width = 112.dp) }
+            LazyRow(contentPadding = PaddingValues(horizontal = edgePadding), horizontalArrangement = Arrangement.spacedBy(itemSpacing)) {
+                itemsIndexed(items, key = { i, it -> "${i}_${it.key}" }) { _, it -> PosterCard(it, onClick = { onClick(it) }, horizontal = horizontal, width = cardWidth) }
             }
         }
     }

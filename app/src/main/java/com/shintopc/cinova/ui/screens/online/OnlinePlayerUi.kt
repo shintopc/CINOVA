@@ -568,14 +568,54 @@ fun OnlineWatchPanel(player: com.shintopc.cinova.ui.screens.video.PlayerHandle?,
             )
         }
         item(key = "meta") {
+            val year = d.year ?: facts.released?.take(4)?.toIntOrNull()
+            val runtime = d.durationMin ?: facts.runtimeMin
+            val cert = d.contentRating ?: facts.certification
             val chips = listOfNotNull(
-                d.type.takeIf { it.isNotBlank() }, d.year?.toString(), d.score?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
-                d.contentRating, d.durationMin?.let { "${it}m" }, if (state.episodes.size > 1) "${state.episodes.size} episodes" else null,
+                d.type.takeIf { it.isNotBlank() },
+                facts.released?.let { com.shintopc.cinova.online.meta.TitleFacts.dateText(it) } ?: year?.toString(),
+                d.score?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
+                cert,
+                runtime?.let { if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m" },
+                if (state.episodes.size > 1) "${state.episodes.size} episodes" else null,
             )
-            if (chips.isNotEmpty()) FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                chips.forEach { c ->
-                    Surface(shape = RoundedCornerShape(8.dp), color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.08f)) {
-                        Text(c, color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            if (chips.isNotEmpty() || facts.rating != null) {
+                FlowRow(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    facts.rating?.let { r ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFF5C518),
+                            modifier = Modifier.testTag("online_watch_imdb"),
+                        ) {
+                            val v = facts.votes?.let { " (${com.shintopc.cinova.online.meta.TitleFacts.votesText(it)})" }.orEmpty()
+                            Text(
+                                "IMDb ${String.format(java.util.Locale.US, "%.1f", r)}$v",
+                                color = Color.Black,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    chips.forEach { c ->
+                        Surface(shape = RoundedCornerShape(8.dp), color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.08f)) {
+                            Text(c, color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+            val topCast = facts.cast.take(4).joinToString(", ") { it.name }
+            if (facts.directors.isNotEmpty() || topCast.isNotBlank()) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (facts.directors.isNotEmpty()) {
+                        Text("Director: ${facts.directors.joinToString(", ")}", color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (topCast.isNotBlank()) {
+                        Text("Cast: $topCast", color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

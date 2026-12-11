@@ -64,26 +64,32 @@ internal fun ScriptReposTab(
     val scope = rememberCoroutineScope()
     val state by EcosystemRegistry.state.collectAsState()
     val problems by EcosystemRegistry.problems.collectAsState()
+    val devModeEnabled by com.shintopc.cinova.developer.DeveloperMode.enabled.collectAsState()
+    LaunchedEffect(Unit) { com.shintopc.cinova.developer.DeveloperMode.init(context.applicationContext) }
     val dirState by com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.state.collectAsState()
-    LaunchedEffect(Unit) { com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.load(context.applicationContext) }
+    LaunchedEffect(devModeEnabled) {
+        if (devModeEnabled) com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.load(context.applicationContext)
+    }
     var available by remember { mutableStateOf<List<Pair<EcosystemRegistry.Repo, PluginEntry>>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<EcosystemRegistry.Repo?>(null) }
-    val discoverRepos = remember(dirState, filterEcosystem) {
-        val all = (dirState as? com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.State.Ready)?.repos
-            ?: com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.seedRepos()
-        val targetEco = when (filterEcosystem) {
-            com.shintopc.cinova.sources.SourceHub.Ecosystem.SKYSTREAM -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM)
-            com.shintopc.cinova.sources.SourceHub.Ecosystem.NUVIO -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO)
-            com.shintopc.cinova.sources.SourceHub.Ecosystem.VEGA -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA)
-            else -> setOf(
-                com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA,
-                com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO,
-                com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM,
-            )
+    val discoverRepos = remember(dirState, filterEcosystem, devModeEnabled) {
+        if (!devModeEnabled) emptyList() else {
+            val all = (dirState as? com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.State.Ready)?.repos
+                ?: com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.seedRepos()
+            val targetEco = when (filterEcosystem) {
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.SKYSTREAM -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM)
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.NUVIO -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO)
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.VEGA -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA)
+                else -> setOf(
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA,
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO,
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM,
+                )
+            }
+            all.filter { it.ecosystem in targetEco }
         }
-        all.filter { it.ecosystem in targetEco }
     }
     val shownRepos = remember(state.repos, filterEcosystem) {
         if (filterEcosystem == null) state.repos else state.repos.filter { it.ecosystem == filterEcosystem }
@@ -161,29 +167,42 @@ internal fun ScriptReposTab(
                 Text("No repositories yet.", color = TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
             }
             items(shownRepos, key = { "r" + it.url }) { r ->
+                val repoEnabled = EcosystemRegistry.isRepoEnabled(r.url)
                 HubCard(r.name, r.url, badge = r.ecosystem.label, modifier = Modifier.testTag("script_repo")) {
+                    androidx.compose.material3.Switch(
+                        checked = repoEnabled,
+                        onCheckedChange = { on ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) { EcosystemRegistry.setRepoEnabled(context, r.url, on) }
+                                com.shintopc.cinova.sources.directory.MySourcesStore.setEnabled(context.applicationContext, r.url, on)
+                            }
+                        },
+                        modifier = Modifier.testTag("script_repo_toggle"),
+                    )
                     IconButton(onClick = { confirmRemove = r }) { Icon(Icons.Default.Delete, "Remove ${r.name}", tint = TextSecondary) }
                 }
             }
-            val addedUrls = state.repos.map { it.url.trimEnd('/').lowercase() }.toSet()
-            val unaddedDiscover = discoverRepos.filter { it.url.trimEnd('/').lowercase() !in addedUrls }
-            item("discover_hdr") {
-                SectionTitle(
-                    "Discover repositories",
-                    "Prebuilt ${filterEcosystem?.label ?: "script"} repositories ready to add",
-                    action = if (unaddedDiscover.isNotEmpty() && !loading) ("Add all (${unaddedDiscover.size})" to { addAllRepos(unaddedDiscover.map { it.url }) }) else null,
-                )
-            }
-            items(discoverRepos, key = { "d" + it.id }) { repo ->
-                val isAdded = repo.url.trimEnd('/').lowercase() in addedUrls
-                HubCard(
-                    title = repo.name,
-                    subtitle = "${repo.developer} · ${repo.description}",
-                    badge = repo.ecosystem.label,
-                    modifier = Modifier.testTag("script_discover_repo"),
-                ) {
-                    TextButton(onClick = { addRepo(repo.url) }, enabled = !isAdded && !loading) {
-                        Text(if (isAdded) "Added" else "Add", color = if (isAdded) TextTertiary else SpotifyGreen)
+            if (devModeEnabled) {
+                val addedUrls = state.repos.map { it.url.trimEnd('/').lowercase() }.toSet()
+                val unaddedDiscover = discoverRepos.filter { it.url.trimEnd('/').lowercase() !in addedUrls }
+                item("discover_hdr") {
+                    SectionTitle(
+                        "Discover repositories",
+                        "Prebuilt ${filterEcosystem?.label ?: "script"} repositories ready to add",
+                        action = if (unaddedDiscover.isNotEmpty() && !loading) ("Add all (${unaddedDiscover.size})" to { addAllRepos(unaddedDiscover.map { it.url }) }) else null,
+                    )
+                }
+                items(discoverRepos, key = { "d" + it.id }) { repo ->
+                    val isAdded = repo.url.trimEnd('/').lowercase() in addedUrls
+                    HubCard(
+                        title = repo.name,
+                        subtitle = "${repo.developer} · ${repo.description}",
+                        badge = repo.ecosystem.label,
+                        modifier = Modifier.testTag("script_discover_repo"),
+                    ) {
+                        TextButton(onClick = { addRepo(repo.url) }, enabled = !isAdded && !loading) {
+                            Text(if (isAdded) "Added" else "Add", color = if (isAdded) TextTertiary else SpotifyGreen)
+                        }
                     }
                 }
             }

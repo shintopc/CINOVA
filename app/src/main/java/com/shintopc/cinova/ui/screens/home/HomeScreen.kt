@@ -165,6 +165,12 @@ import com.shintopc.cinova.ui.components.YuSection
 import com.shintopc.cinova.ui.screens.extras.SetupGuide
 import com.shintopc.cinova.ui.screens.extras.tourTarget
 import com.shintopc.cinova.ui.screens.extras.rememberSetupStatus
+import com.shintopc.cinova.ui.screens.home.v2.HomeHeader
+import com.shintopc.cinova.ui.screens.home.v2.HomeLayoutSpec
+import com.shintopc.cinova.ui.screens.home.v2.HomeRegionalReleasesSection
+import com.shintopc.cinova.ui.screens.home.v2.RegionalLang
+import com.shintopc.cinova.ui.screens.home.v2.RegionalReleaseItem
+import com.shintopc.cinova.ui.screens.home.v2.RegionalReleases
 import com.shintopc.cinova.ui.screens.online.PosterCard
 import com.shintopc.cinova.ui.screens.online.PosterImage
 import com.shintopc.cinova.ui.theme.LocalMtPalette
@@ -449,21 +455,63 @@ fun HomeScreen(
         else -> null
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().testTag("home_screen_root")) {
-        val wide = maxWidth >= 600.dp
-        val spaceColumns = if (wide) 6 else 4
-        val randomColumns = if (wide) 5 else 3
-        val listState = com.shintopc.cinova.ui.components.ScrollMemory.list("home")
-        // Endless Yumix random: grow it as the end of the page comes into view.
-        val nearEnd by remember { derivedStateOf { val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0; last >= listState.layoutInfo.totalItemsCount - 4 } }
-        LaunchedEffect(nearEnd, random.groups.size) {
-            if (nearEnd && "random" !in hidden && channels.isNotEmpty() && !random.finished) random.more(channels, feed.providers)
+    val currentProfile = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }
+    }
+    val currentProfileName = currentProfile?.name
+    val allowRegionalMovies = currentProfile?.allowMovies ?: true
+    val desiredLangs = currentProfile?.preferredLanguages.orEmpty()
+    val defaultRegionalLang = remember(desiredLangs) {
+        when {
+            "ml" in desiredLangs && "ta" !in desiredLangs -> RegionalLang.MALAYALAM
+            "ta" in desiredLangs && "ml" !in desiredLangs -> RegionalLang.TAMIL
+            else -> RegionalLang.ALL
         }
+    }
+    var regionalLang by rememberSaveable(defaultRegionalLang) { mutableStateOf(defaultRegionalLang) }
+    var regionalDiscovery by remember { mutableStateOf<List<RegionalReleaseItem>>(emptyList()) }
+    var regionalDiscoveryLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(contentMode, isOnline, allowRegionalMovies) {
+        if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY || !isOnline || !allowRegionalMovies) {
+            regionalDiscovery = emptyList()
+            regionalDiscoveryLoading = false
+            return@LaunchedEffect
+        }
+        regionalDiscoveryLoading = true
+        regionalDiscovery = RegionalReleases.fetchDiscovery(context)
+        regionalDiscoveryLoading = false
+    }
+    val extensionRegional = remember(channels, feed.providers, currentProfile) {
+        RegionalReleases.fromExtensions(channels, feed.providers)
+            .filter { r -> currentProfile?.allowsType(r.onlineItem?.type) ?: true }
+    }
+    val regionalReleases = remember(extensionRegional, regionalDiscovery, regionalLang, desiredLangs) {
+        val merged = RegionalReleases.merge(extensionRegional, regionalDiscovery, regionalLang)
+        if (desiredLangs.isEmpty() || ("ml" !in desiredLangs && "ta" !in desiredLangs)) merged
+        else merged.filter { it.language.shortCode.lowercase() in desiredLangs }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize().testTag("home_screen_root")) {
+        val spec = remember(maxWidth, maxHeight, tvLayout) {
+            HomeLayoutSpec.from(maxWidth = maxWidth, maxHeight = maxHeight, isTv = tvLayout)
+        }
+        val spaceColumns = spec.spaceColumns
+        val listState = com.shintopc.cinova.ui.components.ScrollMemory.list("home")
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("home_list"),
-            contentPadding = PaddingValues(start = Gutter, end = Gutter, top = 2.dp, bottom = 170.dp),
+            contentPadding = PaddingValues(start = spec.horizontalGutter, end = spec.horizontalGutter, top = 2.dp, bottom = spec.bottomContentPadding),
         ) {
+            if (!tvLayout) {
+                item(key = "home_v2_header", contentType = "header") {
+                    HomeHeader(
+                        onOpenSearch = onOpenSearch,
+                        onOpenProfiles = { onOpenShortcut(HomeShortcut.PROFILES) },
+                        profileName = currentProfileName,
+                    )
+                }
+            }
+
             item(key = "developer_banner", contentType = "developer_banner") {
                 DeveloperMarqueeBanner(Modifier.padding(top = 4.dp, bottom = 10.dp))
             }
@@ -476,6 +524,21 @@ fun HomeScreen(
                     setup.count, setup.total, onOpen = { SetupGuide.show(checklist = true) }, onHide = { SetupGuide.hideCard(context) },
                     onExplore = if (onboarding != SetupGuide.Onboarding.EXPLORED) ({ com.shintopc.cinova.ui.screens.extras.ExploreTour.start() }) else null,
                 )
+            }
+
+            // ---- 新作 Malayalam & Tamil New Releases (above Spaces) -------------------------------
+            if ("regional" !in hidden && (regionalReleases.isNotEmpty() || regionalDiscoveryLoading || feed.loading)) {
+                item(key = "regional_releases", contentType = "regional_releases") {
+                    HomeRegionalReleasesSection(
+                        items = regionalReleases,
+                        selectedLang = regionalLang,
+                        onSelectLang = { regionalLang = it },
+                        loading = regionalDiscoveryLoading || feed.loading,
+                        spec = spec,
+                        onOpenOnlineTitle = onOpenOnlineTitle,
+                        onOpenSearch = onOpenSearch,
+                    )
+                }
             }
 
             // ---- 空間 Spaces: every feature in one grid ---------------------------------------------
@@ -538,161 +601,12 @@ fun HomeScreen(
                 }
             }
 
-            // ---- つづき Continue -----------------------------------------------------------------
-            item(key = "continue_header", contentType = "header") {
-                YuSection("つづき", "Continue", "Jump back in")
-            }
-            item(key = "continue_row", contentType = "continue") {
-                ContinueCard(
-                    modifier = Modifier.fillMaxWidth(), tag = "home_continue_video",
-                    eyebrow = "Video · last watched",
-                    title = resumeVideo?.title ?: "Nothing yet",
-                    subtitle = resumeVideo?.subtitle ?: "Watch a video to see it here",
-                    progress = { resumeVideo?.progress ?: 0f },
-                    onClick = resumeVideo?.onClick ?: onNavigateToVideos,
-                    kanji = "映",
-                    playIcon = if (resumeVideo == null) Icons.Default.VideoLibrary else Icons.Default.PlayArrow,
-                    playLabel = if (resumeVideo == null) "Open videos" else "Resume",
-                    playTag = "home_continue_video_play", onPlay = resumeVideo?.onClick ?: onNavigateToVideos,
-                ) {
-                    val v = resumeVideo
-                    when {
-                        v?.thumbnail == null -> EmptyArt(Icons.Default.Videocam)
-                        v.thumbnailHeaders.isNotEmpty() && v.thumbnail is String -> PosterImage(v.thumbnail, v.thumbnailHeaders, Modifier.fillMaxSize())
-                        else -> { EmptyArt(Icons.Default.Videocam); AsyncImage(model = v.thumbnail, contentDescription = v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    }
-                }
-            }
-
-            // ---- 新着 New episodes -----------------------------------------------------------------
-            if ("episodes" !in hidden) {
-                val latest = episodeCards.isEmpty() && arrivals.isNotEmpty()
-                item(key = "episodes_header", contentType = "header") {
-                    YuSection(
-                        "新着", if (latest) "Latest from your extensions" else "New episodes",
-                        when {
-                            freshSeries > 0 -> "New episodes are out"
-                            episodeCards.isNotEmpty() -> "Up next on your list"
-                            latest -> "Just released"
-                            else -> "New episodes"
-                        },
-                        action = if (episodeCards.isNotEmpty() || latest) "See all" else null, onAction = onOpenHues,
-                    )
-                }
-                item(key = "episodes", contentType = "episodes") {
-                    when {
-                        episodeCards.isNotEmpty() -> EpisodeCarousel(episodeCards) { onOpenOnlineTitle(it.bookmark.toItem()) }
-                        latest -> Column {
-                            val picks = arrivals.take(24)
-                            val slides = remember(picks) {
-                                picks.map { HeroSlide(it.key, it.name, it.posterUrl, it.posterHeaders, "Latest", fresh = false, line = it.type, meta = it.api, cta = "Open") }
-                            }
-                            HeroCarousel(slides, tag = "home_next_episodes") { i -> onOpenOnlineTitle(picks[i]) }
-                            Text(
-                                "Follow a series with reminders on and its new episodes show here first.",
-                                style = MaterialTheme.typography.bodySmall, color = p.textTertiary,
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp),
-                            )
-                        }
-                        feed.loading && huesCount > 0 -> SkeletonBlock(null, 184.dp, shape = RoundedCornerShape(24.dp))
-                        else -> EpisodesEmpty(hasSources = huesCount > 0, onFind = onOpenHues, onAddSources = onOpenHueStore)
-                    }
-                }
-            }
-
-            // ---- 新作 New arrivals (from extensions) -------------------------------------------------
-            if ("new" !in hidden && arrivals.isNotEmpty()) {
-                item(key = "new_header", contentType = "header") {
-                    YuSection("新作", "New arrivals", "Fresh from your extensions", action = "See all", onAction = onOpenHues)
-                }
-                item(key = "new_row", contentType = "row") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_new_arrivals")) {
-                        items(arrivals, key = { "na_" + it.key }) { item -> com.shintopc.cinova.ui.feed.FeedSlot("new_row") { PosterCard(item, onClick = { onOpenOnlineTitle(item) }, width = 108.dp, showSource = true) } }
-                    }
-                }
-            }
-
-            // ---- 乱 Yumix random: endless, grouped by extension ----------------------------------------
-            if ("random" !in hidden && channels.isNotEmpty()) {
-                item(key = "random_header", contentType = "header") {
-                    YuSection(
-                        "乱", "Cinova random", "Endless picks, by extension",
-                        modifier = Modifier.testTag("home_feed"),
-                        trailing = {
-                            GlassPill("Shuffle", onClick = { shuffleSeed = System.nanoTime(); HomeMemory.seed = shuffleSeed }, leading = Icons.Default.Shuffle, tag = "home_feed_shuffle", clickLabel = "Shuffle")
-                        },
-                    )
-                }
-                random.groups.forEach { g ->
-                    item(key = "rg_h_${shuffleSeed}_${g.key}", contentType = "random_group_header") {
-                        RandomGroupHeader(g.api, onSeeAll = g.row?.let { r -> { onOpenRow(r) } })
-                    }
-                    g.items.chunked(randomColumns).forEachIndexed { i, rowItems ->
-                        item(key = "rg_${shuffleSeed}_${g.key}_$i", contentType = "random_row") {
-                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                rowItems.forEach { item -> com.shintopc.cinova.ui.feed.FeedSlot("rg_${g.key}_$i") { PosterCard(item, onClick = { onOpenOnlineTitle(item) }, modifier = Modifier.weight(1f)) } }
-                                repeat(randomColumns - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
-                item(key = "random_more", contentType = "more") {
-                    when {
-                        random.loadingMore -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            repeat(randomColumns) { SkeletonBlock(null, 150.dp, Modifier.weight(1f), RoundedCornerShape(14.dp)) }
-                        }
-                        random.finished -> EndNote("That's everything your extensions have for now. Shuffle for a new mix.")
-                        else -> MoreButton("Load more") { scope.launch { random.more(channels, feed.providers) } }
-                    }
-                }
-            }
-
-            if (channels.isEmpty()) item(key = "empty_device") {
-                Box(Modifier.padding(top = 24.dp)) {
-                    if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY) {
-                        EmptyMediaView(
-                            title = "No 18+ sources yet",
-                            subtitle = "Install 18+ extensions from Market to browse and watch here.",
-                            buttonText = "Open Market",
-                            onButtonClick = { onOpenShortcut(HomeShortcut.MARKET) },
-                        )
-                    } else {
-                        EmptyMediaView(
-                            title = "No streaming sources yet",
-                            subtitle = "Add CloudStream, Stremio, or Nuvio repositories from Settings → Add Source, or watch YouTube & Live TV.",
-                            buttonText = "Add Source",
-                            onButtonClick = onOpenHueStore
-                        )
-                    }
-                }
-            }
             item(key = "end") {
                 Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    GlassPill("Customize home", onClick = { customizing = true }, leading = Icons.Default.Tune, tag = "home_customize")
                     Text(
                         "CINOVA · You're all caught up.", style = MaterialTheme.typography.bodySmall, color = p.textTertiary,
-                        modifier = Modifier.padding(top = 12.dp).testTag("home_end"),
+                        modifier = Modifier.padding(top = 4.dp).testTag("home_end"),
                     )
-                }
-            }
-        }
-    }
-
-    if (customizing) {
-        ModalBottomSheet(onDismissRequest = { customizing = false }, containerColor = p.surfaceContainerHigh, dragHandle = com.shintopc.cinova.ui.components.sheetDragHandle()) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp).testTag("home_customize_sheet")) {
-                Text("Customize home", style = SectionTitleStyle, color = p.textPrimary)
-                Text("Turn sections on or off. Continue always stays at the top.", style = MaterialTheme.typography.bodySmall, color = p.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-                HomeLayout.sections.forEach { (key, label) ->
-                    val on = key !in hidden
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Switch) { HomeLayout.toggle(context, key) }.testTag("home_customize_$key").padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(label, style = MaterialTheme.typography.bodyLarge, color = p.textPrimary, modifier = Modifier.weight(1f))
-                        Switch(checked = on, onCheckedChange = { HomeLayout.toggle(context, key) }, colors = com.shintopc.cinova.ui.theme.yumeSwitchColors())
-                    }
                 }
             }
         }

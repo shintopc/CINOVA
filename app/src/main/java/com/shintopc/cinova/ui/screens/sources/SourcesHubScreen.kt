@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Hub
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -90,7 +89,6 @@ import com.shintopc.cinova.sources.servers.DlnaTree
 import com.shintopc.cinova.sources.servers.HomeServers
 import com.shintopc.cinova.sources.servers.PlexClient
 import com.shintopc.cinova.sources.stremio.StremioAddons
-import com.shintopc.cinova.sources.tachiyomi.TachiyomiExtensions
 import com.shintopc.cinova.ui.components.AppMessages
 import com.shintopc.cinova.ui.components.SubPageHeader
 import com.shintopc.cinova.ui.theme.BrandGold
@@ -113,10 +111,11 @@ import kotlinx.coroutines.withContext
  * Everything runs on the device; nothing here needs a Yumeiro server.
  */
 private enum class SourceDetailPage(val title: String, val subtitle: String) {
-    ANIYOMI("Aniyomi", "Anime extensions"),
-    MIHON("Mihon", "Manga extensions"),
     JAVASCRIPT("JavaScript", "Mangayomi-format sources"),
     STREMIO("Stremio", "Catalogs and streams"),
+    VEGA("Vega", "Vega JavaScript providers"),
+    HIKARI("Hikari", "Hikari extensions"),
+    ZANGETSU("Zangetsu", "Zangetsu extensions"),
     SKYSTREAM("SkyStream", "SkyStream provider repositories"),
     NUVIO("Nuvio", "Nuvio stream scrapers"),
     SCRIPT_REPOS("Script repos", "Vega, Nuvio & SkyStream repositories"),
@@ -139,7 +138,6 @@ fun SourcesHubScreen(
             1 -> SourceDetailPage.STREMIO
             2 -> SourceDetailPage.JAVASCRIPT
             3 -> SourceDetailPage.SERVERS
-            4 -> SourceDetailPage.MIHON
             5 -> SourceDetailPage.SCRIPT_REPOS
             else -> null
         }
@@ -183,10 +181,23 @@ fun SourcesHubScreen(
             )
         } else {
             when (active) {
-                SourceDetailPage.ANIYOMI -> TachiyomiTab(TachiyomiExtensions.Kind.ANIME)
-                SourceDetailPage.MIHON -> TachiyomiTab(TachiyomiExtensions.Kind.MANGA)
                 SourceDetailPage.JAVASCRIPT -> JsTab()
                 SourceDetailPage.STREMIO -> StremioTab()
+                SourceDetailPage.VEGA -> ScriptReposTab(SourceHub.Ecosystem.VEGA, onOpenAddSource)
+                SourceDetailPage.HIKARI -> ExternalExtensionInfoTab(
+                    name = "Hikari",
+                    summary = "Native Hikari extension packages are not bundled in CINOVA yet.",
+                    formatNote = "Sources commonly used with Hikari—such as CloudStream (.cs3), Aniyomi, Stremio, and Vega JS repositories—can be added directly via Source Directory or CloudStream.",
+                    onOpenAddSource = onOpenAddSource,
+                    onOpenExtensions = onOpenExtensions,
+                )
+                SourceDetailPage.ZANGETSU -> ExternalExtensionInfoTab(
+                    name = "Zangetsu",
+                    summary = "Native Zangetsu extension packages are not bundled in CINOVA yet.",
+                    formatNote = "Compatible CloudStream (.cs3), Aniyomi, Mihon, and Stremio repositories can be added directly via Source Directory or CloudStream.",
+                    onOpenAddSource = onOpenAddSource,
+                    onOpenExtensions = onOpenExtensions,
+                )
                 SourceDetailPage.SKYSTREAM -> ScriptReposTab(SourceHub.Ecosystem.SKYSTREAM, onOpenAddSource)
                 SourceDetailPage.NUVIO -> ScriptReposTab(SourceHub.Ecosystem.NUVIO, onOpenAddSource)
                 SourceDetailPage.SCRIPT_REPOS -> ScriptReposTab(null, onOpenAddSource)
@@ -203,22 +214,29 @@ private fun SourcesOverview(
     onSelect: (SourceDetailPage) -> Unit,
 ) {
     val extState by ExtensionManager.state.collectAsState()
-    val tachiyomiState by TachiyomiExtensions.state.collectAsState()
     val jsState by JsSources.state.collectAsState()
+    val jsEnabled by JsSources.enabled.collectAsState()
     val stremioAddons by StremioAddons.addons.collectAsState()
+    val stremioEnabled by StremioAddons.enabled.collectAsState()
     val scriptState by EcosystemRegistry.state.collectAsState()
     val scriptProblems by EcosystemRegistry.problems.collectAsState()
     val homeServers by HomeServers.servers.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    val aniyomiExt = tachiyomiState.installed.count { it.kind == TachiyomiExtensions.Kind.ANIME }
-    val aniyomiRepos = tachiyomiState.repos.count { it.kind == TachiyomiExtensions.Kind.ANIME }
-    val mihonExt = tachiyomiState.installed.count { it.kind == TachiyomiExtensions.Kind.MANGA }
-    val mihonRepos = tachiyomiState.repos.count { it.kind == TachiyomiExtensions.Kind.MANGA }
-
+    val csHasAny = extState.installed.isNotEmpty() || extState.repos.isNotEmpty()
+    val csEnabled = extState.installed.any { it.enabled } || extState.repos.any { it.enabled }
+    val jsHasAny = jsState.installed.isNotEmpty() || jsState.repos.isNotEmpty()
+    val stremioHasAny = stremioAddons.isNotEmpty()
+    val vegaExt = scriptState.installed.count { it.ecosystem == SourceHub.Ecosystem.VEGA }
+    val vegaRepos = scriptState.repos.count { it.ecosystem == SourceHub.Ecosystem.VEGA }
+    val vegaEnabled = remember(scriptState) { EcosystemRegistry.isEcosystemEnabled(SourceHub.Ecosystem.VEGA) }
     val skyExt = scriptState.installed.count { it.ecosystem == SourceHub.Ecosystem.SKYSTREAM }
     val skyRepos = scriptState.repos.count { it.ecosystem == SourceHub.Ecosystem.SKYSTREAM }
+    val skyEnabled = remember(scriptState) { EcosystemRegistry.isEcosystemEnabled(SourceHub.Ecosystem.SKYSTREAM) }
     val nuvioExt = scriptState.installed.count { it.ecosystem == SourceHub.Ecosystem.NUVIO }
     val nuvioRepos = scriptState.repos.count { it.ecosystem == SourceHub.Ecosystem.NUVIO }
+    val nuvioEnabled = remember(scriptState) { EcosystemRegistry.isEcosystemEnabled(SourceHub.Ecosystem.NUVIO) }
 
     fun countLabel(items: Int, repos: Int, singular: String, plural: String, fallback: String = "Not set up"): String {
         if (items == 0 && repos == 0) return fallback
@@ -244,25 +262,17 @@ private fun SourcesOverview(
                 title = "CloudStream",
                 subtitle = "Movies, series, anime and live TV",
                 status = csStatus,
+                enabled = if (csHasAny) csEnabled else null,
+                onToggleEnabled = if (csHasAny) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.CLOUDSTREAM,
+                            on,
+                        )
+                    }
+                } else null,
                 onClick = onOpenExtensions,
-            )
-        }
-        item("card_aniyomi") {
-            SourceOverviewCard(
-                icon = Icons.Default.Extension,
-                title = "Aniyomi",
-                subtitle = "Anime extensions",
-                status = countLabel(aniyomiExt, aniyomiRepos, "extension", "extensions"),
-                onClick = { onSelect(SourceDetailPage.ANIYOMI) },
-            )
-        }
-        item("card_mihon") {
-            SourceOverviewCard(
-                icon = Icons.Default.MenuBook,
-                title = "Mihon",
-                subtitle = "Manga extensions",
-                status = countLabel(mihonExt, mihonRepos, "extension", "extensions"),
-                onClick = { onSelect(SourceDetailPage.MIHON) },
             )
         }
         item("card_javascript") {
@@ -271,7 +281,54 @@ private fun SourcesOverview(
                 title = "JavaScript",
                 subtitle = "Mangayomi-format sources",
                 status = countLabel(jsState.installed.size, jsState.repos.size, "source", "sources"),
+                enabled = if (jsHasAny) jsEnabled else null,
+                onToggleEnabled = if (jsHasAny) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.MANGAYOMI,
+                            on,
+                        )
+                    }
+                } else null,
                 onClick = { onSelect(SourceDetailPage.JAVASCRIPT) },
+            )
+        }
+        item("card_vega") {
+            SourceOverviewCard(
+                icon = Icons.Default.Terminal,
+                title = "Vega",
+                subtitle = "Vega JavaScript providers",
+                status = countLabel(vegaExt, vegaRepos, "source", "sources"),
+                enabled = if (vegaExt > 0 || vegaRepos > 0) vegaEnabled else null,
+                onToggleEnabled = if (vegaExt > 0 || vegaRepos > 0) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA,
+                            on,
+                        )
+                    }
+                } else null,
+                onClick = { onSelect(SourceDetailPage.VEGA) },
+            )
+        }
+        item("card_hikari") {
+            SourceOverviewCard(
+                icon = Icons.Default.Extension,
+                title = "Hikari",
+                subtitle = "Hikari extensions",
+                status = "Not set up",
+                onClick = { onSelect(SourceDetailPage.HIKARI) },
+            )
+        }
+        item("card_zangetsu") {
+            SourceOverviewCard(
+                icon = Icons.Default.Extension,
+                title = "Zangetsu",
+                subtitle = "Zangetsu extensions",
+                status = "Not set up",
+                onClick = { onSelect(SourceDetailPage.ZANGETSU) },
             )
         }
 
@@ -286,6 +343,16 @@ private fun SourcesOverview(
                 title = "Stremio",
                 subtitle = "Catalogs and streams",
                 status = stStatus,
+                enabled = if (stremioHasAny) stremioEnabled else null,
+                onToggleEnabled = if (stremioHasAny) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.STREMIO,
+                            on,
+                        )
+                    }
+                } else null,
                 onClick = { onSelect(SourceDetailPage.STREMIO) },
             )
         }
@@ -295,6 +362,16 @@ private fun SourcesOverview(
                 title = "SkyStream",
                 subtitle = "SkyStream provider repositories",
                 status = countLabel(skyExt, skyRepos, "source", "sources"),
+                enabled = if (skyExt > 0 || skyRepos > 0) skyEnabled else null,
+                onToggleEnabled = if (skyExt > 0 || skyRepos > 0) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM,
+                            on,
+                        )
+                    }
+                } else null,
                 onClick = { onSelect(SourceDetailPage.SKYSTREAM) },
             )
         }
@@ -304,6 +381,16 @@ private fun SourcesOverview(
                 title = "Nuvio",
                 subtitle = "Nuvio stream scrapers",
                 status = countLabel(nuvioExt, nuvioRepos, "source", "sources"),
+                enabled = if (nuvioExt > 0 || nuvioRepos > 0) nuvioEnabled else null,
+                onToggleEnabled = if (nuvioExt > 0 || nuvioRepos > 0) { on ->
+                    scope.launch {
+                        com.shintopc.cinova.sources.directory.MySourcesStore.setEcosystemEnabled(
+                            context.applicationContext,
+                            com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO,
+                            on,
+                        )
+                    }
+                } else null,
                 onClick = { onSelect(SourceDetailPage.NUVIO) },
             )
         }
@@ -362,6 +449,8 @@ private fun SourceOverviewCard(
     subtitle: String,
     status: String,
     warningPill: String? = null,
+    enabled: Boolean? = null,
+    onToggleEnabled: ((Boolean) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -412,6 +501,13 @@ private fun SourceOverviewCard(
                     }
                 }
             }
+            if (enabled != null && onToggleEnabled != null) {
+                androidx.compose.material3.Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggleEnabled,
+                    modifier = Modifier.testTag("source_toggle_${title.lowercase().replace(' ', '_')}"),
+                )
+            }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
@@ -422,6 +518,49 @@ private fun SourceOverviewCard(
 }
 
 // region shared bits
+
+/**
+ * Detail page for extension ecosystems without a native runtime adapter yet, explaining compatible
+ * formats and linking to Source Directory and CloudStream.
+ */
+@Composable
+private fun ExternalExtensionInfoTab(
+    name: String,
+    summary: String,
+    formatNote: String,
+    onOpenAddSource: () -> Unit,
+    onOpenExtensions: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("hub_${name.lowercase()}"),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 48.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item("info") {
+            Surface(shape = RoundedCornerShape(20.dp), color = GlassFill, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("$name extensions", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(summary, color = TextSecondary, fontSize = 13.sp)
+                    Text(formatNote, color = TextTertiary, fontSize = 12.sp)
+                }
+            }
+        }
+        item("actions") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onOpenAddSource,
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = OnAccent),
+                    modifier = Modifier.weight(1f).testTag("hub_${name.lowercase()}_directory"),
+                ) { Text("Source Directory", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Button(
+                    onClick = onOpenExtensions,
+                    colors = ButtonDefaults.buttonColors(containerColor = GlassFill, contentColor = TextPrimary),
+                    modifier = Modifier.weight(1f).testTag("hub_${name.lowercase()}_cloudstream"),
+                ) { Text("CloudStream", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun HubCard(
@@ -496,195 +635,6 @@ private fun LazyListScope.note(key: String, text: String) = item(key) {
 }
 
 private fun afterChange() = OnlineRepository.clearCaches()
-
-// endregion
-
-// region Aniyomi / Mihon
-
-@Composable
-private fun TachiyomiTab(kind: TachiyomiExtensions.Kind) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val state by TachiyomiExtensions.state.collectAsState()
-    val adult by OnlineSettings.adult.collectAsState()
-    val repos = state.repos.filter { it.kind == kind }
-    val installed = state.installed.filter { it.kind == kind }
-    var available by remember(kind) { mutableStateOf<List<TachiyomiExtensions.Available>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
-    var trustAsk by remember { mutableStateOf<TachiyomiExtensions.Installed?>(null) }
-
-    suspend fun refresh() {
-        loading = true
-        available = runCatching { TachiyomiExtensions.available(context, kind) }.getOrDefault(available)
-        loading = false
-    }
-    LaunchedEffect(kind, repos.size) { if (repos.isNotEmpty()) refresh() }
-    suspend fun addRepo(url: String): Boolean {
-        loading = true
-        val r = TachiyomiExtensions.addRepo(context, url, kind)
-        r.onSuccess { AppMessages.success(context, "Repository added · $it extensions"); refresh() }
-            .onFailure { AppMessages.error(context, OnlineErrors.friendly(it), "Retry") { scope.launch { addRepo(url) } } }
-        loading = false
-        return r.isSuccess
-    }
-    fun addRepoUrl(url: String) { scope.launch { addRepo(url) } }
-    fun addAllRepos(urls: List<String>) {
-        if (urls.isEmpty()) return
-        scope.launch {
-            loading = true
-            var added = 0
-            for (u in urls) {
-                TachiyomiExtensions.addRepo(context, u, kind).onSuccess { added++ }
-            }
-            refresh()
-            loading = false
-            AppMessages.success(context, "Added $added of ${urls.size} repositories")
-        }
-    }
-    fun installAllExtensions(list: List<TachiyomiExtensions.Available>) {
-        if (list.isEmpty()) return
-        scope.launch {
-            var count = 0
-            for (a in list) {
-                busy = a.entry.pkg
-                TachiyomiExtensions.install(context, a).onSuccess { count++ }
-            }
-            busy = null
-            afterChange()
-            AppMessages.success(context, "Installed $count of ${list.size} extensions")
-        }
-    }
-
-    val installedPkgs = installed.associateBy { it.pkg }
-    val shown = available
-        .filter { adult || it.entry.nsfw == 0 }
-        .filter { query.isBlank() || it.displayName.contains(query, true) || it.entry.lang.equals(query, true) }
-        .sortedBy { it.displayName.lowercase() }
-    // SRC-HUB-1: Installed / Browse / Repositories instead of one long mixed list.
-    // The tab follows what is loaded until the user picks a part (the lists arrive after the first frame).
-    var picked by rememberSaveable(kind) { mutableStateOf<HubPart?>(null) }
-    val part = picked ?: HubParts.default(installed.size, repos.size)
-    val updates = installed.count { e -> available.any { it.entry.pkg == e.pkg && e.versionCode < it.entry.code } }
-
-    Column(Modifier.fillMaxSize()) {
-        HubPartRow(part, mapOf(HubPart.INSTALLED to installed.size, HubPart.BROWSE to available.size.takeIf { repos.isNotEmpty() }, HubPart.REPOS to repos.size)) { picked = it }
-        if (loading || busy != null) LinearProgressIndicator(color = SpotifyGreen, trackColor = GlassFill, modifier = Modifier.fillMaxWidth())
-        LazyColumn(Modifier.fillMaxSize().testTag("hub_tachiyomi_${kind.name.lowercase()}"), state = com.shintopc.cinova.ui.components.ScrollMemory.list("hub_tachiyomi_" + kind.name + part.tag), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (part) {
-                HubPart.INSTALLED -> {
-                    item("installed") { SectionTitle("Installed", "${installed.size} extension${if (installed.size == 1) "" else "s"}" + if (updates > 0) " · $updates to update in Browse" else "") }
-                    if (installed.isEmpty()) item("noinst") {
-                        HubEmpty("Nothing installed yet.", if (repos.isEmpty()) "Add a repository" to { picked = HubPart.REPOS } else "Browse extensions" to { picked = HubPart.BROWSE })
-                    }
-                    items(installed, key = { "i" + it.pkg }) { e ->
-                        HubCard(
-                            title = e.name,
-                            subtitle = "v${e.versionName} · ${e.sources} source${if (e.sources == 1) "" else "s"}" + (if (e.nsfw) " · 18+" else ""),
-                            badge = if (e.trusted) "Trusted" else null,
-                            warning = e.error ?: if (!e.trusted) "Not trusted yet. Its code won't run until you trust it." else null,
-                        ) {
-                            if (!e.trusted && e.signature != null) TextButton(onClick = { trustAsk = e }) { Text("Trust", color = SpotifyGreen) }
-                            IconButton(onClick = { scope.launch { TachiyomiExtensions.uninstall(context, e.pkg); afterChange() } }) { Icon(Icons.Default.Delete, "Uninstall", tint = TextSecondary) }
-                        }
-                    }
-                }
-                HubPart.BROWSE -> {
-                    if (repos.isEmpty()) item("nobrowse") { HubEmpty("Add a repository first; its extensions are listed here.", "Add a repository" to { picked = HubPart.REPOS }) }
-                    else {
-                        item("available") {
-                            val pending = shown.filter { a ->
-                                val have = installedPkgs[a.entry.pkg]
-                                have == null || have.versionCode < a.entry.code
-                            }
-                            SectionTitle(
-                                "Available",
-                                "${shown.size} in your ${repos.size} repositor${if (repos.size == 1) "y" else "ies"}",
-                                action = if (pending.isNotEmpty() && busy == null) ("Install all (${pending.size})" to { installAllExtensions(pending) }) else null,
-                                secondaryAction = "Refresh" to { scope.launch { refresh() } },
-                            )
-                            OutlinedTextField(query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
-                                placeholder = { Text("Filter by name or language (en, ja…)") }, modifier = Modifier.fillMaxWidth().testTag("hub_filter"))
-                        }
-                        if (shown.isEmpty() && !loading) note("noavail", if (query.isBlank()) "Your repositories list nothing for this app yet. Pull Refresh or add another repository." else "Nothing matches \"$query\".")
-                        items(shown.take(400), key = { "a" + it.repo.url + it.entry.pkg }) { a ->
-                            val have = installedPkgs[a.entry.pkg]
-                            val upd = have != null && have.versionCode < a.entry.code
-                            HubCard(a.displayName, "${a.entry.lang.uppercase()} · v${a.entry.version}" + (if (a.entry.nsfw == 1) " · 18+" else ""), badge = if (have != null && !upd) "Installed" else null) {
-                                if (have == null || upd) Button(
-                                    onClick = {
-                                        scope.launch {
-                                            busy = a.entry.pkg
-                                            TachiyomiExtensions.install(context, a)
-                                                .onSuccess { AppMessages.success(context, "${a.displayName} installed"); afterChange() }
-                                                .onFailure { AppMessages.error(context, OnlineErrors.friendly(it)) }
-                                            busy = null
-                                        }
-                                    },
-                                    enabled = busy == null,
-                                    colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent), shape = RoundedCornerShape(20.dp),
-                                ) { Text(if (upd) "Update" else "Install") }
-                            }
-                        }
-                    }
-                }
-                HubPart.REPOS -> {
-                    item("about") {
-                        Text(
-                            if (kind == TachiyomiExtensions.Kind.ANIME) "Aniyomi anime extensions (lib 12–16) run inside CINOVA. Their titles appear in Videos → Online like any other source."
-                            else "Mihon / Tachiyomi manga extensions (lib 1.2–1.5). Their titles appear in the Manga section.",
-                            color = TextSecondary, fontSize = 13.sp,
-                        )
-                    }
-                    item("add") {
-                        AddLinkField("Add a ${kind.label} repository", "https://…/index.min.json", "GitHub repo links, raw links or the index.min.json URL. Only add repositories you trust.",
-                            "hub_tachiyomi_${kind.name.lowercase()}_add") { addRepo(it) }
-                    }
-                    item("repos") { SectionTitle("Your repositories", "${repos.size} added") }
-                    if (repos.isEmpty()) note("norepo", "No repositories yet. Paste a link above, or pick one from Discover below.")
-                    items(repos, key = { "r" + it.url }) { r ->
-                        HubCard(r.name.ifBlank { r.url }, r.url) {
-                            IconButton(onClick = { scope.launch { TachiyomiExtensions.removeRepo(context, r.url); available = available.filterNot { it.repo.url == r.url } } }) {
-                                Icon(Icons.Default.Delete, "Remove", tint = TextSecondary)
-                            }
-                        }
-                    }
-                    item("market") {
-                        val repoUrls = repos.map { it.url }.toSet()
-                        RepoMarket(
-                            kind = if (kind == TachiyomiExtensions.Kind.ANIME) com.shintopc.cinova.sources.SourceMarket.Kind.ANIYOMI else com.shintopc.cinova.sources.SourceMarket.Kind.MIHON,
-                            label = kind.label,
-                            isAdded = { runCatching { TachiyomiExtensions.normalizeRepo(it) in repoUrls }.getOrDefault(false) },
-                            startExpanded = true,
-                            onAdd = { addRepoUrl(it) },
-                            onAddAll = { addAllRepos(it) },
-                        )
-                    }
-                    item("guide") { com.shintopc.cinova.ui.screens.settings.GuideCard(if (kind == TachiyomiExtensions.Kind.ANIME) com.shintopc.cinova.ui.screens.settings.SetupGuides.aniyomi else com.shintopc.cinova.ui.screens.settings.SetupGuides.mihon) }
-                }
-            }
-        }
-    }
-    trustAsk?.let { e ->
-        TsukiDialog(
-            tone = com.shintopc.cinova.ui.components.DialogTone.WARNING,
-            onDismissRequest = { trustAsk = null },
-            icon = { Icon(Icons.Default.Verified, null) },
-            title = { Text("Trust ${e.name}?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Extensions are code from other people. Only trust ones from repositories you know. CINOVA remembers this signing key; an update signed with a different key is refused.")
-                    Text("Signing key (SHA-256)", color = TextTertiary, fontSize = 12.sp)
-                    Text(e.signature.orEmpty().chunked(2).joinToString(":").uppercase(), fontSize = 11.sp, color = TextSecondary)
-                }
-            },
-            confirmButton = { TextButton(onClick = { val sig = e.signature ?: return@TextButton; trustAsk = null
-                scope.launch { TachiyomiExtensions.trust(context, e.pkg, sig); afterChange() } }) { Text("Trust") } },
-            dismissButton = { TextButton(onClick = { trustAsk = null }) { Text("Cancel") } },
-        )
-    }
-}
 
 // endregion
 

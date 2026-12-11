@@ -81,7 +81,7 @@ object SettingsCatalog {
             listOf("my sources", "manage", "sync", "update", "repositories", "addons", "remove", "enable", "disable"), route = "my_sources"),
         SOURCES(Group.SOURCES, "Sources", "",
             listOf("extensions", "repo", "repository", "addon", "jellyfin", "plex", "emby", "dlna", "smb", "webdav", "mangayomi",
-                "script repos", "javascript", "cloudstream", "providers", "vega", "nuvio"), route = "sources"),
+                "script repos", "javascript", "cloudstream", "providers", "vega", "nuvio", "hikari", "zangetsu"), route = "sources"),
         SOURCE_STATUS(Group.SOURCES, "Source status", "",
             listOf("health", "broken", "working", "check"), route = "health"),
         WEBSITES(Group.SOURCES, "Websites", "",

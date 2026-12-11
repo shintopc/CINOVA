@@ -63,7 +63,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What a search started from another page should type in (consumed once by [OnlineSearchScreen]). */
-internal object OnlineSearchPending {
+object OnlineSearchPending {
     @Volatile var query: String? = null
     fun take(): String? = query.also { query = null }
 }

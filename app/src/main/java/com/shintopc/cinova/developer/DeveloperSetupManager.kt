@@ -9,6 +9,7 @@ import android.content.Context
 import com.shintopc.cinova.data.SafeJsonFile
 import com.shintopc.cinova.network.Connectivity
 import com.shintopc.cinova.online.AdultContent
+import com.shintopc.cinova.online.ExtensionFormats
 import com.shintopc.cinova.online.ExtensionManager
 import com.shintopc.cinova.online.ExtensionMarket
 import com.shintopc.cinova.online.ExtensionReview
@@ -241,11 +242,55 @@ object DeveloperSetupManager {
         filteredExts
     }
 
+    /** Optional filter for customizing One-Time Setup by content category, language, or 18+. */
+    data class SetupFilter(
+        val categories: Set<String> = emptySet(),
+        val languages: Set<String> = emptySet(),
+        val includeNsfw: Boolean = false,
+    ) {
+        val isAll: Boolean get() = categories.isEmpty() && languages.isEmpty() && !includeNsfw
+    }
+
+    private val languageAliases = mapOf(
+        "malayalam" to "ml",
+        "english" to "en",
+        "hindi" to "hi",
+        "tamil" to "ta",
+        "telugu" to "te",
+        "kannada" to "kn",
+        "japanese" to "ja",
+        "korean" to "ko",
+        "spanish" to "es",
+    )
+
+    internal fun normalizeLanguage(raw: String?): String {
+        val s = raw?.trim()?.lowercase().orEmpty()
+        return languageAliases[s] ?: s
+    }
+
+    /** Returns true when [remote] matches [filter]. */
+    fun matchesFilter(remote: RemoteExtension, filter: SetupFilter): Boolean {
+        if (!filter.includeNsfw && remote.isNsfw) return false
+        if (filter.categories.isNotEmpty()) {
+            val cats = remote.categories.ifEmpty { ExtensionFormats.categoriesOf(remote.tvTypes) }
+            if (cats.none { it in filter.categories }) return false
+        }
+        if (filter.languages.isNotEmpty()) {
+            val lang = normalizeLanguage(remote.language)
+            if (lang !in filter.languages) return false
+        }
+        return true
+    }
+
     /**
      * One-Time Setup: installs missing extensions from CINOVA's built-in repositories for the
      * active profile, skipping extensions already correctly installed.
      */
-    suspend fun runOneTimeSetup(context: Context, retryFailedOnly: Boolean = false): SetupProgress =
+    suspend fun runOneTimeSetup(
+        context: Context,
+        retryFailedOnly: Boolean = false,
+        filter: SetupFilter = SetupFilter(),
+    ): SetupProgress =
         withContext(Dispatchers.IO) {
             if (!DeveloperMode.isEnabled(context)) {
                 return@withContext SetupProgress(summaryError = "Developer Mode is locked.")
@@ -290,7 +335,9 @@ object DeveloperSetupManager {
                         }
                     }
                 } else {
-                    catalogItems.map { remote ->
+                    catalogItems
+                        .filter { matchesFilter(it, filter) }
+                        .map { remote ->
                         val installed = installedMap[remote.key]
                         val healthy = isCorrectlyInstalled(context, installed)
                         val status = when {
@@ -376,6 +423,7 @@ object DeveloperSetupManager {
                 }
 
                 OnlineRepository.clearCaches()
+                runCatching { com.shintopc.cinova.sources.directory.MySourcesStore.reconcileFromManagers(context.applicationContext) }
                 val finished = current.copy(
                     inProgress = false,
                     interrupted = false,

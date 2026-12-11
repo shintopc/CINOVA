@@ -41,6 +41,8 @@ class SettingsDiscoverabilityTest {
 
     @Test fun `script repos and vega find sources`() {
         assertTrue(Category.SOURCES in SettingsCatalog.search("vega"))
+        assertTrue(Category.SOURCES in SettingsCatalog.search("hikari"))
+        assertTrue(Category.SOURCES in SettingsCatalog.search("zangetsu"))
         assertTrue(Category.SOURCES in SettingsCatalog.search("script repos"))
         assertTrue(Category.SOURCES in SettingsCatalog.search("nuvio"))
     }

@@ -86,7 +86,7 @@ object MySourcesStore {
                     url = r.url,
                     name = r.name,
                     ecosystem = SourceEcosystem.CLOUDSTREAM,
-                    enabled = true,
+                    enabled = r.enabled,
                     addedAt = r.addedAt.takeIf { it > 0 } ?: now,
                     lastSyncedAt = r.addedAt.takeIf { it > 0 } ?: now,
                     isThirdParty = true,
@@ -95,6 +95,25 @@ object MySourcesStore {
                 changed = true
             }
         }
+        ExtensionManager.state.value.installed
+            .groupBy { normalizeKey(it.repoUrl) }
+            .forEach { (key, exts) ->
+                if (key.isNotBlank() && key !in existing) {
+                    val first = exts.first()
+                    existing[key] = AddedSourceRecord(
+                        url = first.repoUrl,
+                        name = first.repoName.ifBlank { first.repoUrl },
+                        ecosystem = SourceEcosystem.CLOUDSTREAM,
+                        enabled = exts.any { it.enabled },
+                        addedAt = first.installedAt.takeIf { it > 0 } ?: now,
+                        lastSyncedAt = first.installedAt.takeIf { it > 0 } ?: now,
+                        addonCount = exts.size,
+                        isThirdParty = true,
+                        compatibility = Compatibility.SUPPORTED,
+                    )
+                    changed = true
+                }
+            }
         EcosystemRegistry.state.value.repos.forEach { r ->
             val key = normalizeKey(r.url)
             if (key !in existing) {
@@ -268,14 +287,48 @@ object MySourcesStore {
 
     suspend fun setEnabled(context: Context, url: String, enabled: Boolean) = withContext(Dispatchers.IO) {
         val current = _sources.value.firstOrNull { normalizeKey(it.url) == normalizeKey(url) } ?: return@withContext
-        val adapter = SourceAdapterRegistry.adapterFor(current.ecosystem)
-        if (enabled) {
-            runCatching { adapter?.addAndSync(context, current.url, current.name) }
-        } else {
-            runCatching { adapter?.remove(context, current.url) }
+        when (current.ecosystem) {
+            SourceEcosystem.CLOUDSTREAM -> {
+                com.shintopc.cinova.online.ExtensionManager.setRepositoryEnabled(context, current.url, enabled)
+            }
+            SourceEcosystem.VEGA, SourceEcosystem.NUVIO, SourceEcosystem.SKYSTREAM -> {
+                com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setRepoEnabled(context, current.url, enabled)
+            }
+            else -> {
+                val adapter = SourceAdapterRegistry.adapterFor(current.ecosystem)
+                if (enabled) {
+                    runCatching { adapter?.addAndSync(context, current.url, current.name) }
+                } else {
+                    runCatching { adapter?.remove(context, current.url) }
+                }
+            }
         }
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
         updateAndSave(context) { list ->
             list.map { if (normalizeKey(it.url) == normalizeKey(url)) it.copy(enabled = enabled) else it }
+        }
+    }
+
+    /** One-click enable or disable for every repository and extension in [ecosystem]. */
+    suspend fun setEcosystemEnabled(context: Context, ecosystem: SourceEcosystem, enabled: Boolean) = withContext(Dispatchers.IO) {
+        when (ecosystem) {
+            SourceEcosystem.CLOUDSTREAM -> com.shintopc.cinova.online.ExtensionManager.setAllEnabled(context, enabled)
+            SourceEcosystem.VEGA -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.VEGA, enabled)
+            SourceEcosystem.NUVIO -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.NUVIO, enabled)
+            SourceEcosystem.SKYSTREAM -> com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.setEcosystemEnabled(context, com.shintopc.cinova.sources.SourceHub.Ecosystem.SKYSTREAM, enabled)
+            SourceEcosystem.MANGAYOMI -> com.shintopc.cinova.sources.js.JsSources.setAllEnabled(context, enabled)
+            SourceEcosystem.STREMIO -> com.shintopc.cinova.sources.stremio.StremioAddons.setAllEnabled(context, enabled)
+            else -> {
+                val adapter = SourceAdapterRegistry.adapterFor(ecosystem)
+                _sources.value.filter { it.ecosystem == ecosystem }.forEach { rec ->
+                    if (enabled) runCatching { adapter?.addAndSync(context, rec.url, rec.name) }
+                    else runCatching { adapter?.remove(context, rec.url) }
+                }
+            }
+        }
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
+        updateAndSave(context) { list ->
+            list.map { if (it.ecosystem == ecosystem) it.copy(enabled = enabled) else it }
         }
     }
 

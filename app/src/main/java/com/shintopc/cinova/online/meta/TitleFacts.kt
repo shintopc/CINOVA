@@ -225,7 +225,12 @@ object TitleFacts {
 
     /** The labelled rows of the About block, in order, without the ones that are missing. */
     fun rows(f: Facts, kind: OnlineKind): List<Pair<String, String>> = buildList {
+        f.rating?.let { r ->
+            val v = f.votes?.let { " (${votesText(it)})" }.orEmpty()
+            add("IMDb" to "${String.format(java.util.Locale.US, "%.1f", r)} / 10$v")
+        }
         f.released?.let { add((if (kind == OnlineKind.MOVIE) "Release date" else "First aired") to dateText(it)) }
+        f.runtimeMin?.let { m -> add("Runtime" to if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m") }
         f.certification?.let { add("Certificate" to it) }
         if (f.countries.isNotEmpty()) add((if (f.countries.size == 1) "Country" else "Countries") to f.countries.joinToString(", "))
         if (f.languages.isNotEmpty()) add((if (f.languages.size == 1) "Language" else "Languages") to f.languages.joinToString(", "))

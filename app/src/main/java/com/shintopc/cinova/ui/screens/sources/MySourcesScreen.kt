@@ -167,6 +167,28 @@ fun MySourcesScreen(
                     }
                 }
             } else {
+                item("ecosystem_toggles") {
+                    val byEco = remember(sources) { sources.groupBy { it.ecosystem }.entries.sortedBy { it.key.ordinal } }
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    ) {
+                        byEco.forEach { (eco, list) ->
+                            val allEnabled = list.any { it.enabled }
+                            androidx.compose.material3.FilterChip(
+                                selected = allEnabled,
+                                onClick = {
+                                    scope.launch {
+                                        MySourcesStore.setEcosystemEnabled(context.applicationContext, eco, !allEnabled)
+                                    }
+                                },
+                                label = { Text("${eco.label} (${list.size})") },
+                                modifier = Modifier.testTag("my_sources_eco_toggle_${eco.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
                 items(sources, key = { it.url }) { rec ->
                     val isSyncing = rec.url in syncingUrls
                     MySourceCard(

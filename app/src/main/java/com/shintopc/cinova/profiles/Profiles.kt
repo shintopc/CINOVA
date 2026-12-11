@@ -45,6 +45,18 @@ object Profiles {
         NSFW_ONLY("NSFW only", "Show only 18+ / NSFW extensions"),
     }
 
+    /** Supported desired languages in Profile settings (ISO 639-1 code to display label). */
+    val DESIRED_LANGUAGES = listOf(
+        "ml" to "Malayalam",
+        "ta" to "Tamil",
+        "en" to "English",
+        "hi" to "Hindi",
+        "te" to "Telugu",
+        "kn" to "Kannada",
+        "ja" to "Japanese",
+        "ko" to "Korean",
+    )
+
     data class Profile(
         val id: String,
         val name: String,
@@ -60,11 +72,27 @@ object Profiles {
         /** PROFILE-PIC-1: version (save time) of the profile's own picture; 0 = the default moon avatar. */
         val photo: Long = 0L,
         val contentMode: ContentMode = ContentMode.STANDARD,
+        val allowAnime: Boolean = true,
+        val allowMovies: Boolean = true,
+        val allowSeries: Boolean = true,
+        val preferredLanguages: List<String> = emptyList(),
     ) {
         val hasPin: Boolean get() = pinHash != null
         val hasRecovery: Boolean get() = recoveryHash != null && recoveryQuestions.size == RECOVERY_QUESTIONS
         val locked: Boolean get() = pinHash != null || biometric
         val initial: String get() = name.trim().firstOrNull()?.uppercase() ?: "?"
+
+        /** Returns true if an item with [type] is enabled for this profile. */
+        fun allowsType(type: String?): Boolean {
+            if (allowAnime && allowMovies && allowSeries) return true
+            val t = type?.trim()?.lowercase().orEmpty()
+            return when {
+                t.contains("anime") || t == "ova" -> allowAnime
+                t.contains("movie") -> allowMovies
+                t.contains("series") || t.contains("drama") || t == "cartoon" || t == "tv" -> allowSeries
+                else -> true
+            }
+        }
     }
 
     enum class PinCheck { OK, WRONG, LOCKED_OUT, NO_PIN }
@@ -248,6 +276,19 @@ object Profiles {
     fun lockoutLeft(context: Context, id: String, now: Long = System.currentTimeMillis()): Long =
         (guard(context).getLong("u_$id", 0L) - now).coerceAtLeast(0L)
 
+    @Synchronized
+    fun setMediaTypes(context: Context, id: String, anime: Boolean, movies: Boolean, series: Boolean) {
+        if (find(context, id) == null) return
+        replace(context, id) { it.copy(allowAnime = anime, allowMovies = movies, allowSeries = series) }
+    }
+
+    @Synchronized
+    fun setPreferredLanguages(context: Context, id: String, languages: List<String>) {
+        if (find(context, id) == null) return
+        val clean = languages.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        replace(context, id) { it.copy(preferredLanguages = clean) }
+    }
+
     /** Makes [id] current. Saved with commit(): the caller restarts the app right after. */
     @Synchronized
     fun select(context: Context, id: String): Boolean {
@@ -390,6 +431,8 @@ object Profiles {
         .put("bio", p.biometric).apply { if (p.photo > 0L) put("ph", p.photo) }.apply { if (p.pinHash != null) { put("hash", p.pinHash); put("salt", p.salt) } }
         .apply { if (p.recoveryHash != null) { put("rq", JSONArray(p.recoveryQuestions)); put("rh", p.recoveryHash); put("rs", p.recoverySalt) } }
         .apply { if (p.contentMode != ContentMode.STANDARD) put("cm", p.contentMode.name) }
+        .apply { if (!p.allowAnime) put("aa", false); if (!p.allowMovies) put("am", false); if (!p.allowSeries) put("as", false) }
+        .apply { if (p.preferredLanguages.isNotEmpty()) put("langs", JSONArray(p.preferredLanguages)) }
 
     private fun from(o: JSONObject): Profile? {
         val id = o.optString("id").ifBlank { return null }
@@ -401,6 +444,10 @@ object Profiles {
             recoveryHash = o.optString("rh").ifBlank { null }, recoverySalt = o.optString("rs").ifBlank { null },
             photo = o.optLong("ph", 0L).coerceAtLeast(0L),
             contentMode = cm,
+            allowAnime = o.optBoolean("aa", true),
+            allowMovies = o.optBoolean("am", true),
+            allowSeries = o.optBoolean("as", true),
+            preferredLanguages = o.optJSONArray("langs")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } }.orEmpty(),
         )
     }
 

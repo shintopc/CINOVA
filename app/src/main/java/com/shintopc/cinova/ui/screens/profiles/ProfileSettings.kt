@@ -178,6 +178,17 @@ fun ProfilesSettings(activity: Activity?) {
 }
 
 @Composable
+private fun ProfileToggleRow(label: String, checked: Boolean, tag: String, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.testTag(tag))
+    }
+}
+
+@Composable
 private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurrent: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var rename by remember { mutableStateOf(false) }
@@ -272,6 +283,58 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
                             Text(mode.detail, color = TextTertiary, fontSize = 11.sp)
                         }
                         if (selected) Text("Active", color = SpotifyGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Content types", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                ProfileToggleRow("Anime", p.allowAnime, "profile_type_anime") { on ->
+                    Profiles.setMediaTypes(context, p.id, on, p.allowMovies, p.allowSeries)
+                }
+                ProfileToggleRow("Movies", p.allowMovies, "profile_type_movies") { on ->
+                    Profiles.setMediaTypes(context, p.id, p.allowAnime, on, p.allowSeries)
+                }
+                ProfileToggleRow("Series", p.allowSeries, "profile_type_series") { on ->
+                    Profiles.setMediaTypes(context, p.id, p.allowAnime, p.allowMovies, on)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (p.preferredLanguages.isEmpty()) "Desired languages (All)" else "Desired languages",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Profiles.DESIRED_LANGUAGES.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { (code, label) ->
+                                val selected = code in p.preferredLanguages
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) SpotifyGreen.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                        .border(1.dp, if (selected) SpotifyGreen else Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            val next = if (selected) p.preferredLanguages - code else p.preferredLanguages + code
+                                            Profiles.setPreferredLanguages(context, p.id, next)
+                                        }
+                                        .padding(vertical = 7.dp, horizontal = 6.dp)
+                                        .testTag("profile_lang_$code"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) SpotifyGreen else TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
                 if (p.id != Profiles.DEFAULT) ActionRow("Delete profile", "profile_delete", danger = true) { confirmDelete = true }

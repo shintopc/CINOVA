@@ -75,6 +75,8 @@ import com.shintopc.cinova.online.OnlineItem
 import com.shintopc.cinova.online.OnlineRepository
 import com.shintopc.cinova.online.OnlineRow
 import com.shintopc.cinova.ui.components.StateMessage
+import com.shintopc.cinova.ui.screens.home.v2.HomeDesignTokens
+import com.shintopc.cinova.ui.screens.home.v2.HomeLayoutSpec
 import com.shintopc.cinova.ui.theme.GlassFill
 import com.shintopc.cinova.ui.theme.OnAccent
 import com.shintopc.cinova.ui.theme.SpotifyGreen
@@ -195,9 +197,10 @@ fun OnlineHomeScreen(
     val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
     val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
     val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
-    val contentMode = remember(allProfiles, currentProfileId) {
-        allProfiles.firstOrNull { it.id == currentProfileId }?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
+    val currentProfile = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }
     }
+    val contentMode = currentProfile?.contentMode ?: com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD
     // 18+ Hues stay out of the feed when 18+ is off or kept private (they are still searchable).
     val providers = remember(engine.generation, engine.usable, adultOn, adultPrivate, contentMode) {
         ExtensionManager.feedProviders(adultOn, adultPrivate, contentMode)
@@ -470,8 +473,17 @@ fun OnlineHomeScreen(
                 val listState = com.shintopc.cinova.ui.components.ScrollMemory.list("online_home:" + (sel ?: ""))
                 if (sel == null) {
                     // DEDUP-1 (owner list 14): one card per title across extensions on "All"; an extension's own page is unfiltered.
-                    val feedReady = remember(ready) {
-                        com.shintopc.cinova.online.TitleDedupe.acrossExtensions(ready).also { out ->
+                    val feedReady = remember(ready, currentProfile) {
+                        val deduped = com.shintopc.cinova.online.TitleDedupe.acrossExtensions(ready)
+                        val pFilter = currentProfile
+                        if (pFilter == null || (pFilter.allowAnime && pFilter.allowMovies && pFilter.allowSeries)) deduped
+                        else deduped.mapNotNull { (api, rows) ->
+                            val filteredRows = rows.mapNotNull { r ->
+                                val items = r.items.filter { pFilter.allowsType(it.type) }
+                                if (items.isEmpty()) null else r.copy(items = items)
+                            }
+                            if (filteredRows.isEmpty()) null else api to filteredRows
+                        }.also { out ->
                             // DEDUP-1 evidence: how many cards the "All" feed dropped as the same title from another extension.
                             val before = ready.sumOf { (_, rows) -> rows.sumOf { it.items.size } }
                             val after = out.sumOf { (_, rows) -> rows.sumOf { it.items.size } }
@@ -583,7 +595,11 @@ fun OnlineHomeScreen(
                     val exploreRows = remember(exploreSnap, exploreLimit) { hueGridRows(exploreSnap.take(exploreLimit)) }
                     val catItems = remember(cats, cat) { cats.firstOrNull { it.first.name == cat }?.second }
                     // GATE-1-RENDER-2: sections join one per frame on open (StagedReveal), flag FEED_STAGED_REVEAL.
-                    LazyColumn(Modifier.fillMaxSize().testTag("online_home_list"), state = listState, contentPadding = PaddingValues(bottom = 160.dp)) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val tvLayout = com.shintopc.cinova.ui.tv.LocalTvMode.current
+                    val spec = remember(maxWidth, maxHeight, tvLayout) { HomeLayoutSpec.from(maxWidth, maxHeight, tvLayout) }
+                    val shelfCardWidth = spec.posterWidth
+                    LazyColumn(Modifier.fillMaxSize().testTag("online_home_list"), state = listState, contentPadding = PaddingValues(bottom = spec.bottomContentPadding)) {
                         val st = com.shintopc.cinova.ui.components.StagedList(this, staged.intValue, late)
                         if (cats.isNotEmpty()) st.item("categories") {
                             CategoryBar(cats, cat, onPick = { cat = it })
@@ -594,20 +610,20 @@ fun OnlineHomeScreen(
                         if (banner.first.isNotEmpty() || resume != null) st.item("hero") {
                             HeroCarousel(banner.first, onPlay = openItem, onInfo = openInfo, resume = resume, onResume = { onOpenTitle(it.toItem()) }, newKeys = banner.second)
                         } else if (loadingNames.isNotEmpty()) st.item("hero_skel") {
-                            com.shintopc.cinova.ui.components.SkeletonBlock(null, HERO_HEIGHT, Modifier.padding(horizontal = 20.dp), RoundedCornerShape(24.dp))
+                            com.shintopc.cinova.ui.components.SkeletonBlock(null, HERO_HEIGHT, Modifier.padding(horizontal = spec.horizontalGutter), HomeDesignTokens.HeroShape)
                         }
                         if (continueItems.isNotEmpty()) st.item("continue") {
-                            ContinueRow(continueItems, onClick = { onOpenTitle(it) }, onSeeAll = onOpenHistory)
+                            ContinueRow(continueItems, onClick = { onOpenTitle(it) }, onSeeAll = onOpenHistory, edgePadding = spec.horizontalGutter)
                         }
                         val saved = bookmarks.filter { b -> providers.any { it.name == b.api } }.distinctBy { it.api + "|" + it.url }
                         // F-09: My List holds listed titles; Favorites get their own shelf (a Favorite can be in both).
                         val mine = saved.filter { it.listed }
                         val favorites = saved.filter { it.favorite }
                         if (mine.isNotEmpty()) st.item("mylist") {
-                            PosterShelf("My List", null, mine.map { it.toItem() }, horizontal = false, onClick = { onOpenTitle(it) }, onSeeAll = onOpenLibrary)
+                            PosterShelf("My List", null, mine.map { it.toItem() }, horizontal = false, onClick = { onOpenTitle(it) }, onSeeAll = onOpenLibrary, cardWidth = shelfCardWidth, edgePadding = spec.horizontalGutter, itemSpacing = spec.shelfItemSpacing)
                         }
                         if (favorites.isNotEmpty()) st.item("favorites") {
-                            PosterShelf("Favorites", null, favorites.map { it.toItem() }, horizontal = false, onClick = { onOpenTitle(it) }, onSeeAll = onOpenLibrary)
+                            PosterShelf("Favorites", null, favorites.map { it.toItem() }, horizontal = false, onClick = { onOpenTitle(it) }, onSeeAll = onOpenLibrary, cardWidth = shelfCardWidth, edgePadding = spec.horizontalGutter, itemSpacing = spec.shelfItemSpacing)
                         }
                         // F-08: one compact entry to the release calendar (kill switch FeatureFlags.UPCOMING).
                         if (onOpenUpcoming != null && upcomingOn) st.item("upcoming_entry") {
@@ -615,10 +631,10 @@ fun OnlineHomeScreen(
                             UpcomingBanner(onOpenUpcoming, onSearch = { q -> OnlineSearchPending.query = q; onOpenSearch() })
                         }
                         if (picks.isNotEmpty()) st.item("feed_label") {
-                            PosterShelf("Fresh from your sources", "Mixed from ${ready.size} of ${providers.size} sources", picks, horizontal = false, onClick = openInfo, onSeeAll = null)
+                            PosterShelf("Fresh from your sources", "Mixed from ${ready.size} of ${providers.size} sources", picks, horizontal = false, onClick = openInfo, onSeeAll = null, cardWidth = shelfCardWidth, edgePadding = spec.horizontalGutter, itemSpacing = spec.shelfItemSpacing)
                         }
                         if (latest.isNotEmpty()) st.item("latest") {
-                            PosterShelf("Latest episodes", "New from ${ready.count { (_, rows) -> rows.any { YumixFeed.isLatestRow(it.title) } }} extension(s)", latest, horizontal = false, onClick = openInfo, onSeeAll = null)
+                            PosterShelf("Latest episodes", "New from ${ready.count { (_, rows) -> rows.any { YumixFeed.isLatestRow(it.title) } }} extension(s)", latest, horizontal = false, onClick = openInfo, onSeeAll = null, cardWidth = shelfCardWidth, edgePadding = spec.horizontalGutter, itemSpacing = spec.shelfItemSpacing)
                         }
                         groups.forEach { g ->
                             // Round 2, order 4: no "extension name + View" header between sections; the
@@ -628,6 +644,7 @@ fun OnlineHomeScreen(
                                     PosterShelf(
                                         row.title, subtitle = g.name, items = row.items, horizontal = row.horizontal,
                                         onClick = openInfo, onSeeAll = if (row.pageData != null) ({ onOpenRow(row) }) else ({ selected = g.name }),
+                                        cardWidth = shelfCardWidth, edgePadding = spec.horizontalGutter, itemSpacing = spec.shelfItemSpacing,
                                     )
                                 }
                             }
@@ -663,6 +680,7 @@ fun OnlineHomeScreen(
                             SearchOnlyCard(YumixFeed.searchOnlyLabel(searchOnly.map { it.name }), onOpenSearch)
                         }
                         }
+                    }
                     }
                 } else {
                     val name: String = sel

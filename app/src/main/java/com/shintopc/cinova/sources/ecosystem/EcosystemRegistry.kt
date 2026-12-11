@@ -90,7 +90,11 @@ object EcosystemRegistry {
         val storeName: String get() = key.replace(':', '_')
     }
 
-    data class State(val repos: List<Repo> = emptyList(), val installed: List<Installed> = emptyList())
+    data class State(
+        val repos: List<Repo> = emptyList(),
+        val installed: List<Installed> = emptyList(),
+        val disabledRepos: Set<String> = emptySet(),
+    )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -208,6 +212,42 @@ object EcosystemRegistry {
         }
     }
 
+    private fun normalizeRepoUrl(url: String): String = url.trim().trimEnd('/').lowercase()
+
+    fun isRepoEnabled(url: String): Boolean = normalizeRepoUrl(url) !in _state.value.disabledRepos
+
+    fun isEcosystemEnabled(eco: SourceHub.Ecosystem): Boolean {
+        val urls = (_state.value.repos.filter { it.ecosystem == eco }.map { it.url } +
+            _state.value.installed.filter { it.ecosystem == eco }.map { it.repoUrl })
+            .map(::normalizeRepoUrl)
+            .distinct()
+        if (urls.isEmpty()) return true
+        return urls.any { it !in _state.value.disabledRepos }
+    }
+
+    fun setEcosystemEnabled(context: Context, eco: SourceHub.Ecosystem, enabled: Boolean) {
+        val urls = (_state.value.repos.filter { it.ecosystem == eco }.map { it.url } +
+            _state.value.installed.filter { it.ecosystem == eco }.map { it.repoUrl })
+            .map(::normalizeRepoUrl)
+            .toSet()
+        change(context) { s ->
+            val next = if (enabled) s.disabledRepos - urls else s.disabledRepos + urls
+            s.copy(disabledRepos = next)
+        }
+        publish(context)
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
+    }
+
+    fun setRepoEnabled(context: Context, url: String, enabled: Boolean) {
+        val key = normalizeRepoUrl(url)
+        change(context) { s ->
+            val next = if (enabled) s.disabledRepos - key else s.disabledRepos + key
+            s.copy(disabledRepos = next)
+        }
+        publish(context)
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
+    }
+
     fun removeRepo(context: Context, url: String) {
         val kept = SCOPE.release(context, SCOPE.SCRIPT_REPOS, url)
         change(context) { s ->
@@ -300,7 +340,9 @@ object EcosystemRegistry {
             val adapter = adapters[eco]
             val apis = if (adapter == null || !FeatureFlags.on(c, adapter.flag)) emptyList() else {
                 val taken = HashSet<String>()
-                _state.value.installed.filter { it.ecosystem == eco }.mapNotNull { p ->
+                _state.value.installed.filter {
+                    it.ecosystem == eco && normalizeRepoUrl(it.repoUrl) !in _state.value.disabledRepos
+                }.mapNotNull { p ->
                     runCatching {
                         check(intact(c, p)) { "code changed on disk" }
                         if (eco == SourceHub.Ecosystem.NUVIO) NuvioAdapter.problemOf(p)?.let { problems[p.key] = it }
@@ -354,6 +396,7 @@ object EcosystemRegistry {
                 put("extra", p.extra)
             }
         }))
+        put("disabledRepos", JsonArray(s.disabledRepos.map { JsonPrimitive(it) }))
     }
 
     internal fun decode(o: JsonObject): State {
@@ -370,7 +413,8 @@ object EcosystemRegistry {
                 p["extra"] as? JsonObject ?: JsonObject(emptyMap()),
             )
         }
-        return State(repos, installed)
+        val disabledRepos = (o["disabledRepos"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+        return State(repos, installed, disabledRepos)
     }
 
     // endregion

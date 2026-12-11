@@ -116,6 +116,7 @@ object StremioAddons {
         if (started) return
         started = true
         appContext = context.applicationContext
+        _enabled.value = appContext.getSharedPreferences("stremio_addons_prefs", Context.MODE_PRIVATE).getBoolean("enabled", true)
         scope.launch {
             // F-19-EXT-2: only this profile's add-ons are loaded; a removed profile's are dropped.
             val (saved, _, gone) = SCOPE.splitAll(appContext, SCOPE.STREMIO, savedUrls(appContext)) { it }
@@ -156,7 +157,22 @@ object StremioAddons {
         publish()
     }
 
+    private val _enabled = MutableStateFlow(true)
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    fun setAllEnabled(context: Context, on: Boolean) {
+        val c = context.applicationContext
+        _enabled.value = on
+        c.getSharedPreferences("stremio_addons_prefs", Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
+        publish()
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
+    }
+
     private fun publish() {
+        if (!_enabled.value) {
+            SourceHub.publishVideo("stremio", SourceHub.Ecosystem.STREMIO, emptyList())
+            return
+        }
         val taken = HashSet<String>()
         val apis = _addons.value.filter { a -> a.catalogs.isNotEmpty() && a.resources.any { it.name == "catalog" } }
             .map { StremioProvider(it, SourceHub.uniqueName(it.name, null, taken).also(taken::add)) }

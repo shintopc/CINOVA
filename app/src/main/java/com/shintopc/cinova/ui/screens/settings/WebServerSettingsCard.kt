@@ -354,6 +354,33 @@ fun WebServerSettingsCard() {
             onCheckedChange = { WebServerSettings.setAllowLocalLibrary(context, it) },
             testTag = "toggle_web_local_library",
         )
+
+        SettingsDivider()
+        val tmdbSaved by com.shintopc.cinova.online.OnlineSettings.tmdbKey.collectAsState()
+        LaunchedEffect(context) { com.shintopc.cinova.online.OnlineSettings.init(context) }
+        var tmdbInput by remember(tmdbSaved) { mutableStateOf(tmdbSaved) }
+        Text("TMDB Discovery API Key / Token", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Powers TMDB Home Discovery, language shelves, and genres. Stored encrypted on this device; never sent to browsers.",
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = tmdbInput,
+                onValueChange = { tmdbInput = it },
+                label = { Text("TMDB v3 API key or v4 Read Token") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = {
+                com.shintopc.cinova.online.OnlineSettings.setTmdbKey(context, tmdbInput)
+                Toast.makeText(context, if (tmdbInput.isBlank()) "TMDB key cleared" else "TMDB key saved", Toast.LENGTH_SHORT).show()
+            }) {
+                Text("Save")
+            }
+        }
     }
 
     if (showQrDialog && qrBitmap != null) {

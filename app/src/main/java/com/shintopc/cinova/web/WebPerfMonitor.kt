@@ -41,7 +41,7 @@ object WebPerfMonitor {
             records.pollFirst()
         }
         if (durationMs >= 100L) {
-            Log.d(TAG, "$stage took ${durationMs}ms ${if (detail.isNotEmpty()) "($detail)" else ""}")
+            runCatching { Log.d(TAG, "$stage took ${durationMs}ms ${if (detail.isNotEmpty()) "($detail)" else ""}") }
         }
     }
 

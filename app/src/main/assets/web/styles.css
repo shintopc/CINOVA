@@ -249,3 +249,34 @@ body.tv-mode .poster-grid { grid-template-columns: repeat(auto-fill, minmax(195p
 body.tv-mode .row-strip { grid-auto-columns: 200px; gap: 18px; }
 body.tv-mode .btn { padding: 12px 20px; font-size: 1rem; }
 body.tv-mode :focus-visible { outline: 4px solid var(--gold); outline-offset: 4px; }
+
+/* Hybrid Discovery, Genres, Filters & Attribution */
+.filter-bar {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  background: var(--surface); border: 1px solid var(--outline); border-radius: 14px;
+  padding: 12px 14px; margin-bottom: 18px;
+}
+.genre-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px;
+}
+.genre-card {
+  background: var(--surface-elevated); border: 1px solid var(--outline); border-radius: 12px;
+  padding: 14px 16px; color: var(--text); font-weight: 600; font-size: 0.92rem; cursor: pointer;
+  text-align: left; transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.genre-card:hover, .genre-card:focus-visible { border-color: var(--gold); transform: translateY(-2px); }
+.tab-row { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab-btn {
+  background: var(--surface-elevated); color: var(--text-secondary); border: 1px solid var(--outline);
+  border-radius: 10px; padding: 9px 16px; font-weight: 600; cursor: pointer;
+}
+.tab-btn.active { background: var(--crimson); color: #fff; border-color: var(--crimson); }
+.tmdb-footer {
+  padding: 16px 24px 28px; text-align: center; font-size: 0.8rem; color: var(--text-tertiary);
+  border-top: 1px solid var(--outline); margin-top: 24px;
+}
+.skeleton-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(156px, 172px); gap: 14px; overflow: hidden; }
+.skeleton-card {
+  height: 240px; border-radius: var(--radius); background: var(--surface-elevated);
+  border: 1px solid var(--outline); opacity: 0.55;
+}

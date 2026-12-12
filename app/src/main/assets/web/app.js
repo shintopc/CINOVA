@@ -19,7 +19,11 @@
     progressTimer: null,
     reconnectTimer: null,
     homeRequestId: 0,
+    tmdbRequestId: 0,
     activeLinksContext: null,
+    activeTmdbSourceContext: null,
+    searchTab: 'tmdb',
+    genreFilter: { mediaType: 'movie', genre: '', language: 'all', year: '', minRating: '', sortBy: 'popularity.desc', page: 1 },
   };
 
   window.__cinovaPerf = window.__cinovaPerf || { home: {}, playback: {} };
@@ -174,6 +178,21 @@
         if (ctx && p.api === ctx.detail.api && p.data === ctx.targetData) {
           renderLinksList(ctx.detail, ctx.episode, p, msg.type === 'links_done');
         }
+      } else if (msg.type === 'tmdb_section' && state.view === 'home') {
+        const p = msg.payload || {};
+        if (p.requestId === state.tmdbRequestId && p.key && p.data) {
+          renderTmdbSectionRow(p.key, p.data);
+        }
+      } else if (msg.type === 'tmdb_home_done' && state.view === 'home') {
+        const p = msg.payload || {};
+        if (p.requestId === state.tmdbRequestId) {
+          window.__cinovaPerf.home.fullMs = Math.round(performance.now() - (window.__cinovaPerf.home.start || performance.now()));
+        }
+      } else if ((msg.type === 'sources_update' || msg.type === 'sources_done') && state.view === 'tmdb_detail') {
+        const p = msg.payload || {};
+        if (state.activeTmdbSourceContext) {
+          renderTmdbSources(state.activeTmdbSourceContext, p, msg.type === 'sources_done');
+        }
       }
     };
 
@@ -241,10 +260,12 @@
     if (push) window.location.hash = `#${view}`;
     switch (view) {
       case 'home': loadHome(); break;
+      case 'genres': loadGenresView(); break;
       case 'search': renderSearchPage(); break;
       case 'watchlist': loadWatchlist(); break;
       case 'history': loadHistory(); break;
       case 'library': loadLibrary(); break;
+      case 'sources': loadExtensionHome(); break;
       case 'extensions': loadExtensions(); break;
       case 'profiles': loadProfiles(); break;
       case 'settings': loadSettings(); break;
@@ -254,11 +275,17 @@
 
   function renderPosterCard(item, opts = {}) {
     const progress = opts.fraction > 0 ? `<div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100, Math.round(opts.fraction * 100))}%"></div></div>` : '';
-    const sub = opts.sub || [item.type, item.quality, item.api].filter(Boolean).join(' · ');
+    const isTmdb = item.tmdbId != null;
+    const sub = opts.sub || (isTmdb
+      ? [item.year, item.score ? `★ ${Number(item.score).toFixed(1)}` : null, item.originalLanguage?.toUpperCase()].filter(Boolean).join(' · ')
+      : [item.type, item.quality, item.api].filter(Boolean).join(' · '));
     const poster = item.posterUrl ? `<img class="card-poster ${opts.wide ? 'card-poster-wide' : ''}" src="${esc(item.posterUrl)}" alt="${esc(item.name)}" loading="lazy" />`
-      : `<div class="card-poster ${opts.wide ? 'card-poster-wide' : ''}"></div>`;
+      : `<div class="card-poster ${opts.wide ? 'card-poster-wide' : ''}" style="display:flex;align-items:center;justify-content:center;color:var(--text-tertiary);font-size:0.75rem;padding:8px;text-align:center;">${esc(item.name)}</div>`;
+    const attrs = isTmdb
+      ? `data-tmdb-id="${esc(item.tmdbId)}" data-media-type="${esc(item.mediaType || 'movie')}"`
+      : `data-api="${esc(item.api)}" data-url="${esc(item.url)}"`;
     return `
-      <button class="card" data-api="${esc(item.api)}" data-url="${esc(item.url)}" data-name="${esc(item.name)}">
+      <button class="card" ${attrs} data-name="${esc(item.name)}">
         ${poster}
         <div class="card-body">
           <div class="card-title">${esc(item.name)}</div>
@@ -272,6 +299,9 @@
   function bindPosterClicks(container) {
     container.querySelectorAll('.card[data-api][data-url]').forEach((el) => {
       el.addEventListener('click', () => openDetail(el.dataset.api, el.dataset.url));
+    });
+    container.querySelectorAll('.card[data-tmdb-id]').forEach((el) => {
+      el.addEventListener('click', () => openTmdbDetail(el.dataset.mediaType || 'movie', el.dataset.tmdbId));
     });
   }
 
@@ -324,12 +354,444 @@
     });
   }
 
+  function renderTmdbSectionRow(key, data) {
+    const slot = document.getElementById(`tmdb-sec-${key}`);
+    if (!slot) return;
+    const items = data.items || [];
+    if (!items.length) {
+      slot.innerHTML = '';
+      return;
+    }
+    if (!window.__cinovaPerf.home.firstContentMs && window.__cinovaPerf.home.start) {
+      window.__cinovaPerf.home.firstContentMs = Math.round(performance.now() - window.__cinovaPerf.home.start);
+    }
+    let html = `
+      <div class="section-header">
+        <h2 class="section-title">${esc(data.title || key)}</h2>
+        <button class="btn btn-ghost btn-sm tmdb-view-all-btn" data-key="${esc(key)}" data-title="${esc(data.title || key)}">See More →</button>
+      </div>
+      <div class="row-strip">
+    `;
+    for (const item of items) html += renderPosterCard(item);
+    html += `</div>`;
+    slot.innerHTML = html;
+    bindPosterClicks(slot);
+    slot.querySelector('.tmdb-view-all-btn')?.addEventListener('click', (e) => {
+      openTmdbSection(e.currentTarget.dataset.key, e.currentTarget.dataset.title);
+    });
+  }
+
   async function loadHome(refresh = false) {
     const main = $('main-content');
     const fetchSeq = (state.homeFetchSeq = (state.homeFetchSeq || 0) + 1);
     window.__cinovaPerf.home = { start: performance.now(), firstContentMs: 0, fullMs: 0 };
+    main.innerHTML = `<p class="muted">Loading CINOVA Discovery…</p>`;
+
+    try {
+      const qs = refresh ? '?refresh=true' : '';
+      const data = await api(`/api/v1/tmdb/home${qs}`);
+      if (fetchSeq !== state.homeFetchSeq) return;
+
+      state.tmdbRequestId = data.requestId || 0;
+      let html = '';
+
+      if (!data.tmdbConfigured) {
+        html += `
+          <div class="panel" style="border-color:var(--gold);">
+            <strong>Enable TMDB Discovery</strong>
+            <div class="muted">Enter your TMDB v3 API key or v4 Read Access Token (stored encrypted on your Android device, never exposed to browsers).</div>
+            <form id="inline-tmdb-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="inline-tmdb-key" type="password" placeholder="TMDB API Key or Read Access Token" style="flex:1;min-width:240px;" required />
+              <button type="submit" class="btn btn-primary">Save & Load Home</button>
+              <button type="button" class="btn btn-secondary" id="goto-sources-btn">Browse Extension Sources</button>
+            </form>
+          </div>
+        `;
+      } else {
+        html += `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px;"><button class="btn btn-ghost btn-sm" id="tmdb-refresh-btn">Refresh Discovery</button></div>`;
+      }
+
+      // 1. Continue Watching
+      if (data.continueWatching?.length) {
+        html += `<div class="section-header"><h2 class="section-title">Continue Watching</h2></div><div class="row-strip">`;
+        for (const e of data.continueWatching) {
+          html += renderPosterCard(e, { fraction: e.fraction, sub: e.episodeLabel || e.api });
+        }
+        html += `</div>`;
+      }
+
+      // 2. Watchlist
+      if (data.watchlist?.length) {
+        html += `<div class="section-header"><h2 class="section-title">Watchlist</h2></div><div class="row-strip">`;
+        for (const b of data.watchlist) {
+          html += renderPosterCard(b, { sub: b.statusLabel || b.api });
+        }
+        html += `</div>`;
+      }
+
+      // 3..14 TMDB Sections in exact order
+      for (const sec of (data.sections || [])) {
+        html += `<div id="tmdb-sec-${esc(sec.key)}">`;
+        if (data.tmdbConfigured && !data.cachedSections?.[sec.key]) {
+          html += `<div class="section-header"><h2 class="section-title">${esc(sec.title)}</h2></div><div class="skeleton-row"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>`;
+        }
+        html += `</div>`;
+      }
+
+      // 15. Browse by Genre
+      html += `<div class="section-header"><h2 class="section-title">Browse by Genre</h2><button class="btn btn-ghost btn-sm" id="open-genres-btn">All Filters →</button></div><div id="home-genres-grid" class="genre-grid"></div>`;
+
+      main.innerHTML = html;
+      bindPosterClicks(main);
+
+      if (data.cachedSections) {
+        for (const [k, v] of Object.entries(data.cachedSections)) {
+          renderTmdbSectionRow(k, v);
+        }
+      }
+
+      $('inline-tmdb-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const key = $('inline-tmdb-key').value.trim();
+        if (!key) return;
+        await api('/api/v1/settings', { method: 'PATCH', body: { tmdbKey: key } });
+        toast('TMDB key saved');
+        loadHome(true);
+      });
+      $('goto-sources-btn')?.addEventListener('click', () => navigate('sources'));
+      $('tmdb-refresh-btn')?.addEventListener('click', () => loadHome(true));
+      $('open-genres-btn')?.addEventListener('click', () => navigate('genres'));
+
+      if (data.tmdbConfigured) {
+        api('/api/v1/tmdb/genres?mediaType=movie').then((gRes) => {
+          const grid = $('home-genres-grid');
+          if (!grid) return;
+          grid.innerHTML = (gRes.genres || []).map((g) => `<button class="genre-card" data-gid="${g.id}">${esc(g.name)}</button>`).join('');
+          grid.querySelectorAll('.genre-card').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.genreFilter = { ...state.genreFilter, mediaType: 'movie', genre: btn.dataset.gid, page: 1 };
+              navigate('genres');
+            });
+          });
+        }).catch(() => {});
+
+        // Fallback if WebSocket isn't connected: fetch sections via REST sequentially
+        if (!state.ws || state.ws.readyState !== 1) {
+          for (const sec of (data.sections || [])) {
+            if (fetchSeq !== state.homeFetchSeq) break;
+            if (data.cachedSections?.[sec.key]) continue;
+            try {
+              const secData = await api(`/api/v1/tmdb/section?key=${encodeURIComponent(sec.key)}&page=1`);
+              if (fetchSeq === state.homeFetchSeq) renderTmdbSectionRow(sec.key, secData);
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (e) {
+      if (fetchSeq === state.homeFetchSeq) {
+        main.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
+      }
+    }
+  }
+
+  async function openTmdbSection(key, title, page = 1) {
+    state.view = 'tmdb_section';
+    const main = $('main-content');
+    main.innerHTML = `<p class="muted">Loading ${esc(title)}…</p>`;
+    try {
+      const data = await api(`/api/v1/tmdb/section?key=${encodeURIComponent(key)}&page=${page}`);
+      let html = `
+        <div class="section-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <button class="btn btn-ghost btn-sm" id="sec-back-btn">← Home</button>
+            <h2 class="section-title">${esc(data.title || title)} (Page ${data.page})</h2>
+          </div>
+          <div style="display:flex;gap:8px;">
+            ${data.page > 1 ? `<button class="btn btn-secondary btn-sm" id="sec-prev-btn">Previous</button>` : ''}
+            ${data.hasNext ? `<button class="btn btn-primary btn-sm" id="sec-next-btn">Next Page</button>` : ''}
+          </div>
+        </div>
+        <div class="poster-grid">${(data.items || []).map((i) => renderPosterCard(i)).join('')}</div>
+      `;
+      main.innerHTML = html;
+      bindPosterClicks(main);
+      $('sec-back-btn').addEventListener('click', () => navigate('home'));
+      $('sec-prev-btn')?.addEventListener('click', () => openTmdbSection(key, title, page - 1));
+      $('sec-next-btn')?.addEventListener('click', () => openTmdbSection(key, title, page + 1));
+    } catch (e) {
+      main.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
+    }
+  }
+
+  async function loadGenresView() {
+    const main = $('main-content');
+    const f = state.genreFilter;
+    main.innerHTML = `<p class="muted">Loading genres & discovery…</p>`;
+    try {
+      const gRes = await api(`/api/v1/tmdb/genres?mediaType=${encodeURIComponent(f.mediaType)}`);
+      const genres = gRes.genres || [];
+      const qs = new URLSearchParams({
+        mediaType: f.mediaType,
+        sortBy: f.sortBy,
+        page: String(f.page),
+      });
+      if (f.genre) qs.set('genre', f.genre);
+      if (f.language && f.language !== 'all') qs.set('language', f.language);
+      if (f.year) qs.set('year', f.year);
+      if (f.minRating) qs.set('minRating', f.minRating);
+
+      const disc = await api(`/api/v1/tmdb/discover?${qs.toString()}`);
+
+      let html = `
+        <div class="section-header"><h2 class="section-title">Browse by Genre</h2></div>
+        <div class="filter-bar">
+          <select id="gf-media">
+            <option value="movie" ${f.mediaType === 'movie' ? 'selected' : ''}>Movies</option>
+            <option value="tv" ${f.mediaType === 'tv' ? 'selected' : ''}>TV Shows</option>
+          </select>
+          <select id="gf-genre">
+            <option value="">All Genres</option>
+            ${genres.map((g) => `<option value="${g.id}" ${String(f.genre) === String(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+          </select>
+          <select id="gf-lang">
+            <option value="all" ${f.language === 'all' ? 'selected' : ''}>All Languages</option>
+            <option value="en" ${f.language === 'en' ? 'selected' : ''}>English</option>
+            <option value="hi" ${f.language === 'hi' ? 'selected' : ''}>Hindi</option>
+            <option value="ml" ${f.language === 'ml' ? 'selected' : ''}>Malayalam</option>
+            <option value="ta" ${f.language === 'ta' ? 'selected' : ''}>Tamil</option>
+          </select>
+          <input id="gf-year" type="text" inputmode="numeric" placeholder="Year (e.g. 2025)" value="${esc(f.year)}" style="width:130px;" />
+          <select id="gf-rating">
+            <option value="" ${!f.minRating ? 'selected' : ''}>Any Rating</option>
+            <option value="6" ${f.minRating === '6' ? 'selected' : ''}>6.0+</option>
+            <option value="7" ${f.minRating === '7' ? 'selected' : ''}>7.0+</option>
+            <option value="8" ${f.minRating === '8' ? 'selected' : ''}>8.0+</option>
+          </select>
+          <select id="gf-sort">
+            <option value="popularity.desc" ${f.sortBy === 'popularity.desc' ? 'selected' : ''}>Popularity</option>
+            <option value="vote_average.desc" ${f.sortBy === 'vote_average.desc' ? 'selected' : ''}>Top Rated</option>
+            <option value="release_date" ${f.sortBy === 'release_date' ? 'selected' : ''}>Release Date</option>
+          </select>
+          <button id="gf-apply" class="btn btn-primary btn-sm">Apply</button>
+        </div>
+        <div class="poster-grid">${(disc.items || []).map((i) => renderPosterCard(i)).join('')}</div>
+        <div style="display:flex;justify-content:center;gap:12px;margin-top:20px;">
+          ${disc.page > 1 ? `<button class="btn btn-secondary" id="gf-prev">Previous</button>` : ''}
+          ${disc.hasNext ? `<button class="btn btn-primary" id="gf-next">Next Page</button>` : ''}
+        </div>
+      `;
+      main.innerHTML = html;
+      bindPosterClicks(main);
+
+      const applyFilters = (nextPage = 1) => {
+        state.genreFilter = {
+          mediaType: $('gf-media').value,
+          genre: $('gf-genre').value,
+          language: $('gf-lang').value,
+          year: $('gf-year').value.trim(),
+          minRating: $('gf-rating').value,
+          sortBy: $('gf-sort').value,
+          page: nextPage,
+        };
+        loadGenresView();
+      };
+      $('gf-apply').addEventListener('click', () => applyFilters(1));
+      $('gf-media').addEventListener('change', () => { state.genreFilter.genre = ''; applyFilters(1); });
+      $('gf-prev')?.addEventListener('click', () => applyFilters(f.page - 1));
+      $('gf-next')?.addEventListener('click', () => applyFilters(f.page + 1));
+    } catch (e) {
+      main.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
+    }
+  }
+
+  async function openTmdbDetail(mediaType, id) {
+    state.view = 'tmdb_detail';
+    state.activeTmdbSourceContext = null;
+    const main = $('main-content');
+    main.innerHTML = `<p class="muted">Loading title details…</p>`;
+    try {
+      const d = await api(`/api/v1/tmdb/detail?mediaType=${encodeURIComponent(mediaType)}&id=${encodeURIComponent(id)}`);
+      const pills = [
+        mediaType === 'tv' ? 'TV Series' : 'Movie',
+        d.releaseDate,
+        d.runtimeMin ? `${d.runtimeMin} min` : null,
+        d.score ? `★ ${Number(d.score).toFixed(1)}` : null,
+        d.originalLanguage?.toUpperCase(),
+      ].filter(Boolean).map((p) => `<span class="meta-pill">${esc(p)}</span>`).join('');
+      const genres = (d.genres || []).map((g) => `<span class="meta-pill">${esc(g)}</span>`).join('');
+      const seasons = d.seasons || [];
+
+      let html = `
+        <div style="margin-bottom:14px;"><button class="btn btn-ghost btn-sm" id="tmdb-back-btn">← Back</button></div>
+        <div class="detail-hero">
+          ${d.posterUrl ? `<img class="detail-poster" src="${esc(d.posterUrl)}" alt="${esc(d.name)}" />` : ''}
+          <div class="detail-info">
+            <h1>${esc(d.name)}</h1>
+            <div class="meta-pills">${pills}</div>
+            <p>${esc(d.overview || 'No synopsis available.')}</p>
+            <div class="meta-pills">${genres}</div>
+            <div class="detail-actions">
+              ${mediaType === 'movie' ? `<button class="btn btn-primary" id="tmdb-find-sources-btn">▶ Find Sources / Play</button>` : ''}
+              <button class="btn btn-secondary" id="tmdb-manual-search-btn">Manual Source Search</button>
+            </div>
+          </div>
+        </div>
+        <div id="tmdb-sources-section"></div>
+      `;
+
+      if (mediaType === 'tv' && seasons.length) {
+        html += `<div class="section-header"><h2 class="section-title">Seasons</h2></div><div class="chip-row" id="tmdb-season-chips">`;
+        seasons.forEach((s, idx) => {
+          html += `<button class="chip ${idx === 0 ? 'active' : ''}" data-season="${s.seasonNumber}">${esc(s.name)}</button>`;
+        });
+        html += `</div><div id="tmdb-episodes-grid" class="episode-grid"></div>`;
+      }
+
+      if (d.recommendations?.length) {
+        html += `<div class="section-header"><h2 class="section-title">More like this</h2></div><div class="row-strip">${d.recommendations.map((r) => renderPosterCard(r)).join('')}</div>`;
+      }
+
+      main.innerHTML = html;
+      bindPosterClicks(main);
+
+      $('tmdb-back-btn').addEventListener('click', () => navigate('home'));
+      $('tmdb-find-sources-btn')?.addEventListener('click', () => findSourcesForTmdb(d, null));
+      $('tmdb-manual-search-btn').addEventListener('click', () => {
+        state.searchQuery = d.name;
+        state.searchTab = 'sources';
+        navigate('search');
+      });
+
+      if (mediaType === 'tv' && seasons.length) {
+        const loadSeason = async (sNum) => {
+          const grid = $('tmdb-episodes-grid');
+          grid.innerHTML = `<p class="muted">Loading episodes…</p>`;
+          try {
+            const sData = await api(`/api/v1/tmdb/season?id=${encodeURIComponent(id)}&season=${sNum}`);
+            grid.innerHTML = (sData.episodes || []).map((ep) => `
+              <button class="episode-card tmdb-ep-btn" data-season="${ep.season}" data-ep="${ep.episode}" data-label="${esc(ep.label)}">
+                <strong>${esc(ep.label)}</strong>
+                ${ep.airDate ? `<span class="muted">${esc(ep.airDate)}</span>` : ''}
+              </button>
+            `).join('');
+            grid.querySelectorAll('.tmdb-ep-btn').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                findSourcesForTmdb(d, {
+                  season: Number(btn.dataset.season),
+                  episode: Number(btn.dataset.ep),
+                  label: btn.dataset.label,
+                });
+              });
+            });
+          } catch (err) {
+            grid.innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`;
+          }
+        };
+        loadSeason(seasons[0].seasonNumber);
+        main.querySelectorAll('#tmdb-season-chips .chip').forEach((c) => {
+          c.addEventListener('click', () => {
+            main.querySelectorAll('#tmdb-season-chips .chip').forEach((x) => x.classList.remove('active'));
+            c.classList.add('active');
+            loadSeason(Number(c.dataset.season));
+          });
+        });
+      }
+    } catch (e) {
+      main.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
+    }
+  }
+
+  function findSourcesForTmdb(detail, episode) {
+    const sec = $('tmdb-sources-section');
+    state.activeTmdbSourceContext = { detail, episode };
+    const label = episode ? `${detail.name} (${episode.label})` : detail.name;
+    sec.innerHTML = `<div class="section-header"><h2 class="section-title">Searching CINOVA extensions for "${esc(label)}"…</h2></div>`;
+    if (!state.ws || state.ws.readyState !== 1) {
+      sec.innerHTML = `<div class="alert alert-error">WebSocket not connected. Use Manual Source Search to browse extension results.</div>`;
+      return;
+    }
+    state.ws.send(JSON.stringify({
+      type: 'find_sources',
+      title: detail.name,
+      originalTitle: detail.originalTitle,
+      year: detail.year,
+      mediaType: detail.mediaType,
+      season: episode?.season || null,
+      episode: episode?.episode || null,
+      token: state.token,
+    }));
+  }
+
+  function renderTmdbSources(ctx, payload, done) {
+    const sec = $('tmdb-sources-section');
+    if (!sec) return;
+    const links = payload.links || [];
+    const prog = `(${payload.searchedProviders || 0}/${payload.totalProviders || 0} providers)`;
+    if (!links.length) {
+      sec.innerHTML = done
+        ? `<div class="alert alert-info">No automatic extension match found ${esc(prog)}. Try <strong>Manual Source Search</strong> above.</div>`
+        : `<div class="section-header"><h2 class="section-title">Searching CINOVA extensions… ${esc(prog)}</h2></div>`;
+      return;
+    }
+    let html = `<div class="section-header"><h2 class="section-title">Available Sources (${links.length}) ${done ? '' : esc(prog)}</h2></div><div class="link-list">`;
+    links.forEach((l, i) => {
+      html += `
+        <div class="link-row">
+          <div>
+            <strong>${esc(l.name || l.source)}</strong>
+            <div class="muted">${esc([l.api, l.qualityLabel, l.formatLabel, l.source].filter(Boolean).join(' · '))}</div>
+          </div>
+          <button class="btn btn-primary btn-sm tmdb-play-src-btn" data-idx="${i}">Play in Browser</button>
+        </div>
+      `;
+    });
+    html += `</div>`;
+    sec.innerHTML = html;
+
+    sec.querySelectorAll('.tmdb-play-src-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const l = links[Number(btn.dataset.idx)];
+        btn.disabled = true;
+        btn.textContent = 'Starting…';
+        try {
+          const title = ctx.episode ? `${ctx.detail.name} — ${ctx.episode.label}` : ctx.detail.name;
+          const resolved = await api('/api/v1/playback/resolve', {
+            method: 'POST',
+            body: {
+              api: l.api,
+              data: l.data,
+              title,
+              linkIndex: l.index,
+              poster: ctx.detail.posterUrl,
+            },
+          });
+          if (!resolved.playable) {
+            toast(resolved.unsupportedReason || 'Unsupported stream in browser');
+          } else {
+            openVideoPlayer({
+              title,
+              meta: `${l.api} · ${resolved.format.toUpperCase()}`,
+              proxyUrl: resolved.proxyUrl,
+              format: resolved.format,
+              subtitles: resolved.subtitles || payload.subtitles || [],
+            });
+          }
+        } catch (err) {
+          toast(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Play in Browser';
+        }
+      });
+    });
+  }
+
+  async function loadExtensionHome(refresh = false) {
+    const main = $('main-content');
+    const fetchSeq = (state.homeFetchSeq = (state.homeFetchSeq || 0) + 1);
+    window.__cinovaPerf.home = { start: performance.now(), firstContentMs: 0, fullMs: 0 };
     if (!main.querySelector('#home-rows-container')) {
-      main.innerHTML = `<p class="muted">Loading CINOVA home…</p>`;
+      main.innerHTML = `<p class="muted">Loading extension sources…</p>`;
     }
     try {
       const qs = new URLSearchParams();
@@ -342,7 +804,7 @@
       state.homeRequestId = data.requestId || 0;
       state.activeProvider = data.activeProvider || '';
 
-      let html = '';
+      let html = `<div class="section-header"><h2 class="section-title">Extension Sources</h2></div>`;
       if (data.providers?.length) {
         html += `<div class="chip-row" id="provider-chips">`;
         for (const p of data.providers) {
@@ -354,22 +816,6 @@
         html += `<div class="alert alert-info">No video extensions enabled yet. Open <strong>Extensions</strong> to enable or sync a repository.</div>`;
       }
 
-      if (data.continueWatching?.length) {
-        html += `<div class="section-header"><h2 class="section-title">Continue Watching</h2></div><div class="row-strip">`;
-        for (const e of data.continueWatching) {
-          html += renderPosterCard(e, { fraction: e.fraction, sub: e.episodeLabel || e.api });
-        }
-        html += `</div>`;
-      }
-
-      if (data.watchlist?.length) {
-        html += `<div class="section-header"><h2 class="section-title">Watchlist</h2></div><div class="row-strip">`;
-        for (const b of data.watchlist) {
-          html += renderPosterCard(b, { sub: b.statusLabel || b.api });
-        }
-        html += `</div>`;
-      }
-
       html += `<div id="home-loading-status" class="muted" style="margin:8px 0;">${data.loading ? `Loading ${esc(state.activeProvider)} rows…` : ''}</div>`;
       html += `<div id="home-rows-container"></div>`;
 
@@ -378,17 +824,14 @@
       if (data.rows?.length) {
         renderHomeRows(data.rows);
       }
-      if (!data.loading) {
-        window.__cinovaPerf.home.fullMs = Math.round(performance.now() - window.__cinovaPerf.home.start);
-      }
 
       main.querySelectorAll('#provider-chips .chip[data-provider]').forEach((c) => {
         c.addEventListener('click', () => {
           state.activeProvider = c.dataset.provider;
-          loadHome(false);
+          loadExtensionHome(false);
         });
       });
-      $('home-refresh-btn')?.addEventListener('click', () => loadHome(true));
+      $('home-refresh-btn')?.addEventListener('click', () => loadExtensionHome(true));
     } catch (e) {
       if (fetchSeq === state.homeFetchSeq) {
         main.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
@@ -398,14 +841,30 @@
 
   function renderSearchPage() {
     const main = $('main-content');
+    const isTmdb = state.searchTab !== 'sources';
     main.innerHTML = `
       <div class="section-header"><h2 class="section-title">Search</h2><span id="search-status" class="muted"></span></div>
-      <form id="page-search-form" class="topbar-search" style="max-width:640px;margin-bottom:18px;">
-        <input id="page-search-input" type="search" value="${esc(state.searchQuery)}" placeholder="Search movies, series, anime…" />
+      <div class="tab-row">
+        <button class="tab-btn ${isTmdb ? 'active' : ''}" id="tab-search-tmdb">TMDB Discovery</button>
+        <button class="tab-btn ${!isTmdb ? 'active' : ''}" id="tab-search-sources">CINOVA Sources</button>
+      </div>
+      <form id="page-search-form" class="topbar-search" style="max-width:720px;margin-bottom:14px;flex-wrap:wrap;">
+        <input id="page-search-input" type="search" value="${esc(state.searchQuery)}" placeholder="${isTmdb ? 'Search TMDB movies & TV shows…' : 'Search installed CINOVA extensions…'}" />
+        ${isTmdb ? `
+          <select id="search-lang-filter">
+            <option value="all">All Languages</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="ml">Malayalam</option>
+            <option value="ta">Tamil</option>
+          </select>
+        ` : ''}
         <button type="submit" class="btn btn-primary">Search</button>
       </form>
       <div id="search-results" class="poster-grid"></div>
     `;
+    $('tab-search-tmdb').addEventListener('click', () => { state.searchTab = 'tmdb'; renderSearchPage(); });
+    $('tab-search-sources').addEventListener('click', () => { state.searchTab = 'sources'; renderSearchPage(); });
     $('page-search-form').addEventListener('submit', (e) => {
       e.preventDefault();
       state.searchQuery = $('page-search-input').value.trim();
@@ -420,6 +879,20 @@
     if (!q) return;
     $('search-status').textContent = `Searching "${q}"…`;
     $('search-results').innerHTML = '';
+
+    if (state.searchTab !== 'sources') {
+      try {
+        const lang = $('search-lang-filter')?.value || 'all';
+        const data = await api(`/api/v1/tmdb/search?q=${encodeURIComponent(q)}&language=${encodeURIComponent(lang)}`);
+        const items = data.items || [];
+        $('search-results').innerHTML = items.length ? items.map((i) => renderPosterCard(i)).join('') : `<p class="muted">No TMDB matches found.</p>`;
+        bindPosterClicks($('search-results'));
+        $('search-status').textContent = `${items.length} TMDB results for "${q}"`;
+      } catch (e) {
+        $('search-status').textContent = e.message;
+      }
+      return;
+    }
 
     if (state.ws && state.ws.readyState === 1) {
       state.ws.send(JSON.stringify({ type: 'search', query: q, api: state.searchProvider, token: state.token }));

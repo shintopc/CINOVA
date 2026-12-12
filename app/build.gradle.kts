@@ -162,6 +162,7 @@ android {
     // SEC-LFM (ADR-048): no Last.fm shared secret in the APK; Yumeiro Cloud signs the built-in key's calls.
     buildConfigField("String", "LRCLIB_APP_ID", "\"${optionalKey("lrclibAppId", "LRCLIB_APP_ID")}\"")
     buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"${optionalKey("opensubtitlesApiKey", "OPENSUBTITLES_API_KEY")}\"")
+    buildConfigField("String", "TMDB_API_KEY", "\"${optionalKey("tmdbApiKey", "TMDB_API_KEY")}\"")
     // Telegram app id / hash (optional; blank keeps Telegram sign-in hidden). Never committed.
     buildConfigField("String", "TG_API_ID", "\"${optionalKey("tgApiId", "CINOVA_TG_API_ID").ifBlank { optionalKey("tgApiId", "YUMEIRO_TG_API_ID") }}\"")
     buildConfigField("String", "TG_API_HASH", "\"${optionalKey("tgApiHash", "CINOVA_TG_API_HASH").ifBlank { optionalKey("tgApiHash", "YUMEIRO_TG_API_HASH") }}\"")

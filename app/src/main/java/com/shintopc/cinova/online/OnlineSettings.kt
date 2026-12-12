@@ -56,6 +56,10 @@ object OnlineSettings {
     /** Optional free SubSource API key (adds SubSource results to subtitle search). Stored encrypted. */
     val subsourceKey: StateFlow<String> = _subsourceKey.asStateFlow()
 
+    private val _tmdbKey = MutableStateFlow("")
+    /** Optional TMDB API key or v4 Read Access Token for Web UI discovery. Stored encrypted. */
+    val tmdbKey: StateFlow<String> = _tmdbKey.asStateFlow()
+
     @Volatile private var adultPrefs: SharedPreferences? = null
 
     /**
@@ -84,6 +88,7 @@ object OnlineSettings {
         _openSubtitlesKey.value = readSecret("os_key").orEmpty()
         _subdlKey.value = readSecret("subdl_key").orEmpty()
         _subsourceKey.value = readSecret("subsource_key").orEmpty()
+        _tmdbKey.value = readSecret("tmdb_key").orEmpty()
         ready = true
     }
 
@@ -95,6 +100,7 @@ object OnlineSettings {
     fun setOpenSubtitlesKey(context: Context, v: String) { init(context); _openSubtitlesKey.value = v.trim(); writeSecret("os_key", v.trim()) }
     fun setSubdlKey(context: Context, v: String) { init(context); _subdlKey.value = v.trim(); writeSecret("subdl_key", v.trim()) }
     fun setSubsourceKey(context: Context, v: String) { init(context); _subsourceKey.value = v.trim(); writeSecret("subsource_key", v.trim()) }
+    fun setTmdbKey(context: Context, v: String) { init(context); _tmdbKey.value = v.trim(); writeSecret("tmdb_key", v.trim()) }
 
     /** Small secrets store for sync accounts (tokens). */
     fun secret(key: String): String? = readSecret("secret:$key")

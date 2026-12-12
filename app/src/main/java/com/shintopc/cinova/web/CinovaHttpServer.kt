@@ -87,6 +87,8 @@ class CinovaHttpServer(
     private val subCache = ConcurrentHashMap<String, List<OnlineSubtitle>>()
     @Volatile private var homeJob: Job? = null
     private val homeSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var tmdbHomeJob: Job? = null
+    private val tmdbHomeSeq = java.util.concurrent.atomic.AtomicLong(0L)
 
     fun activeWebSocketCount(): Int = sockets.size
 
@@ -229,6 +231,13 @@ class CinovaHttpServer(
             }
             uri == "/api/v1/home" && method == Method.GET -> handleHome(session, authSession.token)
             uri == "/api/v1/home/page" && method == Method.GET -> handleHomePage(session, authSession.token)
+            uri == "/api/v1/tmdb/home" && method == Method.GET -> handleTmdbHome(session, authSession.token)
+            uri == "/api/v1/tmdb/section" && method == Method.GET -> handleTmdbSection(session)
+            uri == "/api/v1/tmdb/genres" && method == Method.GET -> handleTmdbGenres(session)
+            uri == "/api/v1/tmdb/discover" && method == Method.GET -> handleTmdbDiscover(session)
+            uri == "/api/v1/tmdb/search" && method == Method.GET -> handleTmdbSearch(session)
+            uri == "/api/v1/tmdb/detail" && method == Method.GET -> handleTmdbDetail(session)
+            uri == "/api/v1/tmdb/season" && method == Method.GET -> handleTmdbSeason(session)
             uri == "/api/v1/search" && method == Method.GET -> handleSearch(session, authSession.token)
             uri == "/api/v1/detail" && method == Method.GET -> handleDetail(session, authSession.token)
             uri == "/api/v1/links" && method == Method.GET -> handleLinks(session, authSession.token)
@@ -987,6 +996,7 @@ class CinovaHttpServer(
                 put("sessionTtlMinutes", WebServerSettings.sessionTtlMinutes.value)
                 put("allowLocalLibrary", WebServerSettings.allowLocalLibrary.value)
                 put("activeClients", WebAuthManager.activeSessions.value.size)
+                put("tmdbConfigured", TmdbDiscoveryService.isConfigured(context))
             }
             putJsonObject("playback") {
                 put("subtitleLang", OnlineSettings.subtitleLang.value)
@@ -1010,6 +1020,10 @@ class CinovaHttpServer(
         body["skipIntro"]?.jsonPrimitive?.booleanOrNull?.let { OnlineSettings.setSkipIntro(context, it) }
         body["autoSkip"]?.jsonPrimitive?.booleanOrNull?.let { OnlineSettings.setAutoSkip(context, it) }
         body["adult"]?.jsonPrimitive?.booleanOrNull?.let { OnlineSettings.setAdult(context, it) }
+        body["tmdbKey"]?.jsonPrimitive?.contentOrNull?.let {
+            OnlineSettings.setTmdbKey(context, it)
+            TmdbDiscoveryService.clearCache()
+        }
         return handleSettingsGet()
     }
 
@@ -1027,6 +1041,181 @@ class CinovaHttpServer(
                 }
             }
         })
+    }
+
+    // --- TMDB Hybrid Discovery Handlers ---
+
+    private fun tmdbToResponse(res: TmdbDiscoveryService.TmdbResult): Response = when (res) {
+        is TmdbDiscoveryService.TmdbResult.Ok -> jsonOk(buildJsonObject {
+            res.data.forEach { (k, v) -> put(k, v) }
+            put("fromCache", res.fromCache)
+            put("stale", res.stale)
+        })
+        is TmdbDiscoveryService.TmdbResult.Error -> {
+            val status = Response.Status.lookup(res.status) ?: Response.Status.INTERNAL_ERROR
+            jsonError(status, res.code, res.message)
+        }
+    }
+
+    private fun handleTmdbHome(session: IHTTPSession, sessionToken: String): Response = runBlocking(Dispatchers.IO) {
+        val t0 = System.nanoTime()
+        OnlineBookmarks.ensureLoaded(context)
+        OnlineHistory.ensureLoaded(context)
+        val force = session.parameters["refresh"]?.firstOrNull() == "true"
+        val includeAdult = TmdbDiscoveryService.isAdultAllowed(context)
+        val configured = TmdbDiscoveryService.isConfigured(context)
+        val requestId = tmdbHomeSeq.incrementAndGet()
+
+        val continueWatching = OnlineHistory.forFeed(OnlineHistory.entries.value).take(16)
+        val watchlist = OnlineBookmarks.items.value.filter { it.listed }.take(16)
+
+        val cachedSections = buildJsonObject {
+            if (configured && !force) {
+                for (sec in TmdbDiscoveryService.HOME_SECTIONS) {
+                    TmdbDiscoveryService.getCachedSectionOnly(sec.key, 1, includeAdult)?.let { entry ->
+                        put(sec.key, entry.body)
+                    }
+                }
+            }
+        }
+
+        if (configured) {
+            tmdbHomeJob?.cancel()
+            tmdbHomeJob = scope.launch {
+                val liveStart = System.nanoTime()
+                var firstSent = false
+                for (sec in TmdbDiscoveryService.HOME_SECTIONS) {
+                    if (tmdbHomeSeq.get() != requestId) break
+                    val res = TmdbDiscoveryService.getSection(context, sec.key, 1, forceRefresh = force, includeAdult = includeAdult)
+                    if (tmdbHomeSeq.get() != requestId) break
+                    when (res) {
+                        is TmdbDiscoveryService.TmdbResult.Ok -> {
+                            if (!firstSent) {
+                                firstSent = true
+                                WebPerfMonitor.record("tmdb_home_first_section", (System.nanoTime() - liveStart) / 1_000_000L, sec.key)
+                            }
+                            broadcastEvent("tmdb_section", buildJsonObject {
+                                put("requestId", requestId)
+                                put("key", sec.key)
+                                put("data", res.data)
+                            })
+                            if (res.stale) {
+                                val fresh = TmdbDiscoveryService.getSection(context, sec.key, 1, forceRefresh = true, includeAdult = includeAdult)
+                                if (fresh is TmdbDiscoveryService.TmdbResult.Ok && tmdbHomeSeq.get() == requestId) {
+                                    broadcastEvent("tmdb_section", buildJsonObject {
+                                        put("requestId", requestId)
+                                        put("key", sec.key)
+                                        put("data", fresh.data)
+                                    })
+                                }
+                            }
+                        }
+                        is TmdbDiscoveryService.TmdbResult.Error -> {
+                            broadcastEvent("tmdb_section_error", buildJsonObject {
+                                put("requestId", requestId)
+                                put("key", sec.key)
+                                put("code", res.code)
+                                put("message", res.message)
+                            })
+                        }
+                    }
+                }
+                WebPerfMonitor.record("tmdb_home_all_sections", (System.nanoTime() - liveStart) / 1_000_000L)
+                if (tmdbHomeSeq.get() == requestId) {
+                    broadcastEvent("tmdb_home_done", buildJsonObject { put("requestId", requestId) })
+                }
+            }
+        }
+
+        val resp = jsonOk(buildJsonObject {
+            put("requestId", requestId)
+            put("tmdbConfigured", configured)
+            putJsonArray("continueWatching") {
+                for (e in continueWatching) add(historyToJson(e, sessionToken))
+            }
+            putJsonArray("watchlist") {
+                for (b in watchlist) add(bookmarkToJson(b, sessionToken))
+            }
+            putJsonArray("sections") {
+                for (sec in TmdbDiscoveryService.HOME_SECTIONS) {
+                    add(buildJsonObject {
+                        put("key", sec.key)
+                        put("title", sec.title)
+                        put("mediaType", sec.mediaType)
+                        put("language", sec.language)
+                    })
+                }
+            }
+            put("cachedSections", cachedSections)
+        })
+        WebPerfMonitor.record("tmdb_home_initial_http", (System.nanoTime() - t0) / 1_000_000L)
+        resp
+    }
+
+    private fun handleTmdbSection(session: IHTTPSession): Response = runBlocking(Dispatchers.IO) {
+        val key = session.parameters["key"]?.firstOrNull().orEmpty()
+        val page = session.parameters["page"]?.firstOrNull()?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val force = session.parameters["refresh"]?.firstOrNull() == "true"
+        tmdbToResponse(TmdbDiscoveryService.getSection(context, key, page, force, TmdbDiscoveryService.isAdultAllowed(context)))
+    }
+
+    private fun handleTmdbGenres(session: IHTTPSession): Response = runBlocking(Dispatchers.IO) {
+        val mt = session.parameters["mediaType"]?.firstOrNull() ?: "movie"
+        tmdbToResponse(TmdbDiscoveryService.getGenres(context, mt))
+    }
+
+    private fun handleTmdbDiscover(session: IHTTPSession): Response = runBlocking(Dispatchers.IO) {
+        val mt = session.parameters["mediaType"]?.firstOrNull() ?: "movie"
+        val genre = session.parameters["genre"]?.firstOrNull()?.toIntOrNull()
+        val lang = session.parameters["language"]?.firstOrNull()
+        val year = session.parameters["year"]?.firstOrNull()?.toIntOrNull()
+        val minRating = session.parameters["minRating"]?.firstOrNull()?.toDoubleOrNull()
+        val sortBy = session.parameters["sortBy"]?.firstOrNull() ?: "popularity.desc"
+        val page = session.parameters["page"]?.firstOrNull()?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        tmdbToResponse(
+            TmdbDiscoveryService.discover(
+                context = context,
+                mediaType = mt,
+                genreId = genre,
+                language = lang,
+                year = year,
+                minRating = minRating,
+                sortBy = sortBy,
+                page = page,
+                includeAdult = TmdbDiscoveryService.isAdultAllowed(context),
+            ),
+        )
+    }
+
+    private fun handleTmdbSearch(session: IHTTPSession): Response = runBlocking(Dispatchers.IO) {
+        val q = session.parameters["q"]?.firstOrNull().orEmpty()
+        val mt = session.parameters["mediaType"]?.firstOrNull() ?: "multi"
+        val lang = session.parameters["language"]?.firstOrNull()
+        val genre = session.parameters["genre"]?.firstOrNull()?.toIntOrNull()
+        val page = session.parameters["page"]?.firstOrNull()?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        tmdbToResponse(
+            TmdbDiscoveryService.search(
+                context = context,
+                query = q,
+                mediaType = mt,
+                language = lang,
+                genreId = genre,
+                page = page,
+                includeAdult = TmdbDiscoveryService.isAdultAllowed(context),
+            ),
+        )
+    }
+
+    private fun handleTmdbDetail(session: IHTTPSession): Response = runBlocking(Dispatchers.IO) {
+        val mt = session.parameters["mediaType"]?.firstOrNull() ?: "movie"
+        val id = session.parameters["id"]?.firstOrNull()?.toLongOrNull() ?: 0L
+        tmdbToResponse(TmdbDiscoveryService.getDetail(context, mt, id))
+    }
+
+    private fun handleTmdbSeason(session: IHTTPSession): Response = runBlocking(Dispatchers.IO) {
+        val id = session.parameters["id"]?.firstOrNull()?.toLongOrNull() ?: 0L
+        val season = session.parameters["season"]?.firstOrNull()?.toIntOrNull() ?: 1
+        tmdbToResponse(TmdbDiscoveryService.getSeason(context, id, season))
     }
 
     // --- Serialization helpers ---
@@ -1248,6 +1437,7 @@ class CinovaHttpServer(
     ) : WebSocket(handshake) {
         private var searchJob: Job? = null
         private var linksJob: Job? = null
+        private var sourcesJob: Job? = null
 
         override fun onOpen() {
             if (!authorized) {
@@ -1271,6 +1461,7 @@ class CinovaHttpServer(
         override fun onClose(code: WebSocketFrame.CloseCode?, reason: String?, initiatedByRemote: Boolean) {
             searchJob?.cancel()
             linksJob?.cancel()
+            sourcesJob?.cancel()
             sockets.remove(this)
         }
 
@@ -1282,6 +1473,90 @@ class CinovaHttpServer(
                 "ping" -> runCatching { send("""{"type":"pong"}""") }
                 "cancel_search" -> searchJob?.cancel()
                 "cancel_links" -> linksJob?.cancel()
+                "cancel_sources" -> sourcesJob?.cancel()
+                "find_sources" -> {
+                    val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    val originalTitle = obj["originalTitle"]?.jsonPrimitive?.contentOrNull?.trim()
+                    val year = obj["year"]?.jsonPrimitive?.intOrNull
+                    val mediaType = obj["mediaType"]?.jsonPrimitive?.contentOrNull ?: "movie"
+                    val season = obj["season"]?.jsonPrimitive?.intOrNull
+                    val episode = obj["episode"]?.jsonPrimitive?.intOrNull
+                    val token = obj["token"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (title.isBlank()) return
+                    sourcesJob?.cancel()
+                    sourcesJob = scope.launch {
+                        if (!ExtensionManager.state.value.ready) ExtensionManager.ensureLoaded(context)
+                        val apis = allVideoProviders()
+                        val spec = WebSourceMatcher.QuerySpec(
+                            title = title,
+                            originalTitle = originalTitle,
+                            year = year,
+                            mediaType = mediaType,
+                            season = season,
+                            episode = episode,
+                        )
+                        val t0 = System.nanoTime()
+                        var firstRecorded = false
+                        WebSourceMatcher.discoverSources(spec, apis).collect { snap ->
+                            if (!firstRecorded && snap.links.isNotEmpty()) {
+                                firstRecorded = true
+                                WebPerfMonitor.record("tmdb_sources_first", (System.nanoTime() - t0) / 1_000_000L, title)
+                            }
+                            // Populate linkCache / subCache per api|data so /api/v1/playback/resolve works directly
+                            snap.links.groupBy { "${it.api}|${it.data}" }.forEach { (k, group) ->
+                                linkCache[k] = group.map { it.link }
+                                subCache[k] = snap.subtitles
+                            }
+                            val payload = buildJsonObject {
+                                put("title", title)
+                                put("searchedProviders", snap.searchedProviders)
+                                put("totalProviders", snap.totalProviders)
+                                put("done", snap.done)
+                                putJsonArray("matchedProviders") {
+                                    snap.matchedProviders.forEach { add(JsonPrimitive(it)) }
+                                }
+                                putJsonArray("links") {
+                                    val perKeyIdx = HashMap<String, Int>()
+                                    for (m in snap.links) {
+                                        val ck = "${m.api}|${m.data}"
+                                        val idx = perKeyIdx.getOrDefault(ck, 0)
+                                        perKeyIdx[ck] = idx + 1
+                                        add(buildJsonObject {
+                                            put("api", m.api)
+                                            put("data", m.data)
+                                            put("index", idx)
+                                            put("name", m.link.name)
+                                            put("source", m.link.source)
+                                            put("quality", m.link.quality)
+                                            put("qualityLabel", m.link.qualityLabel)
+                                            put("formatLabel", m.link.formatLabel)
+                                            put("isHls", m.link.isHls)
+                                            put("isDash", m.link.isDash)
+                                        })
+                                    }
+                                }
+                                putJsonArray("subtitles") {
+                                    snap.subtitles.forEachIndexed { idx, sub ->
+                                        val subToken = WebMediaProxy.registerSubtitle(sub.url, sub.headers)
+                                        add(buildJsonObject {
+                                            put("index", idx)
+                                            put("language", sub.language)
+                                            put("langTag", OnlinePlayback.languageTag(sub.language) ?: "und")
+                                            put("url", "/api/v1/proxy/subtitle/$subToken?token=$token")
+                                        })
+                                    }
+                                }
+                            }
+                            runCatching {
+                                send(buildJsonObject {
+                                    put("type", if (snap.done) "sources_done" else "sources_update")
+                                    put("payload", payload)
+                                }.toString())
+                            }
+                        }
+                        WebPerfMonitor.record("tmdb_sources_full", (System.nanoTime() - t0) / 1_000_000L, title)
+                    }
+                }
                 "links" -> {
                     val apiName = obj["api"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val data = obj["data"]?.jsonPrimitive?.contentOrNull.orEmpty()

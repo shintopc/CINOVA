@@ -260,12 +260,22 @@ fun SmartInstallerWorkspace(
         refreshRepos(force = false)
     }
 
-    LaunchedEffect(activeInstallerProfile.id) {
-        if (activeInstallerProfile.ecosystems.isNotEmpty()) {
-            selectedEcosystems = activeInstallerProfile.ecosystems.intersect(supportedEcosystems.toSet())
-        }
+    LaunchedEffect(activeInstallerProfile) {
+        selectedEcosystems = activeInstallerProfile.ecosystems.intersect(supportedEcosystems.toSet())
         extLanguageFilters = activeInstallerProfile.preferredLanguages.toSet()
         extCategoryFilters = activeInstallerProfile.categories
+    }
+
+    fun runProfileDrivenAutoSetup() {
+        runAutoSelectRepositories(advance = false)
+        if (!activeInstallerProfile.autoSelectRepositories || !activeInstallerProfile.autoDiscoverExtensions) {
+            navigateToStage(WizardStage.AUTO_SELECT_REPOS)
+            return
+        }
+        runAutoDiscovery(
+            advanceToSelectOnDone = !activeInstallerProfile.autoSelectExtensions || !activeInstallerProfile.requireReviewBeforeInstall,
+            goDirectlyToReview = activeInstallerProfile.autoSelectExtensions && activeInstallerProfile.requireReviewBeforeInstall,
+        )
     }
 
     // Recalculate automatic extension selection when profile or filters change (preserving deliberate manual choices)
@@ -498,24 +508,18 @@ fun SmartInstallerWorkspace(
                     supportedEcosystems = supportedEcosystems,
                     selectedEcosystems = selectedEcosystems,
                     profiles = profileStoreState.profiles,
-                    activeProfileId = activeInstallerProfile.id,
+                    activeProfile = activeInstallerProfile,
                     reposCount = repos.size,
                     loadingRepos = loadingRepos,
-                    extLanguageFilters = extLanguageFilters,
                     onToggleEcosystem = { eco ->
                         selectedEcosystems = if (eco in selectedEcosystems) selectedEcosystems - eco else selectedEcosystems + eco
                     },
                     onSelectAllEcosystems = { selectedEcosystems = supportedEcosystems.toSet() },
                     onClearEcosystems = { selectedEcosystems = emptySet() },
                     onSelectProfile = { SmartInstallerProfilesStore.selectActiveProfile(context, it, currentProfileId) },
-                    onToggleLanguage = { lang ->
-                        extLanguageFilters = if (lang in extLanguageFilters) extLanguageFilters - lang else extLanguageFilters + lang
-                    },
+                    onOpenProfileManager = { showProfileDialog = true },
                     onAutoSelectRepos = { runAutoSelectRepositories(advance = true) },
-                    onOneTapAutoSetup = {
-                        runAutoSelectRepositories(advance = false)
-                        runAutoDiscovery(advanceToSelectOnDone = false, goDirectlyToReview = true)
-                    },
+                    onOneTapAutoSetup = { runProfileDrivenAutoSetup() },
                 )
 
                 WizardStage.AUTO_SELECT_REPOS -> Step2AutoRepositories(
@@ -766,15 +770,14 @@ private fun Step1Configure(
     supportedEcosystems: List<SourceEcosystem>,
     selectedEcosystems: Set<SourceEcosystem>,
     profiles: List<com.shintopc.cinova.developer.installer.InstallerProfile>,
-    activeProfileId: String,
+    activeProfile: com.shintopc.cinova.developer.installer.InstallerProfile,
     reposCount: Int,
     loadingRepos: Boolean,
-    extLanguageFilters: Set<String>,
     onToggleEcosystem: (SourceEcosystem) -> Unit,
     onSelectAllEcosystems: () -> Unit,
     onClearEcosystems: () -> Unit,
     onSelectProfile: (String) -> Unit,
-    onToggleLanguage: (String) -> Unit,
+    onOpenProfileManager: () -> Unit,
     onAutoSelectRepos: () -> Unit,
     onOneTapAutoSetup: () -> Unit,
 ) {
@@ -785,37 +788,71 @@ private fun Step1Configure(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item("step1_profile") {
-                Text("Step 1 · Configure Automatic Setup", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Step 1 · Profile-Driven Auto Setup", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text(
-                    "Choose your safety profile, target ecosystems, and preferred languages ($reposCount repositories indexed).",
+                    "Select a saved Profile and run Auto Setup — CINOVA applies your country, languages, ecosystems, categories, and safety rules automatically ($reposCount repos indexed).",
                     color = TextSecondary,
                     fontSize = 12.sp,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text("Installer Profile", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Saved Profiles", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onOpenProfileManager) {
+                        Text("Create / Edit Profiles", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     profiles.forEach { p ->
                         FilterChip(
-                            selected = p.id == activeProfileId,
+                            selected = p.id == activeProfile.id,
                             onClick = { onSelectProfile(p.id) },
                             label = { Text(p.name) },
                         )
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("Preferred Languages", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("ml", "en", "ta", "hi", "te", "kn", "ja", "ko").forEach { code ->
-                        FilterChip(
-                            selected = code in extLanguageFilters,
-                            onClick = { onToggleLanguage(code) },
-                            label = { Text(code.uppercase()) },
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(GlassFill)
+                        .border(1.dp, BrandGold.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Active Profile: ${activeProfile.name}", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (activeProfile.description.isNotBlank()) {
+                        Text(activeProfile.description, color = TextSecondary, fontSize = 11.sp)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        StatusPillBadge("Country: ${activeProfile.countryCode}", TextPrimary)
+                        StatusPillBadge(activeProfile.regionalPriority.label, BrandGold)
+                        StatusPillBadge(activeProfile.adultContentPolicy.label, SpotifyGreen)
+                        StatusPillBadge(
+                            if (activeProfile.ecosystems.isEmpty()) "All Ecosystems" else "${activeProfile.ecosystems.size} Ecosystems",
+                            TextSecondary,
+                        )
+                        StatusPillBadge(
+                            if (activeProfile.categories.isEmpty()) "All Categories" else "${activeProfile.categories.size} Categories",
+                            TextSecondary,
                         )
                     }
+                    Text(
+                        "Languages: ${
+                            if (activeProfile.preferredLanguages.isEmpty()) "All"
+                            else activeProfile.preferredLanguages.joinToString(", ") { it.uppercase() }
+                        }",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                    )
                 }
             }
             item("step1_eco_hdr") {
-                Text("Target Ecosystems (empty = all supported)", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Override Target Ecosystems (optional · empty = all supported)", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                     OutlinedButton(onClick = onSelectAllEcosystems) { Text("Select All", fontSize = 12.sp) }
                     OutlinedButton(onClick = onClearEcosystems) { Text("All Supported (Clear)", fontSize = 12.sp) }

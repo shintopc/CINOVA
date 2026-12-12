@@ -50,6 +50,7 @@ object AutoSelectionEngine {
         languageFilters: Set<String> = emptySet(),
         trustFilter: TrustClassification? = null,
     ): RepoEvaluation {
+        val effectiveEcosystems = selectedEcosystems.ifEmpty { profile.ecosystems }
         val indianRegional = SafetyClassifier.isIndianRegional(
             langCode = repo.languages.firstOrNull(),
             tags = repo.regionalTags,
@@ -61,13 +62,24 @@ object AutoSelectionEngine {
             .filter { it.isNotBlank() }
             .toSet()
         val repoLangs = repo.languages.map { SafetyClassifier.normalizeLanguage(it) }.filter { it.isNotBlank() }.toSet()
+        val customRegionMatch = profile.regionalPriority == RegionalPriority.CUSTOM && (
+            profile.customPriorityCountries.any { c ->
+                c.equals(profile.countryCode, ignoreCase = true) ||
+                    repo.regionalTags.any { it.contains(c, ignoreCase = true) } ||
+                    repo.name.contains(c, ignoreCase = true)
+            } || profile.customPriorityRegions.any { reg ->
+                repo.regionalTags.any { it.contains(reg, ignoreCase = true) } ||
+                    repo.description.contains(reg, ignoreCase = true)
+            }
+            )
         val langMatch = effectiveLangs.isEmpty() ||
             repoLangs.isEmpty() ||
             "multi" in repoLangs ||
             repoLangs.any { it in effectiveLangs } ||
-            (profile.prioritizeIndianRegional && indianRegional)
+            (profile.effectivePrioritizeIndianRegional && indianRegional) ||
+            customRegionMatch
 
-        if (selectedEcosystems.isNotEmpty() && repo.ecosystem !in selectedEcosystems) {
+        if (effectiveEcosystems.isNotEmpty() && repo.ecosystem !in effectiveEcosystems) {
             return RepoEvaluation(repo, RepoEligibilityCategory.EXCLUDED, "Ecosystem ${repo.ecosystem.label} not selected", indianRegional, langMatch)
         }
 
@@ -97,7 +109,7 @@ object AutoSelectionEngine {
         }
 
         val isAdultRepo = repo.adultOnly || AdultContent.isNsfwRepo(repo.url, repo.name, repo.description, repo.adultOnly)
-        if (isAdultRepo && profile.safetyPolicy != SafetyPolicy.ALLOW_ALL_WITH_REVIEW) {
+        if (isAdultRepo && profile.adultContentPolicy.safetyPolicy != SafetyPolicy.ALLOW_ALL_WITH_REVIEW) {
             return RepoEvaluation(
                 repo,
                 RepoEligibilityCategory.EXCLUDED,
@@ -128,13 +140,23 @@ object AutoSelectionEngine {
         }
 
         if (repo.trust == TrustClassification.UNVERIFIED) {
-            return RepoEvaluation(
-                repo,
-                RepoEligibilityCategory.REQUIRES_REVIEW,
-                "Unverified repository; manual review required",
-                indianRegional,
-                langMatch,
-            )
+            return if (profile.includeUnverifiedReposInReview) {
+                RepoEvaluation(
+                    repo,
+                    RepoEligibilityCategory.REQUIRES_REVIEW,
+                    "Unverified repository; manual review required",
+                    indianRegional,
+                    langMatch,
+                )
+            } else {
+                RepoEvaluation(
+                    repo,
+                    RepoEligibilityCategory.EXCLUDED,
+                    "Unverified repository excluded by profile",
+                    indianRegional,
+                    langMatch,
+                )
+            }
         }
 
         if (repo.languages.isEmpty() && repo.description.isBlank() && repo.trust != TrustClassification.OFFICIAL) {
@@ -433,27 +455,46 @@ object AutoSelectionEngine {
                 continue
             }
 
+            val activeSafetyPolicy = profile.adultContentPolicy.safetyPolicy
             when (item.safety.classification) {
                 SafetyClassification.UNKNOWN -> {
                     requiresReview += item.identity
                     continue
                 }
-                SafetyClassification.EIGHTEEN_PLUS, SafetyClassification.NSFW -> {
-                    excluded += item.identity
-                    continue
+                SafetyClassification.EIGHTEEN_PLUS -> {
+                    if (!SafetyClassifier.isAllowedByPolicy(SafetyClassification.EIGHTEEN_PLUS, activeSafetyPolicy)) {
+                        excluded += item.identity
+                        continue
+                    }
+                }
+                SafetyClassification.NSFW -> {
+                    if (!SafetyClassifier.isAllowedByPolicy(SafetyClassification.NSFW, activeSafetyPolicy)) {
+                        excluded += item.identity
+                        continue
+                    }
                 }
                 SafetyClassification.SAFE -> Unit
             }
 
-            if (effectiveCategories.isNotEmpty() && item.categories.none { it in effectiveCategories }) {
-                excluded += item.identity
-                continue
+            if (effectiveCategories.isNotEmpty()) {
+                if (item.categories.isEmpty()) {
+                    requiresReview += item.identity
+                    continue
+                }
+                if (!InstallerCatalogs.matchesCategories(effectiveCategories, item.categories)) {
+                    excluded += item.identity
+                    continue
+                }
             }
 
             if (effectiveLanguages.isNotEmpty()) {
+                if (item.normalizedLanguage.isBlank()) {
+                    requiresReview += item.identity
+                    continue
+                }
                 val langOk = item.normalizedLanguage in effectiveLanguages ||
                     item.normalizedLanguage == "multi" ||
-                    (profile.prioritizeIndianRegional && item.regionalTags.isNotEmpty())
+                    (profile.effectivePrioritizeIndianRegional && item.regionalTags.isNotEmpty())
                 if (!langOk) {
                     excluded += item.identity
                     continue

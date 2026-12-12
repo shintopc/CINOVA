@@ -260,141 +260,15 @@ fun ProfileManagerDialog(
     onDelete: (String) -> Unit,
 ) {
     var editing by remember { mutableStateOf<InstallerProfile?>(null) }
-    var pendingPolicyConfirm by remember { mutableStateOf<InstallerProfile?>(null) }
-
-    if (pendingPolicyConfirm != null) {
-        val target = pendingPolicyConfirm!!
-        AlertDialog(
-            onDismissRequest = { pendingPolicyConfirm = null },
-            title = { Text("Confirm Safety Policy Change", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "You are changing '${target.name}' to '${target.safetyPolicy.label}'. " +
-                        "This weakens the default India Safe protection and may expose 18+ or NSFW extensions. " +
-                        "UNKNOWN extensions will still require manual review.",
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onSaveCustom(target)
-                        pendingPolicyConfirm = null
-                        editing = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandCoral, contentColor = OnAccent),
-                ) {
-                    Text("Confirm Change", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingPolicyConfirm = null }) { Text("Cancel") }
-            },
-        )
-    }
 
     if (editing != null) {
-        val draft0 = editing!!
-        var name by remember(draft0.id) { mutableStateOf(draft0.name) }
-        var langs by remember(draft0.id) { mutableStateOf(draft0.preferredLanguages.toSet()) }
-        var indianRegional by remember(draft0.id) { mutableStateOf(draft0.prioritizeIndianRegional) }
-        var ecos by remember(draft0.id) { mutableStateOf(draft0.ecosystems) }
-        var policy by remember(draft0.id) { mutableStateOf(draft0.safetyPolicy) }
-        var includeLimited by remember(draft0.id) { mutableStateOf(draft0.includeLimitedCompatibility) }
-
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(if (draft0.id.isBlank()) "New Custom Profile" else "Edit Profile", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Profile Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text("Preferred Languages", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("ml", "en", "ta", "hi", "te", "kn", "ja", "ko", "es").forEach { code ->
-                            val sel = code in langs
-                            FilterChip(
-                                selected = sel,
-                                onClick = { langs = if (sel) langs - code else langs + code },
-                                label = { Text(code.uppercase()) },
-                            )
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("Prioritize Indian Regional Content", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Switch(checked = indianRegional, onCheckedChange = { indianRegional = it })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("Include Limited Compatibility", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Switch(checked = includeLimited, onCheckedChange = { includeLimited = it })
-                    }
-                    Text("Ecosystems (empty = all)", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        supportedEcosystems.forEach { eco ->
-                            val sel = eco in ecos
-                            FilterChip(
-                                selected = sel,
-                                onClick = { ecos = if (sel) ecos - eco else ecos + eco },
-                                label = { Text(eco.label) },
-                            )
-                        }
-                    }
-                    Text("Safety Policy", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    SafetyPolicy.entries.forEach { p ->
-                        val sel = policy == p
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (sel) BrandGold.copy(alpha = 0.16f) else GlassFill)
-                                .clickable { policy = p }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(p.label, color = if (sel) BrandGold else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text(p.description, color = TextSecondary, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val updated = draft0.copy(
-                            name = name.trim().ifBlank { "Custom Profile" },
-                            preferredLanguages = langs.toList(),
-                            prioritizeIndianRegional = indianRegional,
-                            ecosystems = ecos,
-                            safetyPolicy = policy,
-                            includeLimitedCompatibility = includeLimited,
-                        )
-                        if (policy != SafetyPolicy.STRICT_SAFE) {
-                            pendingPolicyConfirm = updated
-                        } else {
-                            onSaveCustom(updated)
-                            editing = null
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent),
-                ) {
-                    Text("Save", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editing = null }) { Text("Cancel") }
+        FullProfileEditorDialog(
+            initial = editing!!,
+            supportedEcosystems = supportedEcosystems,
+            onDismiss = { editing = null },
+            onSave = { updated ->
+                onSaveCustom(updated)
+                editing = null
             },
         )
         return
@@ -441,7 +315,9 @@ fun ProfileManagerDialog(
                                     fontSize = 13.sp,
                                 )
                                 Text(
-                                    "${profile.safetyPolicy.label} · ${profile.preferredLanguages.joinToString(", ") { it.uppercase() }.ifBlank { "All langs" }}",
+                                    "${profile.countryCode} · ${profile.adultContentPolicy.label} · ${
+                                        if (profile.ecosystems.isEmpty()) "All ecosystems" else "${profile.ecosystems.size} ecosystems"
+                                    } · ${profile.preferredLanguages.joinToString(", ") { it.uppercase() }.ifBlank { "All langs" }}",
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                 )

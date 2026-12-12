@@ -193,19 +193,71 @@ data class SmartRepoItem(
     val directoryRepo: DirectoryRepo? = null,
 )
 
+enum class RegionalPriority(val label: String, val description: String) {
+    INDIA("India Priority", "Prioritizes Indian regional repositories and ml, en, ta, hi content."),
+    INTERNATIONAL("International Priority", "Prioritizes global repositories and selected preferred languages."),
+    CUSTOM("Custom Priority", "Prioritizes your custom list of preferred countries and regions."),
+}
+
+enum class AdultContentPolicy(val label: String, val description: String, val safetyPolicy: SafetyPolicy) {
+    SAFE_ONLY(
+        "Safe Only",
+        "Exclude 18+ and NSFW extensions. UNKNOWN stays in Review.",
+        SafetyPolicy.STRICT_SAFE,
+    ),
+    INCLUDE_18_PLUS(
+        "Include 18+",
+        "Allow explicitly classified 18+ extensions. Exclude NSFW. UNKNOWN stays in Review.",
+        SafetyPolicy.ALLOW_18_PLUS,
+    ),
+    COMPLETE(
+        "Complete",
+        "Include all supported classifications with explicit consent. UNKNOWN still requires manual review.",
+        SafetyPolicy.ALLOW_ALL_WITH_REVIEW,
+    ),
+    ;
+
+    companion object {
+        fun fromSafetyPolicy(policy: SafetyPolicy): AdultContentPolicy = when (policy) {
+            SafetyPolicy.STRICT_SAFE -> SAFE_ONLY
+            SafetyPolicy.ALLOW_18_PLUS -> INCLUDE_18_PLUS
+            SafetyPolicy.ALLOW_ALL_WITH_REVIEW -> COMPLETE
+        }
+    }
+}
+
 data class InstallerProfile(
     val id: String,
     val name: String,
+    val description: String = "",
+    val iconKey: String = "shield",
     val isBuiltIn: Boolean = false,
     val isDefault: Boolean = false,
+    val countryCode: String = "IN",
     val preferredLanguages: List<String> = emptyList(),
-    val prioritizeIndianRegional: Boolean = false,
+    val regionalPriority: RegionalPriority = RegionalPriority.INDIA,
+    val customPriorityCountries: Set<String> = emptySet(),
+    val customPriorityRegions: Set<String> = emptySet(),
+    val prioritizeIndianRegional: Boolean = regionalPriority == RegionalPriority.INDIA,
     val categories: Set<String> = emptySet(),
     val ecosystems: Set<SourceEcosystem> = emptySet(),
-    val safetyPolicy: SafetyPolicy = SafetyPolicy.STRICT_SAFE,
+    val adultContentPolicy: AdultContentPolicy = AdultContentPolicy.SAFE_ONLY,
+    val safetyPolicy: SafetyPolicy = adultContentPolicy.safetyPolicy,
     val includeLimitedCompatibility: Boolean = true,
+    val includeUnverifiedReposInReview: Boolean = true,
+    val autoSelectRepositories: Boolean = true,
+    val autoDiscoverExtensions: Boolean = true,
+    val autoSelectExtensions: Boolean = true,
+    val requireReviewBeforeInstall: Boolean = true,
+    val version: Int = CURRENT_VERSION,
 ) {
+    val effectivePrioritizeIndianRegional: Boolean
+        get() = regionalPriority == RegionalPriority.INDIA ||
+            (regionalPriority == RegionalPriority.CUSTOM && ("IN" in customPriorityCountries || "India" in customPriorityRegions)) ||
+            prioritizeIndianRegional
+
     companion object {
+        const val CURRENT_VERSION = 2
         const val INDIA_SAFE_ID = "india_safe"
         const val INTERNATIONAL_SAFE_ID = "international_safe"
         val INDIA_PRIORITY_LANGUAGES = listOf("ml", "en", "ta", "hi")
@@ -213,27 +265,45 @@ data class InstallerProfile(
         fun indiaSafe(isDefault: Boolean = true) = InstallerProfile(
             id = INDIA_SAFE_ID,
             name = "India Safe",
+            description = "Default safe profile prioritizing Indian regional content (ML, EN, TA, HI).",
+            iconKey = "india",
             isBuiltIn = true,
             isDefault = isDefault,
+            countryCode = "IN",
             preferredLanguages = INDIA_PRIORITY_LANGUAGES,
+            regionalPriority = RegionalPriority.INDIA,
             prioritizeIndianRegional = true,
             categories = emptySet(),
             ecosystems = emptySet(),
+            adultContentPolicy = AdultContentPolicy.SAFE_ONLY,
             safetyPolicy = SafetyPolicy.STRICT_SAFE,
             includeLimitedCompatibility = true,
+            autoSelectRepositories = true,
+            autoDiscoverExtensions = true,
+            autoSelectExtensions = true,
+            requireReviewBeforeInstall = true,
         )
 
         fun internationalSafe(isDefault: Boolean = false) = InstallerProfile(
             id = INTERNATIONAL_SAFE_ID,
             name = "International Safe",
+            description = "Global safe profile with English priority and strict adult-content exclusion.",
+            iconKey = "globe",
             isBuiltIn = true,
             isDefault = isDefault,
+            countryCode = "US",
             preferredLanguages = listOf("en"),
+            regionalPriority = RegionalPriority.INTERNATIONAL,
             prioritizeIndianRegional = false,
             categories = emptySet(),
             ecosystems = emptySet(),
+            adultContentPolicy = AdultContentPolicy.SAFE_ONLY,
             safetyPolicy = SafetyPolicy.STRICT_SAFE,
             includeLimitedCompatibility = true,
+            autoSelectRepositories = true,
+            autoDiscoverExtensions = true,
+            autoSelectExtensions = true,
+            requireReviewBeforeInstall = true,
         )
     }
 }

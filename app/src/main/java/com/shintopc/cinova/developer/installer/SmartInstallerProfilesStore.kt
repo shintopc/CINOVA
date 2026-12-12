@@ -101,8 +101,15 @@ object SmartInstallerProfilesStore {
         val normalized = profile.copy(
             id = targetId,
             name = cleanName,
+            description = profile.description.trim(),
+            iconKey = profile.iconKey.ifBlank { "shield" },
             isBuiltIn = false,
+            countryCode = profile.countryCode.trim().uppercase().ifBlank { "IN" },
             preferredLanguages = profile.preferredLanguages.map { SafetyClassifier.normalizeLanguage(it) }.filter { it.isNotBlank() }.distinct(),
+            prioritizeIndianRegional = profile.regionalPriority == RegionalPriority.INDIA ||
+                (profile.regionalPriority == RegionalPriority.CUSTOM && ("IN" in profile.customPriorityCountries || "India" in profile.customPriorityRegions)),
+            safetyPolicy = profile.adultContentPolicy.safetyPolicy,
+            version = InstallerProfile.CURRENT_VERSION,
         )
         updateState(context, appProfileId) { s ->
             val exists = s.profiles.any { it.id == normalized.id }
@@ -198,16 +205,29 @@ object SmartInstallerProfilesStore {
                 state.profiles.forEach { p ->
                     put(
                         JSONObject().apply {
+                            put("version", p.version)
                             put("id", p.id)
                             put("name", p.name)
+                            put("description", p.description)
+                            put("iconKey", p.iconKey)
                             put("isBuiltIn", p.isBuiltIn)
                             put("isDefault", p.isDefault)
+                            put("countryCode", p.countryCode)
                             put("preferredLanguages", JSONArray(p.preferredLanguages))
+                            put("regionalPriority", p.regionalPriority.name)
+                            put("customPriorityCountries", JSONArray(p.customPriorityCountries.sorted()))
+                            put("customPriorityRegions", JSONArray(p.customPriorityRegions.sorted()))
                             put("prioritizeIndianRegional", p.prioritizeIndianRegional)
                             put("categories", JSONArray(p.categories.sorted()))
                             put("ecosystems", JSONArray(p.ecosystems.map { it.name }.sorted()))
+                            put("adultContentPolicy", p.adultContentPolicy.name)
                             put("safetyPolicy", p.safetyPolicy.name)
                             put("includeLimitedCompatibility", p.includeLimitedCompatibility)
+                            put("includeUnverifiedReposInReview", p.includeUnverifiedReposInReview)
+                            put("autoSelectRepositories", p.autoSelectRepositories)
+                            put("autoDiscoverExtensions", p.autoDiscoverExtensions)
+                            put("autoSelectExtensions", p.autoSelectExtensions)
+                            put("requireReviewBeforeInstall", p.requireReviewBeforeInstall)
                         },
                     )
                 }
@@ -232,17 +252,48 @@ object SmartInstallerProfilesStore {
                 .toSet()
             val policy = runCatching { SafetyPolicy.valueOf(p.optString("safetyPolicy")) }
                 .getOrDefault(SafetyPolicy.STRICT_SAFE)
+            val adultPolicy = runCatching { AdultContentPolicy.valueOf(p.optString("adultContentPolicy")) }
+                .getOrDefault(AdultContentPolicy.fromSafetyPolicy(policy))
+            val legacyIndia = p.optBoolean("prioritizeIndianRegional", id == InstallerProfile.INDIA_SAFE_ID)
+            val regionalPriority = runCatching { RegionalPriority.valueOf(p.optString("regionalPriority")) }
+                .getOrDefault(if (legacyIndia) RegionalPriority.INDIA else RegionalPriority.INTERNATIONAL)
+            val countryCode = p.optString("countryCode").trim().uppercase().ifBlank {
+                if (regionalPriority == RegionalPriority.INDIA) "IN" else "US"
+            }
+            val defaultDesc = when (id) {
+                InstallerProfile.INDIA_SAFE_ID -> InstallerProfile.indiaSafe().description
+                InstallerProfile.INTERNATIONAL_SAFE_ID -> InstallerProfile.internationalSafe().description
+                else -> ""
+            }
+            val defaultIcon = when (id) {
+                InstallerProfile.INDIA_SAFE_ID -> "india"
+                InstallerProfile.INTERNATIONAL_SAFE_ID -> "globe"
+                else -> "shield"
+            }
             InstallerProfile(
                 id = id,
                 name = name,
+                description = p.optString("description").ifBlank { defaultDesc },
+                iconKey = p.optString("iconKey").ifBlank { defaultIcon },
                 isBuiltIn = builtIn,
                 isDefault = id == defaultId,
+                countryCode = countryCode,
                 preferredLanguages = langs,
-                prioritizeIndianRegional = p.optBoolean("prioritizeIndianRegional", false),
+                regionalPriority = regionalPriority,
+                customPriorityCountries = p.optJSONArray("customPriorityCountries").toStringList().toSet(),
+                customPriorityRegions = p.optJSONArray("customPriorityRegions").toStringList().toSet(),
+                prioritizeIndianRegional = legacyIndia,
                 categories = cats,
                 ecosystems = ecos,
-                safetyPolicy = policy,
+                adultContentPolicy = adultPolicy,
+                safetyPolicy = adultPolicy.safetyPolicy,
                 includeLimitedCompatibility = p.optBoolean("includeLimitedCompatibility", true),
+                includeUnverifiedReposInReview = p.optBoolean("includeUnverifiedReposInReview", true),
+                autoSelectRepositories = p.optBoolean("autoSelectRepositories", true),
+                autoDiscoverExtensions = p.optBoolean("autoDiscoverExtensions", true),
+                autoSelectExtensions = p.optBoolean("autoSelectExtensions", true),
+                requireReviewBeforeInstall = p.optBoolean("requireReviewBeforeInstall", true),
+                version = p.optInt("version", InstallerProfile.CURRENT_VERSION),
             )
         }
         val merged = buildList {

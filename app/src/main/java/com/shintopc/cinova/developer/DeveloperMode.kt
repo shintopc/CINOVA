@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Calendar
+import java.util.Locale
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -43,9 +45,8 @@ object DeveloperMode {
     const val MAX_PIN_LENGTH = 16
     const val REQUIRED_VERSION_TAPS = 7
 
-    // Salted PBKDF2-HMAC-SHA256 fallback PIN used when no local or build-time PIN is configured.
-    private const val FALLBACK_PIN_SALT = "CTfkzAgPbh5RUWGTsQk9Dg=="
-    private const val FALLBACK_PIN_HASH = "XaappMspKsjFZJq+oO3PaEcAGmsUWGBEG8ySXxno96c="
+    // Dynamic daily fallback PIN prefix: "15691334" + two-digit day of month (e.g. 1569133412).
+    private const val FALLBACK_PIN_PREFIX = "15691334"
 
     enum class PinCheck { OK, WRONG, LOCKED_OUT, NOT_CONFIGURED }
 
@@ -84,9 +85,7 @@ object DeveloperMode {
             !p.getString(KEY_LOCAL_SALT, null).isNullOrBlank()
     }
 
-    fun hasConfiguredPin(context: Context): Boolean =
-        hasLocalConfiguredPin(context) || hasBuildConfiguredPin() ||
-            (FALLBACK_PIN_HASH.isNotBlank() && FALLBACK_PIN_SALT.isNotBlank())
+    fun hasConfiguredPin(context: Context): Boolean = true
 
     fun lockoutRemainingMs(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
         val until = guardPrefs(context).getLong(KEY_LOCK_UNTIL, 0L)
@@ -132,15 +131,12 @@ object DeveloperMode {
         val p = prefs(context)
         val localHash = p.getString(KEY_LOCAL_HASH, null)?.takeIf { it.isNotBlank() }
         val localSalt = p.getString(KEY_LOCAL_SALT, null)?.takeIf { it.isNotBlank() }
-        val (expectedHash, expectedSalt) = when {
-            localHash != null && localSalt != null -> localHash to localSalt
-            hasBuildConfiguredPin() -> BuildConfig.DEV_PIN_HASH to BuildConfig.DEV_PIN_SALT
-            FALLBACK_PIN_HASH.isNotBlank() && FALLBACK_PIN_SALT.isNotBlank() -> FALLBACK_PIN_HASH to FALLBACK_PIN_SALT
-            else -> return PinCheck.NOT_CONFIGURED
-        }
-
         val clean = pin.trim()
-        val matched = verifyHash(clean, expectedHash, expectedSalt)
+        val matched = when {
+            localHash != null && localSalt != null -> verifyHash(clean, localHash, localSalt)
+            hasBuildConfiguredPin() -> verifyHash(clean, BuildConfig.DEV_PIN_HASH, BuildConfig.DEV_PIN_SALT)
+            else -> verifyFallbackPin(clean, nowMs)
+        }
         val guard = guardPrefs(context)
         if (matched) {
             guard.edit().remove(KEY_FAILS).remove(KEY_LOCK_UNTIL).apply()
@@ -168,6 +164,19 @@ object DeveloperMode {
         initialized = true
         _enabled.value = false
         prefs(context).edit().putBoolean(KEY_ACTIVE, false).apply()
+    }
+
+    internal fun expectedFallbackPin(nowMs: Long = System.currentTimeMillis()): String {
+        val day = Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%s%02d", FALLBACK_PIN_PREFIX, day)
+    }
+
+    internal fun verifyFallbackPin(pin: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (pin.isEmpty()) return false
+        return MessageDigest.isEqual(
+            pin.toByteArray(Charsets.UTF_8),
+            expectedFallbackPin(nowMs).toByteArray(Charsets.UTF_8),
+        )
     }
 
     internal fun verifyHash(pin: String, expectedHashB64: String, saltB64: String): Boolean {

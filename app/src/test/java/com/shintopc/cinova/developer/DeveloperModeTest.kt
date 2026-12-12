@@ -7,6 +7,7 @@ package com.shintopc.cinova.developer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,10 +33,21 @@ class DeveloperModeTest {
         assertFalse(DeveloperMode.isEnabled(context))
         assertTrue(DeveloperMode.hasConfiguredPin(context))
         if (!DeveloperMode.hasBuildConfiguredPin()) {
-            assertEquals(DeveloperMode.PinCheck.WRONG, DeveloperMode.unlock(context, "1234"))
+            val dec12 = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 12, 10, 0, 0) }.timeInMillis
+            val dec13 = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 13, 10, 0, 0) }.timeInMillis
+            val dec01 = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 1, 10, 0, 0) }.timeInMillis
+
+            assertEquals(DeveloperMode.PinCheck.WRONG, DeveloperMode.unlock(context, "1234", nowMs = dec12))
+            assertEquals(DeveloperMode.PinCheck.WRONG, DeveloperMode.unlock(context, "1569133413", nowMs = dec12))
             assertFalse(DeveloperMode.isEnabled(context))
-            assertEquals(DeveloperMode.PinCheck.OK, DeveloperMode.unlock(context, "1569133410"))
+            assertEquals(DeveloperMode.PinCheck.OK, DeveloperMode.unlock(context, "1569133412", nowMs = dec12))
             assertTrue(DeveloperMode.isEnabled(context))
+
+            DeveloperMode.exit(context)
+            assertEquals(DeveloperMode.PinCheck.OK, DeveloperMode.unlock(context, "1569133413", nowMs = dec13))
+
+            DeveloperMode.exit(context)
+            assertEquals(DeveloperMode.PinCheck.OK, DeveloperMode.unlock(context, "1569133401", nowMs = dec01))
         }
     }
 

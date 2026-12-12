@@ -56,13 +56,71 @@ enum class SafetyPolicy(val label: String, val description: String) {
 }
 
 enum class WizardStage(val stepIndex: Int, val title: String) {
-    SELECT_ECOSYSTEMS(0, "Ecosystems"),
-    BROWSE_REPOSITORIES(1, "Repositories"),
-    SELECT_EXTENSIONS(2, "Extensions"),
-    REVIEW_SELECTION(3, "Review"),
-    INSTALL(4, "Install"),
-    RESULTS(5, "Results"),
+    CONFIGURE(0, "Configure"),
+    AUTO_SELECT_REPOS(1, "Repositories"),
+    DISCOVER_EXTENSIONS(2, "Discover"),
+    AUTO_SELECT_EXTENSIONS(3, "Extensions"),
+    REVIEW(4, "Review"),
+    INSTALL(5, "Install"),
+    RESULTS(6, "Results"),
 }
+
+enum class RepoEligibilityCategory(val label: String) {
+    AUTO_SELECTED("Automatically Selected"),
+    REQUIRES_REVIEW("Requires Review"),
+    EXCLUDED("Excluded"),
+    ALREADY_ADDED("Already Added"),
+    INCOMPATIBLE("Incompatible"),
+    UNAVAILABLE("Unavailable"),
+}
+
+data class RepoEvaluation(
+    val repo: SmartRepoItem,
+    val category: RepoEligibilityCategory,
+    val reason: String,
+    val indianRegionalPriority: Boolean = false,
+    val languageMatch: Boolean = false,
+)
+
+data class RepoSelectionSummary(
+    val evaluations: List<RepoEvaluation> = emptyList(),
+    val autoSelected: List<RepoEvaluation> = emptyList(),
+    val requiresReview: List<RepoEvaluation> = emptyList(),
+    val excluded: List<RepoEvaluation> = emptyList(),
+    val alreadyAdded: List<RepoEvaluation> = emptyList(),
+    val incompatible: List<RepoEvaluation> = emptyList(),
+    val unavailable: List<RepoEvaluation> = emptyList(),
+)
+
+data class DiscoveryRepoFailure(
+    val repoUrl: String,
+    val repoName: String,
+    val ecosystem: SourceEcosystem,
+    val error: String,
+)
+
+data class DiscoveryProgressState(
+    val inProgress: Boolean = false,
+    val cancelled: Boolean = false,
+    val totalRepos: Int = 0,
+    val completedRepos: Int = 0,
+    val currentRepoName: String? = null,
+    val discoveredCount: Int = 0,
+    val failures: List<DiscoveryRepoFailure> = emptyList(),
+) {
+    val failedCount: Int get() = failures.size
+    val remainingRepos: Int get() = (totalRepos - completedRepos).coerceAtLeast(0)
+    val fraction: Float get() = if (totalRepos == 0) 0f else completedRepos.toFloat() / totalRepos.toFloat()
+}
+
+data class ExtensionAutoSelectResult(
+    val autoSelectedIdentities: Set<String> = emptySet(),
+    val finalSelectedIdentities: Set<String> = emptySet(),
+    val requiresReviewIdentities: Set<String> = emptySet(),
+    val excludedIdentities: Set<String> = emptySet(),
+    val alreadyInstalledCount: Int = 0,
+    val updatesAvailableCount: Int = 0,
+)
 
 enum class InstallerMode {
     WIZARD,
@@ -109,7 +167,7 @@ data class SmartExtensionItem(
     val isUnknownLanguage: Boolean get() = normalizedLanguage.isBlank()
     val isCompatible: Boolean get() = compatibility != Compatibility.UNSUPPORTED
     val isEligibleForAutoSelect: Boolean
-        get() = !installed && isCompatible && safety.classification == SafetyClassification.SAFE
+        get() = (!installed || updateAvailable) && isCompatible && safety.classification == SafetyClassification.SAFE
 }
 
 data class SmartRepoItem(
@@ -188,6 +246,7 @@ data class ReviewSummary(
     val excludedNsfw: List<SmartExtensionItem> = emptyList(),
     val incompatible: List<SmartExtensionItem> = emptyList(),
     val alreadyInstalled: List<SmartExtensionItem> = emptyList(),
+    val updatesAvailable: List<SmartExtensionItem> = emptyList(),
     val unknownMetadata: List<SmartExtensionItem> = emptyList(),
     val duplicatesRemoved: Int = 0,
     val approvedToInstall: List<SmartExtensionItem> = emptyList(),

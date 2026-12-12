@@ -542,6 +542,7 @@ object SmartInstallerEngine {
         val excludedNsfw = mutableListOf<SmartExtensionItem>()
         val incompatible = mutableListOf<SmartExtensionItem>()
         val alreadyInstalled = mutableListOf<SmartExtensionItem>()
+        val updatesAvailable = mutableListOf<SmartExtensionItem>()
         val unknownMetadata = mutableListOf<SmartExtensionItem>()
         val approvedToInstall = mutableListOf<SmartExtensionItem>()
 
@@ -553,6 +554,9 @@ object SmartInstallerEngine {
             if (item.installed && !item.updateAvailable) {
                 alreadyInstalled += item
                 continue
+            }
+            if (item.installed && item.updateAvailable) {
+                updatesAvailable += item
             }
 
             val compatOk = when (item.compatibility) {
@@ -602,6 +606,7 @@ object SmartInstallerEngine {
             excludedNsfw = excludedNsfw,
             incompatible = incompatible,
             alreadyInstalled = alreadyInstalled,
+            updatesAvailable = updatesAvailable,
             unknownMetadata = unknownMetadata,
             duplicatesRemoved = duplicatesRemoved,
             approvedToInstall = approvedToInstall,

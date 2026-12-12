@@ -290,9 +290,22 @@ object DeveloperSetupManager {
         return languageAliases[s] ?: s
     }
 
-    /** Returns true when [remote] matches [filter]. */
+    /** Returns true when [remote] matches [filter] and passes backend safety classification. */
     fun matchesFilter(remote: RemoteExtension, filter: SetupFilter): Boolean {
-        if (!filter.includeNsfw && remote.isNsfw) return false
+        val safety = com.shintopc.cinova.developer.installer.SafetyClassifier.classify(
+            com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = remote.name,
+                description = remote.description,
+                nativeNsfw = remote.isNsfw,
+                tvTypesOrTypes = remote.tvTypes,
+                categories = remote.categories.ifEmpty { ExtensionFormats.categoriesOf(remote.tvTypes) },
+                repoName = remote.repoName,
+                repoUrl = remote.repoUrl,
+            ),
+        )
+        if (!filter.includeNsfw && safety.classification != com.shintopc.cinova.developer.installer.SafetyClassification.SAFE) {
+            return false
+        }
         if (filter.categories.isNotEmpty()) {
             val cats = remote.categories.ifEmpty { ExtensionFormats.categoriesOf(remote.tvTypes) }
             if (cats.none { it in filter.categories }) return false
@@ -459,8 +472,23 @@ object DeveloperSetupManager {
             }
         }
 
-    private fun matchesLangAndNsfw(lang: String?, isNsfw: Boolean, filter: SetupFilter): Boolean {
-        if (!filter.includeNsfw && isNsfw) return false
+    private fun matchesLangAndNsfw(
+        name: String,
+        lang: String?,
+        isNsfw: Boolean?,
+        types: List<String> = emptyList(),
+        filter: SetupFilter,
+    ): Boolean {
+        val safety = com.shintopc.cinova.developer.installer.SafetyClassifier.classify(
+            com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = name,
+                nativeNsfw = isNsfw,
+                tvTypesOrTypes = types,
+            ),
+        )
+        if (!filter.includeNsfw && safety.classification != com.shintopc.cinova.developer.installer.SafetyClassification.SAFE) {
+            return false
+        }
         if (filter.languages.isNotEmpty()) {
             val norm = normalizeLanguage(lang)
             if (norm !in filter.languages) return false
@@ -529,7 +557,7 @@ object DeveloperSetupManager {
                     runCatching { EcosystemRegistry.available(context) }.getOrDefault(emptyList())
                         .filter { (repo, entry) ->
                             (targetHubEco == null || repo.ecosystem == targetHubEco) &&
-                                matchesLangAndNsfw(entry.lang, AdultContent.hasAdultKeyword(entry.name), effectiveFilter)
+                                matchesLangAndNsfw(entry.name, entry.lang, null, entry.types, effectiveFilter)
                         }
                 } else {
                     emptyList()
@@ -539,7 +567,7 @@ object DeveloperSetupManager {
                 val jsPlugins = if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.MANGAYOMI) {
                     runCatching { JsSources.available(context) }.getOrDefault(emptyList())
                         .filter { entry ->
-                            matchesLangAndNsfw(entry.lang, entry.nsfw || AdultContent.hasAdultKeyword(entry.name), effectiveFilter)
+                            matchesLangAndNsfw(entry.name, entry.lang, entry.nsfw, listOf(entry.kindLabel), effectiveFilter)
                         }
                 } else {
                     emptyList()
@@ -554,7 +582,7 @@ object DeveloperSetupManager {
                         addAll(runCatching { TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.MANGA) }.getOrDefault(emptyList()))
                     }
                 }.filter { item ->
-                    matchesLangAndNsfw(item.entry.lang, item.entry.nsfw > 0 || AdultContent.hasAdultKeyword(item.displayName), effectiveFilter)
+                    matchesLangAndNsfw(item.displayName, item.entry.lang, item.entry.nsfw > 0, listOf(item.repo.kind.label), effectiveFilter)
                 }
 
                 val tasks = mutableListOf<Pair<String, suspend () -> Result<Unit>>>()

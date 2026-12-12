@@ -130,6 +130,7 @@ fun DeveloperOptionsScreen(
     var installingAllRepos by remember { mutableStateOf(false) }
     var showFailedReport by remember { mutableStateOf(false) }
     var updatingSingleKey by remember { mutableStateOf<String?>(null) }
+    var showClassicTools by remember { mutableStateOf(false) }
 
     // Lock screen immediately if Developer Mode is exited or inactive.
     LaunchedEffect(devEnabled) {
@@ -216,11 +217,29 @@ fun DeveloperOptionsScreen(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        if (!showClassicTools) {
+            com.shintopc.cinova.ui.screens.developer.installer.SmartInstallerWorkspace(
+                onOpenLegacyTools = { showClassicTools = true },
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OutlinedButton(
+                    onClick = { showClassicTools = false },
+                    modifier = Modifier.testTag("dev_open_smart_installer_btn"),
+                ) {
+                    Text("Open Smart Installer", color = BrandGold, fontWeight = FontWeight.Bold)
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             // Section A: Extension Management
             item("sec_a") { SectionTitle("A · Extension Management") }
 
@@ -890,6 +909,7 @@ fun DeveloperOptionsScreen(
                     Text("Exit Developer Mode", color = BrandCoral, fontWeight = FontWeight.Bold)
                 }
             }
+        }
         }
     }
 }

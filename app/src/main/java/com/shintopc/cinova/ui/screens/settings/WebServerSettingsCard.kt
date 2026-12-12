@@ -173,6 +173,21 @@ fun WebServerSettingsCard() {
                 }
             }
 
+            if (state.alternateUrls.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Other local URLs: ${state.alternateUrls.joinToString(" · ")}",
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Tip: If PC gets ERR_CONNECTION_TIMED_OUT, ensure both devices are on the same Wi-Fi (AP/Client Isolation off), disable VPN on phone/PC, or use Phone Hotspot / USB Tethering.",
+                color = TextTertiary,
+                fontSize = 11.sp,
+            )
+
             if (qrBitmap != null) {
                 Spacer(Modifier.height(10.dp))
                 Row(

@@ -26,6 +26,9 @@ object WebNetworkMonitor {
     private val _lanAddress = MutableStateFlow<InetAddress?>(null)
     val lanAddress: StateFlow<InetAddress?> = _lanAddress.asStateFlow()
 
+    private val _allLanAddresses = MutableStateFlow<List<InetAddress>>(emptyList())
+    val allLanAddresses: StateFlow<List<InetAddress>> = _allLanAddresses.asStateFlow()
+
     @Volatile private var callback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var cm: ConnectivityManager? = null
 
@@ -70,7 +73,9 @@ object WebNetworkMonitor {
     }
 
     private fun refresh(manager: ConnectivityManager?): InetAddress? {
-        val resolved = detectLanIpv4(manager)
+        val all = detectAllLanIpv4s(manager)
+        _allLanAddresses.value = all
+        val resolved = all.firstOrNull()
         _lanAddress.value = resolved
         return resolved
     }
@@ -78,28 +83,38 @@ object WebNetworkMonitor {
     /**
      * Resolves a site-local IPv4 address suitable for LAN access.
      * Prefers active Wi-Fi/Ethernet LinkProperties, then falls back to NetworkInterface enumeration
-     * (covering Wi-Fi Direct / mobile hotspot interfaces like `ap0` / `wlan0`).
+     * (covering Wi-Fi Direct / mobile hotspot interfaces like `ap0` / `wlan0` and USB tethering `rndis0`).
      */
-    fun detectLanIpv4(manager: ConnectivityManager? = null): InetAddress? {
+    fun detectLanIpv4(manager: ConnectivityManager? = null): InetAddress? =
+        detectAllLanIpv4s(manager).firstOrNull()
+
+    fun detectAllLanIpv4s(manager: ConnectivityManager? = null): List<InetAddress> {
+        val ordered = LinkedHashMap<String, InetAddress>()
+        fun addIfLan(addr: InetAddress?) {
+            if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                val host = addr.hostAddress ?: return
+                ordered.putIfAbsent(host, addr)
+            }
+        }
+
+        // 1. Prefer the active validated Wi-Fi / Ethernet network first.
         if (manager != null) {
             runCatching {
-                @Suppress("DEPRECATION")
-                val networks = manager.allNetworks
-                for (net in networks) {
-                    val caps = manager.getNetworkCapabilities(net) ?: continue
-                    val isLanTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                    if (!isLanTransport) continue
-                    val lp = manager.getLinkProperties(net) ?: continue
-                    val addr = lp.linkAddresses.asSequence()
-                        .map { it.address }
-                        .filterIsInstance<Inet4Address>()
-                        .firstOrNull { !it.isLoopbackAddress && it.isSiteLocalAddress }
-                    if (addr != null) return addr
+                val active = manager.activeNetwork
+                if (active != null) {
+                    val caps = manager.getNetworkCapabilities(active)
+                    val isLan = caps != null && (
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                        )
+                    if (isLan) {
+                        manager.getLinkProperties(active)?.linkAddresses?.forEach { addIfLan(it.address) }
+                    }
                 }
             }
         }
 
+        // 2. Enumerate active physical/hotspot/USB-tethering interfaces (wlan, eth, ap/swlan, rndis/usb).
         val candidates = mutableListOf<Pair<Int, Inet4Address>>()
         runCatching {
             val ifaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
@@ -111,7 +126,8 @@ object WebNetworkMonitor {
                     name.startsWith("wlan") -> 0
                     name.startsWith("eth") -> 1
                     name.startsWith("ap") || name.startsWith("swlan") -> 2
-                    name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("tun") -> 99
+                    name.startsWith("rndis") || name.startsWith("usb") -> 3
+                    name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("dummy") -> 99
                     else -> 10
                 }
                 if (priority >= 99) continue
@@ -124,6 +140,23 @@ object WebNetworkMonitor {
                 }
             }
         }
-        return candidates.minByOrNull { it.first }?.second
+        candidates.sortedBy { it.first }.forEach { addIfLan(it.second) }
+
+        // 3. Fallback to any remaining Wi-Fi / Ethernet networks from ConnectivityManager.
+        if (manager != null) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                val networks = manager.allNetworks
+                for (net in networks) {
+                    val caps = manager.getNetworkCapabilities(net) ?: continue
+                    val isLanTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    if (!isLanTransport) continue
+                    manager.getLinkProperties(net)?.linkAddresses?.forEach { addIfLan(it.address) }
+                }
+            }
+        }
+
+        return ordered.values.toList()
     }
 }

@@ -66,13 +66,14 @@ import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Embedded HTTP + WebSocket server hosted by the CINOVA Android app.
- * Binds exclusively to the device's local LAN IPv4 address.
+ * Binds to all local interfaces (`0.0.0.0`) so Wi-Fi, Hotspot, and USB tethering clients can connect
+ * reliably, while [WebAuthManager.isLocalLanClient] restricts access strictly to LAN/loopback IPs.
  */
 class CinovaHttpServer(
     private val context: Context,
     val boundHost: String,
     val boundPort: Int,
-) : NanoWSD(boundHost, boundPort) {
+) : NanoWSD(null, boundPort) {
 
     companion object {
         private const val TAG = "CinovaHttpServer"
@@ -134,7 +135,8 @@ class CinovaHttpServer(
             )
         }
 
-        if (!WebAuthManager.isAllowedOrigin(origin, boundHost, boundPort)) {
+        val altHosts = WebNetworkMonitor.allLanAddresses.value.mapNotNull { it.hostAddress }
+        if (!WebAuthManager.isAllowedOrigin(origin, boundHost, boundPort, altHosts)) {
             return addSecurityHeaders(
                 jsonError(Response.Status.FORBIDDEN, "CORS_DENIED", "Origin not allowed"),
                 origin,

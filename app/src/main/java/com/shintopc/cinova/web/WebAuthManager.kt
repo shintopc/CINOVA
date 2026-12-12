@@ -158,21 +158,29 @@ object WebAuthManager {
     /**
      * Restricted CORS policy: permits only same-origin LAN requests matching the active server host/port.
      */
-    fun isAllowedOrigin(origin: String?, serverHost: String?, serverPort: Int): Boolean {
+    fun isAllowedOrigin(
+        origin: String?,
+        serverHost: String?,
+        serverPort: Int,
+        alternateHosts: List<String> = emptyList(),
+    ): Boolean {
         if (origin.isNullOrBlank()) return true // Same-origin / non-CORS browser navigation or curl
         if (serverHost.isNullOrBlank() || serverPort <= 0) return false
         val normalized = origin.trim().trimEnd('/').lowercase()
-        val expectedLan = "http://$serverHost:$serverPort".lowercase()
         val expectedLocal = "http://127.0.0.1:$serverPort"
         val expectedLocalhost = "http://localhost:$serverPort"
-        return normalized == expectedLan || normalized == expectedLocal || normalized == expectedLocalhost
+        if (normalized == expectedLocal || normalized == expectedLocalhost) return true
+        val hosts = (listOf(serverHost) + alternateHosts).map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        return hosts.any { h -> normalized == "http://$h:$serverPort" }
     }
 
     fun isLocalLanClient(remoteIp: String?): Boolean {
         if (remoteIp.isNullOrBlank()) return false
         return runCatching {
             val addr = InetAddress.getByName(remoteIp)
-            addr.isSiteLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress
+            val bytes = addr.address
+            val isIpv6Ula = bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc
+            addr.isSiteLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress || isIpv6Ula
         }.getOrDefault(false)
     }
 

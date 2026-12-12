@@ -34,6 +34,7 @@ object WebServerManager {
         val host: String? = null,
         val port: Int = WebServerSettings.DEFAULT_PORT,
         val url: String? = null,
+        val alternateUrls: List<String> = emptyList(),
         val pairingUrl: String? = null,
         val pin: String = "000000",
         val requirePin: Boolean = true,
@@ -174,7 +175,7 @@ object WebServerManager {
             if (candidatePort > WebServerSettings.MAX_PORT) break
             val candidate = CinovaHttpServer(ctx, host, candidatePort)
             val ok = runCatching {
-                candidate.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                candidate.start(30_000, false)
             }
             if (ok.isSuccess) {
                 started = candidate
@@ -202,6 +203,10 @@ object WebServerManager {
 
         server = started
         val baseUrl = "http://$host:${started.boundPort}"
+        val altUrls = WebNetworkMonitor.allLanAddresses.value
+            .mapNotNull { it.hostAddress }
+            .filter { it != host }
+            .map { "http://$it:${started.boundPort}" }
         val pairCode = WebAuthManager.pairingCode.value
         _state.value = State(
             running = true,
@@ -209,6 +214,7 @@ object WebServerManager {
             host = host,
             port = started.boundPort,
             url = baseUrl,
+            alternateUrls = altUrls,
             pairingUrl = "$baseUrl/?pair=$pairCode",
             pin = WebServerSettings.pin.value,
             requirePin = WebServerSettings.requirePin.value,

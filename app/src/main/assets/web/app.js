@@ -18,7 +18,11 @@
     playingContext: null,
     progressTimer: null,
     reconnectTimer: null,
+    homeRequestId: 0,
+    activeLinksContext: null,
   };
+
+  window.__cinovaPerf = window.__cinovaPerf || { home: {}, playback: {} };
 
   const $ = (id) => document.getElementById(id);
 
@@ -151,6 +155,25 @@
       } else if (msg.type === 'search_done' && state.view === 'search') {
         const status = $('search-status');
         if (status) status.textContent = `Search complete for "${msg.payload?.query || state.searchQuery}"`;
+      } else if (msg.type === 'home_rows' && state.view === 'home') {
+        const p = msg.payload || {};
+        if (p.requestId === state.homeRequestId && p.provider === state.activeProvider) {
+          renderHomeRows(p.rows || []);
+        }
+      } else if (msg.type === 'home_done' && state.view === 'home') {
+        const p = msg.payload || {};
+        if (p.requestId === state.homeRequestId && p.provider === state.activeProvider) {
+          if (p.rows) renderHomeRows(p.rows);
+          const status = $('home-loading-status');
+          if (status) status.textContent = p.error ? p.error : '';
+          window.__cinovaPerf.home.fullMs = Math.round(performance.now() - (window.__cinovaPerf.home.start || performance.now()));
+        }
+      } else if ((msg.type === 'links_update' || msg.type === 'links_done') && state.view === 'detail') {
+        const p = msg.payload || {};
+        const ctx = state.activeLinksContext;
+        if (ctx && p.api === ctx.detail.api && p.data === ctx.targetData) {
+          renderLinksList(ctx.detail, ctx.episode, p, msg.type === 'links_done');
+        }
       }
     };
 
@@ -254,14 +277,69 @@
 
   // --- Views ---
 
+  function renderHomeRows(rows) {
+    const container = $('home-rows-container');
+    if (!container) return;
+    if (!rows || !rows.length) return;
+    if (!window.__cinovaPerf.home.firstContentMs && window.__cinovaPerf.home.start) {
+      window.__cinovaPerf.home.firstContentMs = Math.round(performance.now() - window.__cinovaPerf.home.start);
+    }
+    let html = '';
+    for (const row of rows) {
+      html += `<div class="section-header"><h2 class="section-title">${esc(row.title)}</h2>`;
+      if (row.hasNext && row.pageData) {
+        html += `<button class="btn btn-ghost btn-sm load-more-btn" data-api="${esc(row.api)}" data-pagename="${esc(row.pageName || '')}" data-pagedata="${esc(row.pageData)}" data-page="2">Load more</button>`;
+      }
+      html += `</div><div class="row-strip">`;
+      for (const item of row.items) html += renderPosterCard(item);
+      html += `</div>`;
+    }
+    container.innerHTML = html;
+    bindPosterClicks(container);
+    container.querySelectorAll('.load-more-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const page = Number(btn.dataset.page || '2');
+        btn.disabled = true;
+        btn.textContent = 'Loading…';
+        try {
+          const p = await api(`/api/v1/home/page?api=${encodeURIComponent(btn.dataset.api)}&pageName=${encodeURIComponent(btn.dataset.pagename)}&pageData=${encodeURIComponent(btn.dataset.pagedata)}&page=${page}`);
+          const strip = btn.closest('.section-header').nextElementSibling;
+          for (const item of p.items) {
+            strip.insertAdjacentHTML('beforeend', renderPosterCard(item));
+          }
+          bindPosterClicks(strip);
+          if (p.hasNext) {
+            btn.dataset.page = String(page + 1);
+            btn.disabled = false;
+            btn.textContent = 'Load more';
+          } else {
+            btn.remove();
+          }
+        } catch (e) {
+          toast(e.message);
+          btn.disabled = false;
+          btn.textContent = 'Load more';
+        }
+      });
+    });
+  }
+
   async function loadHome(refresh = false) {
     const main = $('main-content');
-    main.innerHTML = `<p class="muted">Loading CINOVA home…</p>`;
+    const fetchSeq = (state.homeFetchSeq = (state.homeFetchSeq || 0) + 1);
+    window.__cinovaPerf.home = { start: performance.now(), firstContentMs: 0, fullMs: 0 };
+    if (!main.querySelector('#home-rows-container')) {
+      main.innerHTML = `<p class="muted">Loading CINOVA home…</p>`;
+    }
     try {
       const qs = new URLSearchParams();
+      qs.set('progressive', 'true');
       if (state.activeProvider) qs.set('provider', state.activeProvider);
       if (refresh) qs.set('refresh', 'true');
       const data = await api(`/api/v1/home?${qs.toString()}`);
+      if (fetchSeq !== state.homeFetchSeq) return;
+
+      state.homeRequestId = data.requestId || 0;
       state.activeProvider = data.activeProvider || '';
 
       let html = '';
@@ -292,18 +370,17 @@
         html += `</div>`;
       }
 
-      for (const row of (data.rows || [])) {
-        html += `<div class="section-header"><h2 class="section-title">${esc(row.title)}</h2>`;
-        if (row.hasNext && row.pageData) {
-          html += `<button class="btn btn-ghost btn-sm load-more-btn" data-api="${esc(row.api)}" data-pagename="${esc(row.pageName || '')}" data-pagedata="${esc(row.pageData)}" data-page="2">Load more</button>`;
-        }
-        html += `</div><div class="row-strip">`;
-        for (const item of row.items) html += renderPosterCard(item);
-        html += `</div>`;
-      }
+      html += `<div id="home-loading-status" class="muted" style="margin:8px 0;">${data.loading ? `Loading ${esc(state.activeProvider)} rows…` : ''}</div>`;
+      html += `<div id="home-rows-container"></div>`;
 
       main.innerHTML = html;
       bindPosterClicks(main);
+      if (data.rows?.length) {
+        renderHomeRows(data.rows);
+      }
+      if (!data.loading) {
+        window.__cinovaPerf.home.fullMs = Math.round(performance.now() - window.__cinovaPerf.home.start);
+      }
 
       main.querySelectorAll('#provider-chips .chip[data-provider]').forEach((c) => {
         c.addEventListener('click', () => {
@@ -312,35 +389,10 @@
         });
       });
       $('home-refresh-btn')?.addEventListener('click', () => loadHome(true));
-
-      main.querySelectorAll('.load-more-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const page = Number(btn.dataset.page || '2');
-          btn.disabled = true;
-          btn.textContent = 'Loading…';
-          try {
-            const p = await api(`/api/v1/home/page?api=${encodeURIComponent(btn.dataset.api)}&pageName=${encodeURIComponent(btn.dataset.pagename)}&pageData=${encodeURIComponent(btn.dataset.pagedata)}&page=${page}`);
-            const strip = btn.closest('.section-header').nextElementSibling;
-            for (const item of p.items) {
-              strip.insertAdjacentHTML('beforeend', renderPosterCard(item));
-            }
-            bindPosterClicks(strip);
-            if (p.hasNext) {
-              btn.dataset.page = String(page + 1);
-              btn.disabled = false;
-              btn.textContent = 'Load more';
-            } else {
-              btn.remove();
-            }
-          } catch (e) {
-            toast(e.message);
-            btn.disabled = false;
-            btn.textContent = 'Load more';
-          }
-        });
-      });
     } catch (e) {
-      main.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
+      if (fetchSeq === state.homeFetchSeq) {
+        main.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
+      }
     }
   }
 
@@ -516,70 +568,93 @@
   async function loadLinksFor(detail, episode) {
     const targetData = episode ? episode.data : detail.playData;
     const sec = $('links-section');
+    state.activeLinksContext = { detail, episode, targetData };
+    window.__cinovaPerf.playback = { linksStart: performance.now() };
     sec.innerHTML = `<div class="section-header"><h2 class="section-title">Resolving streams…</h2></div>`;
+
+    if (state.ws && state.ws.readyState === 1) {
+      state.ws.send(JSON.stringify({ type: 'links', api: detail.api, data: targetData, token: state.token }));
+      return;
+    }
+
     try {
       const data = await api(`/api/v1/links?api=${encodeURIComponent(detail.api)}&data=${encodeURIComponent(targetData)}`);
-      if (!data.links?.length) {
-        sec.innerHTML = `<div class="alert alert-error">${esc(data.error || 'No playable streams found from this provider.')}</div>`;
-        return;
-      }
-      let html = `<div class="section-header"><h2 class="section-title">Available Streams (${data.links.length})</h2></div><div class="link-list">`;
-      for (const l of data.links) {
-        html += `
-          <div class="link-row">
-            <div>
-              <strong>${esc(l.name || l.source)}</strong>
-              <div class="muted">${esc([l.qualityLabel, l.formatLabel, l.source].filter(Boolean).join(' · '))}</div>
-            </div>
-            <button class="btn btn-primary btn-sm play-link-btn" data-index="${l.index}">Play in Browser</button>
-          </div>
-        `;
-      }
-      html += `</div>`;
-      sec.innerHTML = html;
-
-      sec.querySelectorAll('.play-link-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          btn.textContent = 'Starting…';
-          try {
-            const title = episode ? `${detail.name} — ${episode.label}` : detail.name;
-            const resolved = await api('/api/v1/playback/resolve', {
-              method: 'POST',
-              body: {
-                api: detail.api,
-                data: targetData,
-                title,
-                linkIndex: Number(btn.dataset.index),
-                poster: detail.posterUrl,
-              },
-            });
-            if (!resolved.playable) {
-              toast(resolved.unsupportedReason || 'Stream is not supported in browser.');
-              sec.insertAdjacentHTML('afterbegin', `<div class="alert alert-error">${esc(resolved.unsupportedReason || 'Unsupported stream')}</div>`);
-            } else {
-              openVideoPlayer({
-                title,
-                meta: `${detail.api} · ${resolved.format.toUpperCase()}`,
-                proxyUrl: resolved.proxyUrl,
-                format: resolved.format,
-                subtitles: resolved.subtitles || [],
-                detail,
-                episode,
-                resumeMs: detail.history?.episodeData === targetData ? detail.history.positionMs : 0,
-              });
-            }
-          } catch (e) {
-            toast(e.message);
-          } finally {
-            btn.disabled = false;
-            btn.textContent = 'Play in Browser';
-          }
-        });
-      });
+      renderLinksList(detail, episode, data, true);
     } catch (e) {
       sec.innerHTML = `<div class="alert alert-error">${esc(e.message)}</div>`;
     }
+  }
+
+  function renderLinksList(detail, episode, data, done) {
+    const targetData = episode ? episode.data : detail.playData;
+    const sec = $('links-section');
+    if (!sec) return;
+    if (!data.links?.length) {
+      if (done) {
+        sec.innerHTML = `<div class="alert alert-error">${esc(data.error || 'No playable streams found from this provider.')}</div>`;
+      }
+      return;
+    }
+    if (!window.__cinovaPerf.playback.firstLinkMs && window.__cinovaPerf.playback.linksStart) {
+      window.__cinovaPerf.playback.firstLinkMs = Math.round(performance.now() - window.__cinovaPerf.playback.linksStart);
+    }
+    const statusText = done ? '' : ' <span class="muted">(finding more…)</span>';
+    let html = `<div class="section-header"><h2 class="section-title">Available Streams (${data.links.length})${statusText}</h2></div><div class="link-list">`;
+    for (const l of data.links) {
+      html += `
+        <div class="link-row">
+          <div>
+            <strong>${esc(l.name || l.source)}</strong>
+            <div class="muted">${esc([l.qualityLabel, l.formatLabel, l.source].filter(Boolean).join(' · '))}</div>
+          </div>
+          <button class="btn btn-primary btn-sm play-link-btn" data-index="${l.index}">Play in Browser</button>
+        </div>
+      `;
+    }
+    html += `</div>`;
+    sec.innerHTML = html;
+
+    sec.querySelectorAll('.play-link-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Starting…';
+        const resolveStart = performance.now();
+        try {
+          const title = episode ? `${detail.name} — ${episode.label}` : detail.name;
+          const resolved = await api('/api/v1/playback/resolve', {
+            method: 'POST',
+            body: {
+              api: detail.api,
+              data: targetData,
+              title,
+              linkIndex: Number(btn.dataset.index),
+              poster: detail.posterUrl,
+            },
+          });
+          window.__cinovaPerf.playback.resolveMs = Math.round(performance.now() - resolveStart);
+          if (!resolved.playable) {
+            toast(resolved.unsupportedReason || 'Stream is not supported in browser.');
+            sec.insertAdjacentHTML('afterbegin', `<div class="alert alert-error">${esc(resolved.unsupportedReason || 'Unsupported stream')}</div>`);
+          } else {
+            openVideoPlayer({
+              title,
+              meta: `${detail.api} · ${resolved.format.toUpperCase()}`,
+              proxyUrl: resolved.proxyUrl,
+              format: resolved.format,
+              subtitles: resolved.subtitles || [],
+              detail,
+              episode,
+              resumeMs: detail.history?.episodeData === targetData ? detail.history.positionMs : 0,
+            });
+          }
+        } catch (e) {
+          toast(e.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Play in Browser';
+        }
+      });
+    });
   }
 
   function openVideoPlayer(cfg) {
@@ -639,13 +714,33 @@
       showPlayerError(msg);
     };
 
+    const playerStart = performance.now();
+    window.__cinovaPerf.playback.playerInitAt = playerStart;
+    video.onloadedmetadata = () => {
+      window.__cinovaPerf.playback.loadedMetadataMs = Math.round(performance.now() - playerStart);
+      if (cfg.resumeMs > 5000) video.currentTime = cfg.resumeMs / 1000;
+    };
+    video.oncanplay = () => {
+      window.__cinovaPerf.playback.canPlayMs = Math.round(performance.now() - playerStart);
+    };
+    video.onplaying = () => {
+      if (!window.__cinovaPerf.playback.playingMs) {
+        window.__cinovaPerf.playback.playingMs = Math.round(performance.now() - playerStart);
+      }
+    };
+
     if (cfg.format === 'hls' && window.Hls && window.Hls.isSupported()) {
-      const hls = new window.Hls({ enableWorker: true });
+      const hls = new window.Hls({
+        enableWorker: true,
+        maxBufferLength: 15,
+        maxMaxBufferLength: 30,
+        startFragPrefetch: true,
+      });
       state.hls = hls;
       hls.loadSource(cfg.proxyUrl);
       hls.attachMedia(video);
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-        if (cfg.resumeMs > 5000) video.currentTime = cfg.resumeMs / 1000;
+        window.__cinovaPerf.playback.manifestParsedMs = Math.round(performance.now() - playerStart);
         video.play().catch(() => {});
       });
       hls.on(window.Hls.Events.ERROR, (_, data) => {
@@ -655,9 +750,6 @@
       });
     } else {
       video.src = cfg.proxyUrl;
-      video.onloadedmetadata = () => {
-        if (cfg.resumeMs > 5000) video.currentTime = cfg.resumeMs / 1000;
-      };
       video.play().catch(() => {});
     }
 

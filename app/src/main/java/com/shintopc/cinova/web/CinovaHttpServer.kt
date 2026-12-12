@@ -85,6 +85,8 @@ class CinovaHttpServer(
     private val mediaRepo by lazy { OfflineMediaRepository(context.applicationContext) }
     private val linkCache = ConcurrentHashMap<String, List<OnlineLink>>()
     private val subCache = ConcurrentHashMap<String, List<OnlineSubtitle>>()
+    @Volatile private var homeJob: Job? = null
+    private val homeSeq = java.util.concurrent.atomic.AtomicLong(0L)
 
     fun activeWebSocketCount(): Int = sockets.size
 
@@ -247,6 +249,7 @@ class CinovaHttpServer(
             uri == "/api/v1/extensions/repos" && method == Method.DELETE -> handleExtensionsRemoveRepo(session)
             uri == "/api/v1/settings" && method == Method.GET -> handleSettingsGet()
             uri == "/api/v1/settings" && method == Method.PATCH -> handleSettingsPatch(session)
+            uri == "/api/v1/perf" && method == Method.GET -> handlePerfGet()
             else -> jsonError(Response.Status.NOT_FOUND, "NOT_FOUND", "Unknown API endpoint: $method $uri")
         }
     }
@@ -311,12 +314,16 @@ class CinovaHttpServer(
     }
 
     private fun handleHome(session: IHTTPSession, sessionToken: String): Response = runBlocking(Dispatchers.IO) {
-        ExtensionManager.ensureLoaded(context)
+        val totalStart = System.nanoTime()
+        if (!ExtensionManager.state.value.ready) {
+            WebPerfMonitor.measure("home_ensure_loaded") { ExtensionManager.ensureLoaded(context) }
+        }
         OnlineBookmarks.ensureLoaded(context)
         OnlineHistory.ensureLoaded(context)
 
         val providerName = session.parameters["provider"]?.firstOrNull()?.takeIf { it.isNotBlank() }
         val force = session.parameters["refresh"]?.firstOrNull() == "true"
+        val progressive = session.parameters["progressive"]?.firstOrNull() == "true"
 
         val allProviders = allVideoProviders()
         val targetApi = if (providerName != null) {
@@ -325,21 +332,77 @@ class CinovaHttpServer(
             allProviders.firstOrNull()
         }
 
-        val rows: List<OnlineRow> = if (targetApi != null) {
-            if (force) {
-                OnlineRepository.home(targetApi, force = true)
-            } else {
-                OnlineRepository.cachedHome(targetApi) ?: OnlineRepository.home(targetApi, force = false)
+        val cachedRows: List<OnlineRow>? = if (targetApi != null && !force) {
+            WebPerfMonitor.measure("home_cache_lookup", targetApi.name) {
+                OnlineRepository.feedHome(targetApi)
             }
         } else {
+            null
+        }
+        val stale = targetApi != null && OnlineRepository.takeStaleHome(targetApi.name)
+        val needsLive = targetApi != null && (force || cachedRows == null || stale)
+        val requestId = homeSeq.incrementAndGet()
+
+        val initialRows: List<OnlineRow> = if (targetApi == null) {
             emptyList()
+        } else if (progressive && needsLive) {
+            homeJob?.cancel()
+            homeJob = scope.launch {
+                val liveStart = System.nanoTime()
+                var firstRowRecorded = false
+                runCatching {
+                    OnlineRepository.home(targetApi, force = true) { partial ->
+                        if (homeSeq.get() != requestId) return@home
+                        if (!firstRowRecorded && partial.isNotEmpty()) {
+                            firstRowRecorded = true
+                            WebPerfMonitor.record("home_first_row", (System.nanoTime() - liveStart) / 1_000_000L, targetApi.name)
+                        }
+                        broadcastEvent("home_rows", buildJsonObject {
+                            put("requestId", requestId)
+                            put("provider", targetApi.name)
+                            putJsonArray("rows") {
+                                for (row in partial) add(rowToJson(row, sessionToken))
+                            }
+                        })
+                    }
+                }.onSuccess { finalRows ->
+                    WebPerfMonitor.record("home_live_full", (System.nanoTime() - liveStart) / 1_000_000L, targetApi.name)
+                    if (homeSeq.get() == requestId) {
+                        broadcastEvent("home_done", buildJsonObject {
+                            put("requestId", requestId)
+                            put("provider", targetApi.name)
+                            putJsonArray("rows") {
+                                for (row in finalRows) add(rowToJson(row, sessionToken))
+                            }
+                        })
+                    }
+                }.onFailure { err ->
+                    if (err !is kotlinx.coroutines.CancellationException && homeSeq.get() == requestId) {
+                        broadcastEvent("home_done", buildJsonObject {
+                            put("requestId", requestId)
+                            put("provider", targetApi.name)
+                            put("error", err.message ?: "Failed to load provider home")
+                        })
+                    }
+                }
+            }
+            cachedRows.orEmpty()
+        } else if (needsLive) {
+            WebPerfMonitor.measure("home_live_blocking", targetApi.name) {
+                OnlineRepository.home(targetApi, force = force)
+            }
+        } else {
+            cachedRows.orEmpty()
         }
 
         val continueWatching = OnlineHistory.forFeed(OnlineHistory.entries.value).take(16)
         val watchlist = OnlineBookmarks.items.value.filter { it.listed }.take(16)
 
-        jsonOk(buildJsonObject {
+        val resp = jsonOk(buildJsonObject {
+            put("requestId", requestId)
             put("activeProvider", targetApi?.name)
+            put("loading", progressive && needsLive)
+            put("stale", stale)
             putJsonArray("providers") {
                 for (api in allProviders) {
                     add(buildJsonObject {
@@ -356,20 +419,11 @@ class CinovaHttpServer(
                 for (b in watchlist) add(bookmarkToJson(b, sessionToken))
             }
             putJsonArray("rows") {
-                for (row in rows) {
-                    add(buildJsonObject {
-                        put("api", row.api)
-                        put("title", row.title)
-                        put("pageName", row.pageName)
-                        put("pageData", row.pageData)
-                        put("hasNext", row.hasNext)
-                        putJsonArray("items") {
-                            for (item in row.items) add(itemToJson(item, sessionToken))
-                        }
-                    })
-                }
+                for (row in initialRows) add(rowToJson(row, sessionToken))
             }
         })
+        WebPerfMonitor.record("home_http_response", (System.nanoTime() - totalStart) / 1_000_000L, targetApi?.name ?: "none")
+        resp
     }
 
     private fun handleHomePage(session: IHTTPSession, sessionToken: String): Response = runBlocking(Dispatchers.IO) {
@@ -557,7 +611,19 @@ class CinovaHttpServer(
         OnlinePlayback.registerInterceptors(api, link)
         val req = OnlinePlayback.request(title, link, subs, poster)
 
-        val resolution = StreamResolver.resolve(context, req, thorough = true)
+        val resolveStart = System.nanoTime()
+        val confident = StreamResolver.isConfident(req)
+        var resolution = StreamResolver.resolve(context, req, thorough = !confident)
+        var usedThorough = !confident
+        if (confident && (resolution is Resolution.Failed || resolution is Resolution.NeedsBrowser)) {
+            usedThorough = true
+            resolution = StreamResolver.resolve(context, req, thorough = true)
+        }
+        WebPerfMonitor.record(
+            if (usedThorough) "stream_resolve_thorough" else "stream_resolve_fast",
+            (System.nanoTime() - resolveStart) / 1_000_000L,
+            link.source,
+        )
         when (resolution) {
             is Resolution.Playable -> {
                 val resolvedReq = resolution.request
@@ -947,7 +1013,34 @@ class CinovaHttpServer(
         return handleSettingsGet()
     }
 
+    private fun handlePerfGet(): Response {
+        val list = WebPerfMonitor.recent()
+        return jsonOk(buildJsonObject {
+            putJsonArray("metrics") {
+                for (m in list) {
+                    add(buildJsonObject {
+                        put("stage", m.stage)
+                        put("durationMs", m.durationMs)
+                        put("detail", m.detail)
+                        put("atMs", m.atMs)
+                    })
+                }
+            }
+        })
+    }
+
     // --- Serialization helpers ---
+
+    private fun rowToJson(row: OnlineRow, sessionToken: String): JsonObject = buildJsonObject {
+        put("api", row.api)
+        put("title", row.title)
+        put("pageName", row.pageName)
+        put("pageData", row.pageData)
+        put("hasNext", row.hasNext)
+        putJsonArray("items") {
+            for (item in row.items) add(itemToJson(item, sessionToken))
+        }
+    }
 
     private fun itemToJson(item: OnlineItem, sessionToken: String): JsonObject = buildJsonObject {
         put("name", item.name)
@@ -1154,6 +1247,7 @@ class CinovaHttpServer(
         private val authorized: Boolean,
     ) : WebSocket(handshake) {
         private var searchJob: Job? = null
+        private var linksJob: Job? = null
 
         override fun onOpen() {
             if (!authorized) {
@@ -1176,6 +1270,7 @@ class CinovaHttpServer(
 
         override fun onClose(code: WebSocketFrame.CloseCode?, reason: String?, initiatedByRemote: Boolean) {
             searchJob?.cancel()
+            linksJob?.cancel()
             sockets.remove(this)
         }
 
@@ -1186,6 +1281,60 @@ class CinovaHttpServer(
             when (obj["type"]?.jsonPrimitive?.contentOrNull) {
                 "ping" -> runCatching { send("""{"type":"pong"}""") }
                 "cancel_search" -> searchJob?.cancel()
+                "cancel_links" -> linksJob?.cancel()
+                "links" -> {
+                    val apiName = obj["api"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val data = obj["data"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val token = obj["token"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (apiName.isBlank() || data.isBlank()) return
+                    linksJob?.cancel()
+                    linksJob = scope.launch {
+                        if (!ExtensionManager.state.value.ready) ExtensionManager.ensureLoaded(context)
+                        val api = findProvider(apiName) ?: return@launch
+                        val cacheKey = "$apiName|$data"
+                        val collectedLinks = mutableListOf<OnlineLink>()
+                        val collectedSubs = mutableListOf<OnlineSubtitle>()
+                        val seenUrls = HashSet<String>()
+                        val t0 = System.nanoTime()
+                        var firstRecorded = false
+                        var ok = true
+                        var lastError: String? = null
+
+                        withTimeoutOrNull(25_000L) {
+                            OnlineRepository.links(api, data).collect { ev ->
+                                when (ev) {
+                                    is LinkEvent.Link -> {
+                                        if (seenUrls.add(ev.link.url)) {
+                                            collectedLinks.add(ev.link)
+                                            if (!firstRecorded) {
+                                                firstRecorded = true
+                                                WebPerfMonitor.record("links_first", (System.nanoTime() - t0) / 1_000_000L, apiName)
+                                            }
+                                            val sorted = OnlineRepository.sortLinks(collectedLinks.toList())
+                                            linkCache[cacheKey] = sorted
+                                            subCache[cacheKey] = collectedSubs.toList()
+                                            sendLinksSnapshot("links_update", apiName, data, sorted, collectedSubs, token, ok, lastError)
+                                        }
+                                    }
+                                    is LinkEvent.Subtitle -> {
+                                        collectedSubs.add(ev.subtitle)
+                                        subCache[cacheKey] = collectedSubs.toList()
+                                    }
+                                    is LinkEvent.Skipped -> Unit
+                                    is LinkEvent.Done -> {
+                                        ok = ev.ok
+                                        lastError = ev.error
+                                    }
+                                }
+                            }
+                        }
+                        WebPerfMonitor.record("links_full", (System.nanoTime() - t0) / 1_000_000L, apiName)
+                        val sorted = OnlineRepository.sortLinks(collectedLinks.toList())
+                        linkCache[cacheKey] = sorted
+                        subCache[cacheKey] = collectedSubs.toList()
+                        sendLinksSnapshot("links_done", apiName, data, sorted, collectedSubs, token, ok, lastError)
+                    }
+                }
                 "search" -> {
                     val query = obj["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
                     val apiFilter = obj["api"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1237,7 +1386,59 @@ class CinovaHttpServer(
 
         override fun onException(exception: IOException?) {
             searchJob?.cancel()
+            linksJob?.cancel()
             sockets.remove(this)
+        }
+
+        private fun sendLinksSnapshot(
+            type: String,
+            apiName: String,
+            data: String,
+            sorted: List<OnlineLink>,
+            subs: List<OnlineSubtitle>,
+            sessionToken: String,
+            ok: Boolean,
+            error: String?,
+        ) {
+            val payload = buildJsonObject {
+                put("api", apiName)
+                put("data", data)
+                put("ok", ok)
+                put("error", error)
+                putJsonArray("links") {
+                    sorted.forEachIndexed { idx, link ->
+                        add(buildJsonObject {
+                            put("index", idx)
+                            put("name", link.name)
+                            put("source", link.source)
+                            put("quality", link.quality)
+                            put("qualityLabel", link.qualityLabel)
+                            put("formatLabel", link.formatLabel)
+                            put("container", link.container)
+                            put("isHls", link.isHls)
+                            put("isDash", link.isDash)
+                            put("audioOnly", link.audioOnly)
+                        })
+                    }
+                }
+                putJsonArray("subtitles") {
+                    subs.forEachIndexed { idx, sub ->
+                        val subToken = WebMediaProxy.registerSubtitle(sub.url, sub.headers)
+                        add(buildJsonObject {
+                            put("index", idx)
+                            put("language", sub.language)
+                            put("langTag", OnlinePlayback.languageTag(sub.language) ?: "und")
+                            put("url", "/api/v1/proxy/subtitle/$subToken?token=$sessionToken")
+                        })
+                    }
+                }
+            }
+            runCatching {
+                send(buildJsonObject {
+                    put("type", type)
+                    put("payload", payload)
+                }.toString())
+            }
         }
     }
 }

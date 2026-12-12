@@ -128,10 +128,12 @@ object WebMediaProxy {
         if (!rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
         if (isHead) reqBuilder.head() else reqBuilder.get()
 
+        val t0 = System.nanoTime()
         val response = runCatching { client(context).newCall(reqBuilder.build()).execute() }
             .getOrElse { e ->
                 return jsonError(NanoHTTPD.Response.Status.INTERNAL_ERROR, "UPSTREAM_ERROR", e.message ?: "Upstream request failed")
             }
+        WebPerfMonitor.record("proxy_upstream_headers", (System.nanoTime() - t0) / 1_000_000L, targetUrl.substringAfterLast('/').take(24))
 
         val code = response.code
         val contentType = response.header("Content-Type").orEmpty()

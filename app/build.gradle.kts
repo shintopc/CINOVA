@@ -439,6 +439,7 @@ dependencies {
   implementation(libs.injekt)
   implementation(libs.rxjava)
   implementation(libs.nanohttpd)
+  implementation(libs.nanohttpd.websocket)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.libtorrent4j) // B-31 (ADR-053) Java part; TV pinned to 2.1.0-38 below
   implementation(libs.kotlinx.serialization.json.okio)

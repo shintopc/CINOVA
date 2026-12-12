@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CINOVA Web</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/vendor/hls.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <!-- Auth / Pairing Gate -->
+  <div id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="brand-lockup">
+        <span class="brand-dot"></span>
+        <span class="brand-name">CINOVA</span>
+        <span class="brand-badge">LOCAL WEB</span>
+      </div>
+      <h1>Connect to your phone</h1>
+      <p id="auth-subtitle" class="muted">Enter the 6-digit pairing PIN shown in CINOVA Settings → Web server.</p>
+      <form id="auth-form" class="auth-form">
+        <input id="pin-input" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
+               placeholder="6-digit PIN" class="input-pin" required />
+        <button type="submit" class="btn btn-primary btn-lg" id="auth-submit">Connect</button>
+      </form>
+      <div id="auth-error" class="alert alert-error hidden"></div>
+    </div>
+  </div>
+
+  <!-- Server Unavailable Overlay -->
+  <div id="offline-banner" class="offline-banner hidden" role="alert">
+    <div class="offline-content">
+      <span class="status-dot status-offline"></span>
+      <div>
+        <strong>CINOVA Server Unavailable</strong>
+        <span id="offline-reason" class="muted">The Android host stopped or Wi-Fi disconnected. Reconnecting…</span>
+      </div>
+      <button id="retry-connect-btn" class="btn btn-secondary btn-sm">Retry</button>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-header">
+        <div class="brand-lockup">
+          <span class="brand-dot"></span>
+          <span class="brand-name">CINOVA</span>
+        </div>
+      </div>
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-item active" data-view="home" tabindex="0">Home</button>
+        <button class="nav-item" data-view="search" tabindex="0">Search</button>
+        <button class="nav-item" data-view="watchlist" tabindex="0">Watchlist</button>
+        <button class="nav-item" data-view="history" tabindex="0">History</button>
+        <button class="nav-item" data-view="library" tabindex="0">Device Library</button>
+        <button class="nav-item" data-view="extensions" tabindex="0">Extensions</button>
+        <button class="nav-item" data-view="profiles" tabindex="0">Profiles</button>
+        <button class="nav-item" data-view="settings" tabindex="0">Settings</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="server-pill" id="server-status-pill">
+          <span class="status-dot status-online" id="ws-dot"></span>
+          <span id="server-host-label">Connected</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <form id="topbar-search-form" class="topbar-search">
+          <input id="topbar-search-input" type="search" placeholder="Search movies, series, anime… ( / )"
+                 aria-label="Search titles" />
+          <button type="submit" class="btn btn-primary btn-sm">Search</button>
+        </form>
+        <div class="topbar-actions">
+          <button id="tv-mode-btn" class="btn btn-ghost btn-sm" title="Toggle TV Remote Navigation">TV Mode</button>
+          <button id="profile-chip-btn" class="profile-chip" title="Switch profile">
+            <span id="profile-initial" class="profile-avatar">C</span>
+            <span id="profile-name">Profile</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Video Player Modal -->
+  <div id="player-modal" class="player-modal hidden" role="dialog" aria-modal="true" aria-label="Video player">
+    <div class="player-header">
+      <div>
+        <h2 id="player-title">Playing</h2>
+        <span id="player-meta" class="muted"></span>
+      </div>
+      <div class="player-header-actions">
+        <select id="player-speed" class="select-sm" aria-label="Playback speed">
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2.0x</option>
+        </select>
+        <select id="player-subs" class="select-sm" aria-label="Subtitles">
+          <option value="-1">Subtitles: Off</option>
+        </select>
+        <button id="player-close-btn" class="btn btn-secondary btn-sm">Close (Esc)</button>
+      </div>
+    </div>
+    <div class="player-stage">
+      <video id="video-el" controls playsinline autoplay crossorigin="anonymous"></video>
+      <div id="player-error" class="player-error hidden"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+</body>
+</html>

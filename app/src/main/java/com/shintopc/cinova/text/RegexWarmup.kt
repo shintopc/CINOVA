@@ -151,6 +151,7 @@ object RegexWarmup {
         "com.shintopc.cinova.subtitles.SubtitleSitesProviderKt",
         "com.shintopc.cinova.update.GitHubReleaseClientKt",
         "com.shintopc.cinova.update.UpdateManagerKt",
+        "com.shintopc.cinova.web.WebMediaProxyKt",
         "com.shintopc.cinova.youtube.YouTubePlaybackKt",
         "com.shintopc.cinova.youtube.YtCookiePaste",
         "com.shintopc.cinova.youtube.YtDiscoveryKt",

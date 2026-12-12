@@ -268,6 +268,12 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- Local-network CINOVA Web Server foreground service -->
+        <service
+            android:name=".web.WebServerService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Round 12: restarts the app after a restore (own process, see backup/Restart.kt). -->
         <activity
             android:name=".backup.RestartActivity"

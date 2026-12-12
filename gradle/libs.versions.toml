@@ -155,6 +155,7 @@ newpipe-extractor = { group = "com.github.TeamNewPipe", name = "NewPipeExtractor
 injekt = { group = "com.github.mihonapp", name = "injekt", version = "91edab2317" }
 rxjava = { group = "io.reactivex", name = "rxjava", version = "1.3.8" }
 nanohttpd = { group = "org.nanohttpd", name = "nanohttpd", version = "2.3.1" }
+nanohttpd-websocket = { group = "org.nanohttpd", name = "nanohttpd-websocket", version = "2.3.1" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version = "1.11.0" }
 kotlinx-serialization-json-okio = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json-okio", version = "1.11.0" }
 kotlinx-serialization-protobuf = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-protobuf", version = "1.11.0" }

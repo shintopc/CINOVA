@@ -20,6 +20,7 @@ import com.shintopc.cinova.online.OnlineRepository
 import com.shintopc.cinova.online.OnlineRuntime
 import com.shintopc.cinova.online.RemoteExtension
 import com.shintopc.cinova.profiles.Profiles
+import com.shintopc.cinova.sources.SourceHub
 import com.shintopc.cinova.sources.directory.DirectoryRepo
 import com.shintopc.cinova.sources.directory.MySourcesStore
 import com.shintopc.cinova.sources.directory.SourceDirectoryCatalog
@@ -458,12 +459,24 @@ object DeveloperSetupManager {
             }
         }
 
+    private fun matchesLangAndNsfw(lang: String?, isNsfw: Boolean, filter: SetupFilter): Boolean {
+        if (!filter.includeNsfw && isNsfw) return false
+        if (filter.languages.isNotEmpty()) {
+            val norm = normalizeLanguage(lang)
+            if (norm !in filter.languages) return false
+        }
+        return true
+    }
+
     /**
-     * One-click installs all missing extensions/plugins from every currently installed/added
-     * repository across CloudStream, Script ecosystems (Vega/Nuvio/SkyStream/Hikari/Zangetsu),
-     * Mangayomi JS, and Aniyomi/Mihon.
+     * One-click installs all missing extensions/plugins from currently installed/added
+     * repositories, optionally filtered by [ecosystemFilter] and [filter].
      */
-    suspend fun installAllFromInstalledRepos(context: Context): RepoExtensionsInstallReport =
+    suspend fun installAllFromInstalledRepos(
+        context: Context,
+        ecosystemFilter: SourceEcosystem? = null,
+        filter: SetupFilter = SetupFilter(),
+    ): RepoExtensionsInstallReport =
         withContext(Dispatchers.IO) {
             if (!DeveloperMode.isEnabled(context)) {
                 return@withContext RepoExtensionsInstallReport(error = "Developer Mode is locked.")
@@ -488,25 +501,61 @@ object DeveloperSetupManager {
                 )
 
                 val nsfwOnly = Profiles.currentContentMode() == Profiles.ContentMode.NSFW_ONLY
+                val effectiveFilter = if (nsfwOnly) filter.copy(includeNsfw = true) else filter
+
                 val csInstalled = ExtensionManager.state.value.installed.associateBy { it.key }
-                val csPlugins = ExtensionManager.state.value.repos.flatMap { repo ->
-                    runCatching { ExtensionSources.repoPlugins(repo.url, force = false).second }
-                        .getOrDefault(emptyList())
-                }.distinctBy { it.key }.filter { ext ->
-                    nsfwOnly || (!ext.isNsfw && !AdultContent.hasAdultKeyword(ext.name))
+                val csPlugins = if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.CLOUDSTREAM) {
+                    ExtensionManager.state.value.repos.flatMap { repo ->
+                        runCatching { ExtensionSources.repoPlugins(repo.url, force = false).second }
+                            .getOrDefault(emptyList())
+                    }.distinctBy { it.key }.filter { ext ->
+                        (nsfwOnly || (!ext.isNsfw && !AdultContent.hasAdultKeyword(ext.name))) &&
+                            matchesFilter(ext, effectiveFilter)
+                    }
+                } else {
+                    emptyList()
                 }
 
+                val targetHubEco = when (ecosystemFilter) {
+                    SourceEcosystem.VEGA -> SourceHub.Ecosystem.VEGA
+                    SourceEcosystem.NUVIO -> SourceHub.Ecosystem.NUVIO
+                    SourceEcosystem.SKYSTREAM -> SourceHub.Ecosystem.SKYSTREAM
+                    SourceEcosystem.HIKARI -> SourceHub.Ecosystem.HIKARI
+                    SourceEcosystem.ZANGETSU -> SourceHub.Ecosystem.ZANGETSU
+                    else -> null
+                }
                 val ecoInstalledKeys = EcosystemRegistry.state.value.installed.map { it.key }.toSet()
-                val ecoPlugins = runCatching { EcosystemRegistry.available(context) }.getOrDefault(emptyList())
+                val ecoPlugins = if (ecosystemFilter == null || targetHubEco != null) {
+                    runCatching { EcosystemRegistry.available(context) }.getOrDefault(emptyList())
+                        .filter { (repo, entry) ->
+                            (targetHubEco == null || repo.ecosystem == targetHubEco) &&
+                                matchesLangAndNsfw(entry.lang, AdultContent.hasAdultKeyword(entry.name), effectiveFilter)
+                        }
+                } else {
+                    emptyList()
+                }
 
                 val jsInstalledIds = JsSources.state.value.installed.map { it.id }.toSet()
-                val jsPlugins = runCatching { JsSources.available(context) }.getOrDefault(emptyList())
+                val jsPlugins = if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.MANGAYOMI) {
+                    runCatching { JsSources.available(context) }.getOrDefault(emptyList())
+                        .filter { entry ->
+                            matchesLangAndNsfw(entry.lang, entry.nsfw || AdultContent.hasAdultKeyword(entry.name), effectiveFilter)
+                        }
+                } else {
+                    emptyList()
+                }
 
                 val tachiInstalledPkgs = TachiyomiExtensions.state.value.installed.map { it.pkg }.toSet()
-                val tachiPlugins = runCatching {
-                    TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.ANIME) +
-                        TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.MANGA)
-                }.getOrDefault(emptyList())
+                val tachiPlugins = buildList {
+                    if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.ANIYOMI) {
+                        addAll(runCatching { TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.ANIME) }.getOrDefault(emptyList()))
+                    }
+                    if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.MIHON) {
+                        addAll(runCatching { TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.MANGA) }.getOrDefault(emptyList()))
+                    }
+                }.filter { item ->
+                    matchesLangAndNsfw(item.entry.lang, item.entry.nsfw > 0 || AdultContent.hasAdultKeyword(item.displayName), effectiveFilter)
+                }
 
                 val tasks = mutableListOf<Pair<String, suspend () -> Result<Unit>>>()
                 var skipped = 0

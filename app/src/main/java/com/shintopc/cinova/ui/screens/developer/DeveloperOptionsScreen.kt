@@ -122,6 +122,10 @@ fun DeveloperOptionsScreen(
     var showRepoList by remember { mutableStateOf(false) }
     var showPrebuiltCatalog by remember { mutableStateOf(true) }
     var selectedCategory by remember { mutableStateOf<SourceEcosystem?>(null) }
+    var showCustomizeRepoExts by remember { mutableStateOf(false) }
+    var repoExtCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var repoExtLanguages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var repoExtIncludeNsfw by remember { mutableStateOf(false) }
     var installingRepoUrl by remember { mutableStateOf<String?>(null) }
     var installingAllRepos by remember { mutableStateOf(false) }
     var showFailedReport by remember { mutableStateOf(false) }
@@ -169,6 +173,25 @@ fun DeveloperOptionsScreen(
     val failedReposCount = remember(repos) { repos.count { it.available == false || it.error != null } }
     val failedSetupItems = remember(setup.items) { setup.items.filter { it.status == ItemStatus.FAILED } }
     val incompatibleItems = remember(setup.items) { setup.items.filter { it.status == ItemStatus.INCOMPATIBLE } }
+    val availableCategories = remember(builtInExts) {
+        val discovered = builtInExts
+            .flatMap { it.categories.ifEmpty { ExtensionFormats.categoriesOf(it.tvTypes) } }
+            .distinct()
+        if (discovered.isNotEmpty()) discovered
+        else listOf("Movies", "TV", "Anime", "Asian drama", "Live", "Documentary", "Cartoon")
+    }
+    val availableLanguages = remember(builtInExts) {
+        val pinned = listOf("en", "ml", "hi", "ta", "ja", "ko")
+        val discovered = builtInExts
+            .mapNotNull { DeveloperSetupManager.normalizeLanguage(it.language).takeIf(String::isNotBlank) }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(12)
+            .map { it.key }
+        (pinned + discovered).distinct()
+    }
 
     Column(
         modifier = Modifier
@@ -208,25 +231,6 @@ fun DeveloperOptionsScreen(
                         languages = selectedLanguages,
                         includeNsfw = includeNsfwSetup,
                     )
-                }
-                val availableCategories = remember(builtInExts) {
-                    val discovered = builtInExts
-                        .flatMap { it.categories.ifEmpty { ExtensionFormats.categoriesOf(it.tvTypes) } }
-                        .distinct()
-                    if (discovered.isNotEmpty()) discovered
-                    else listOf("Movies", "TV", "Anime", "Asian drama", "Live", "Documentary", "Cartoon")
-                }
-                val availableLanguages = remember(builtInExts) {
-                    val pinned = listOf("en", "ml", "hi", "ta", "ja", "ko")
-                    val discovered = builtInExts
-                        .mapNotNull { DeveloperSetupManager.normalizeLanguage(it.language).takeIf(String::isNotBlank) }
-                        .groupingBy { it }
-                        .eachCount()
-                        .entries
-                        .sortedByDescending { it.value }
-                        .take(12)
-                        .map { it.key }
-                    (pinned + discovered).distinct()
                 }
                 val matchingCount = remember(builtInExts, setupFilter) {
                     if (builtInExts.isEmpty()) 0
@@ -319,72 +323,17 @@ fun DeveloperOptionsScreen(
                         }
                     }
                     if (showCustomizeSetup) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Categories", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                FilterChip(
-                                    selected = selectedCategories.isEmpty(),
-                                    onClick = { selectedCategories = emptySet() },
-                                    label = { Text("All") },
-                                )
-                                availableCategories.forEach { cat ->
-                                    val display = if (cat == "TV") "Series (TV)" else cat
-                                    val selected = cat in selectedCategories
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = {
-                                            selectedCategories = if (selected) selectedCategories - cat else selectedCategories + cat
-                                        },
-                                        label = { Text(display) },
-                                    )
-                                }
-                            }
-                            if (availableLanguages.isNotEmpty()) {
-                                Text("Languages", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    FilterChip(
-                                        selected = selectedLanguages.isEmpty(),
-                                        onClick = { selectedLanguages = emptySet() },
-                                        label = { Text("All") },
-                                    )
-                                    availableLanguages.forEach { lang ->
-                                        val selected = lang in selectedLanguages
-                                        val label = if (lang == "ml") "Malayalam (ML)" else lang.uppercase()
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = {
-                                                selectedLanguages = if (selected) selectedLanguages - lang else selectedLanguages + lang
-                                            },
-                                            label = { Text(label) },
-                                        )
-                                    }
-                                }
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                FilterChip(
-                                    selected = includeNsfwSetup,
-                                    onClick = { includeNsfwSetup = !includeNsfwSetup },
-                                    label = { Text("Include 18+") },
-                                )
-                                if (builtInExts.isNotEmpty()) {
-                                    Text(
-                                        "$matchingCount matching extensions",
-                                        color = TextSecondary,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.align(Alignment.CenterVertically),
-                                    )
-                                }
-                            }
-                        }
+                        ExtensionFilterChips(
+                            availableCategories = availableCategories,
+                            selectedCategories = selectedCategories,
+                            onCategoriesChange = { selectedCategories = it },
+                            availableLanguages = availableLanguages,
+                            selectedLanguages = selectedLanguages,
+                            onLanguagesChange = { selectedLanguages = it },
+                            includeNsfw = includeNsfwSetup,
+                            onIncludeNsfwChange = { includeNsfwSetup = it },
+                            matchingSummary = if (builtInExts.isNotEmpty()) "$matchingCount matching extensions" else null,
+                        )
                     }
                     if (showSetupItems && setup.items.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -671,14 +620,26 @@ fun DeveloperOptionsScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+                        val repoExtFilter = remember(repoExtCategories, repoExtLanguages, repoExtIncludeNsfw) {
+                            SetupFilter(
+                                categories = repoExtCategories,
+                                languages = repoExtLanguages,
+                                includeNsfw = repoExtIncludeNsfw,
+                            )
+                        }
+                        val hasCustomExtFilter = repoExtCategories.isNotEmpty() || repoExtLanguages.isNotEmpty() || repoExtIncludeNsfw
                         Button(
                             enabled = addedRepoUrls.isNotEmpty() && !installingAllRepos && installingRepoUrl == null && !repoExtReport.inProgress,
                             onClick = {
                                 scope.launch {
-                                    val report = DeveloperSetupManager.installAllFromInstalledRepos(context)
+                                    val report = DeveloperSetupManager.installAllFromInstalledRepos(
+                                        context = context,
+                                        ecosystemFilter = selectedCategory,
+                                        filter = repoExtFilter,
+                                    )
                                     when {
                                         report.error != null -> AppMessages.error(context, report.error)
-                                        report.total == 0 -> AppMessages.success(context, "All extensions from installed repos are already installed (${report.skippedCount} skipped)")
+                                        report.total == 0 -> AppMessages.success(context, "All matching extensions from installed repos are already installed (${report.skippedCount} skipped)")
                                         report.failedCount > 0 && report.installedCount == 0 -> AppMessages.error(context, "Failed to install ${report.failedCount} extensions")
                                         else -> AppMessages.success(
                                             context,
@@ -690,19 +651,37 @@ fun DeveloperOptionsScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = OnAccent),
                             modifier = Modifier.testTag("dev_install_all_repo_extensions_btn"),
                         ) {
-                            Text(
-                                if (repoExtReport.inProgress) {
-                                    if (repoExtReport.total > 0) "Installing ${repoExtReport.completed}/${repoExtReport.total}…"
-                                    else "Scanning…"
-                                } else {
-                                    "Install All Extensions"
-                                },
-                                fontWeight = FontWeight.Bold,
-                            )
+                            val extBtnLabel = when {
+                                repoExtReport.inProgress && repoExtReport.total > 0 -> "Installing ${repoExtReport.completed}/${repoExtReport.total}…"
+                                repoExtReport.inProgress -> "Scanning…"
+                                selectedCategory != null -> "Install ${selectedCategory!!.label} Extensions"
+                                hasCustomExtFilter -> "Install Selected Extensions"
+                                else -> "Install All Extensions"
+                            }
+                            Text(extBtnLabel, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { showCustomizeRepoExts = !showCustomizeRepoExts },
+                            modifier = Modifier.testTag("dev_customize_repo_ext_btn"),
+                        ) {
+                            Text(if (showCustomizeRepoExts) "Hide Filters" else "Customize Extensions")
                         }
                         OutlinedButton(onClick = { showPrebuiltCatalog = !showPrebuiltCatalog }) {
                             Text(if (showPrebuiltCatalog) "Hide Categories" else "Browse Categories")
                         }
+                    }
+                    if (showCustomizeRepoExts) {
+                        ExtensionFilterChips(
+                            availableCategories = availableCategories,
+                            selectedCategories = repoExtCategories,
+                            onCategoriesChange = { repoExtCategories = it },
+                            availableLanguages = availableLanguages,
+                            selectedLanguages = repoExtLanguages,
+                            onLanguagesChange = { repoExtLanguages = it },
+                            includeNsfw = repoExtIncludeNsfw,
+                            onIncludeNsfwChange = { repoExtIncludeNsfw = it },
+                            matchingSummary = selectedCategory?.let { "Ecosystem: ${it.label}" },
+                        )
                     }
                     if (repoExtReport.inProgress || repoExtReport.timestamp > 0L || repoExtReport.error != null) {
                         if (repoExtReport.inProgress && repoExtReport.total > 0) {
@@ -988,5 +967,86 @@ private fun StatusLine(name: String, detail: String, status: String, color: Colo
         }
         Spacer(Modifier.width(8.dp))
         Text(status, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExtensionFilterChips(
+    availableCategories: List<String>,
+    selectedCategories: Set<String>,
+    onCategoriesChange: (Set<String>) -> Unit,
+    availableLanguages: List<String>,
+    selectedLanguages: Set<String>,
+    onLanguagesChange: (Set<String>) -> Unit,
+    includeNsfw: Boolean,
+    onIncludeNsfwChange: (Boolean) -> Unit,
+    matchingSummary: String? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Categories", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = selectedCategories.isEmpty(),
+                onClick = { onCategoriesChange(emptySet()) },
+                label = { Text("All") },
+            )
+            availableCategories.forEach { cat ->
+                val display = if (cat == "TV") "Series (TV)" else cat
+                val selected = cat in selectedCategories
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        onCategoriesChange(if (selected) selectedCategories - cat else selectedCategories + cat)
+                    },
+                    label = { Text(display) },
+                )
+            }
+        }
+        if (availableLanguages.isNotEmpty()) {
+            Text("Languages", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FilterChip(
+                    selected = selectedLanguages.isEmpty(),
+                    onClick = { onLanguagesChange(emptySet()) },
+                    label = { Text("All") },
+                )
+                availableLanguages.forEach { lang ->
+                    val selected = lang in selectedLanguages
+                    val label = if (lang == "ml") "Malayalam (ML)" else lang.uppercase()
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            onLanguagesChange(if (selected) selectedLanguages - lang else selectedLanguages + lang)
+                        },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = includeNsfw,
+                onClick = { onIncludeNsfwChange(!includeNsfw) },
+                label = { Text("Include 18+") },
+            )
+            if (matchingSummary != null) {
+                Text(
+                    matchingSummary,
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+            }
+        }
     }
 }

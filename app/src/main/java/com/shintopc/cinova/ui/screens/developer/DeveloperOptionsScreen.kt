@@ -105,6 +105,7 @@ fun DeveloperOptionsScreen(
     val repos by DeveloperSetupManager.repoStatuses.collectAsState()
     val updateReport by DeveloperSetupManager.updateReport.collectAsState()
     val repairReport by DeveloperSetupManager.repairReport.collectAsState()
+    val repoExtReport by DeveloperSetupManager.repoExtInstallReport.collectAsState()
     val builtInExts by DeveloperSetupManager.builtInExtensions.collectAsState()
     val extSnapshot by ExtensionManager.state.collectAsState()
     val currentProfileId by Profiles.currentFlow.collectAsState()
@@ -648,7 +649,7 @@ fun DeveloperOptionsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Button(
-                            enabled = unaddedVisible.isNotEmpty() && !installingAllRepos && installingRepoUrl == null,
+                            enabled = unaddedVisible.isNotEmpty() && !installingAllRepos && installingRepoUrl == null && !repoExtReport.inProgress,
                             onClick = {
                                 scope.launch {
                                     installingAllRepos = true
@@ -670,8 +671,65 @@ fun DeveloperOptionsScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+                        Button(
+                            enabled = addedRepoUrls.isNotEmpty() && !installingAllRepos && installingRepoUrl == null && !repoExtReport.inProgress,
+                            onClick = {
+                                scope.launch {
+                                    val report = DeveloperSetupManager.installAllFromInstalledRepos(context)
+                                    when {
+                                        report.error != null -> AppMessages.error(context, report.error)
+                                        report.total == 0 -> AppMessages.success(context, "All extensions from installed repos are already installed (${report.skippedCount} skipped)")
+                                        report.failedCount > 0 && report.installedCount == 0 -> AppMessages.error(context, "Failed to install ${report.failedCount} extensions")
+                                        else -> AppMessages.success(
+                                            context,
+                                            "Installed ${report.installedCount} extensions (${report.skippedCount} skipped, ${report.failedCount} failed)",
+                                        )
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = OnAccent),
+                            modifier = Modifier.testTag("dev_install_all_repo_extensions_btn"),
+                        ) {
+                            Text(
+                                if (repoExtReport.inProgress) {
+                                    if (repoExtReport.total > 0) "Installing ${repoExtReport.completed}/${repoExtReport.total}…"
+                                    else "Scanning…"
+                                } else {
+                                    "Install All Extensions"
+                                },
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                         OutlinedButton(onClick = { showPrebuiltCatalog = !showPrebuiltCatalog }) {
                             Text(if (showPrebuiltCatalog) "Hide Categories" else "Browse Categories")
+                        }
+                    }
+                    if (repoExtReport.inProgress || repoExtReport.timestamp > 0L || repoExtReport.error != null) {
+                        if (repoExtReport.inProgress && repoExtReport.total > 0) {
+                            LinearProgressIndicator(
+                                progress = { repoExtReport.fraction },
+                                color = BrandGold,
+                                trackColor = GlassFill,
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                            )
+                        }
+                        repoExtReport.currentExtension?.let { extName ->
+                            Text(
+                                "Installing: $extName",
+                                color = BrandGold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        repoExtReport.error?.let { err ->
+                            Text(err, color = BrandCoral, fontSize = 12.sp)
+                        }
+                        if (!repoExtReport.inProgress && repoExtReport.timestamp > 0L) {
+                            Text(
+                                "Extensions: ${repoExtReport.installedCount} installed · ${repoExtReport.skippedCount} already installed · ${repoExtReport.failedCount} failed",
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.testTag("dev_install_all_repo_extensions_summary"),
+                            )
                         }
                     }
                     if (showPrebuiltCatalog) {

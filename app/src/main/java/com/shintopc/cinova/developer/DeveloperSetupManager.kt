@@ -21,8 +21,12 @@ import com.shintopc.cinova.online.OnlineRuntime
 import com.shintopc.cinova.online.RemoteExtension
 import com.shintopc.cinova.profiles.Profiles
 import com.shintopc.cinova.sources.directory.DirectoryRepo
+import com.shintopc.cinova.sources.directory.MySourcesStore
 import com.shintopc.cinova.sources.directory.SourceDirectoryCatalog
 import com.shintopc.cinova.sources.directory.SourceEcosystem
+import com.shintopc.cinova.sources.ecosystem.EcosystemRegistry
+import com.shintopc.cinova.sources.js.JsSources
+import com.shintopc.cinova.sources.tachiyomi.TachiyomiExtensions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,6 +136,20 @@ object DeveloperSetupManager {
         val error: String? = null,
     )
 
+    data class RepoExtensionsInstallReport(
+        val inProgress: Boolean = false,
+        val currentExtension: String? = null,
+        val total: Int = 0,
+        val completed: Int = 0,
+        val installedCount: Int = 0,
+        val skippedCount: Int = 0,
+        val failedCount: Int = 0,
+        val timestamp: Long = 0L,
+        val error: String? = null,
+    ) {
+        val fraction: Float get() = if (total == 0) 0f else completed.toFloat() / total.toFloat()
+    }
+
     private val opMutex = Mutex()
     private val _setup = MutableStateFlow(SetupProgress())
     val setupProgress: StateFlow<SetupProgress> = _setup.asStateFlow()
@@ -147,6 +165,9 @@ object DeveloperSetupManager {
 
     private val _builtInExtensions = MutableStateFlow<List<RemoteExtension>>(emptyList())
     val builtInExtensions: StateFlow<List<RemoteExtension>> = _builtInExtensions.asStateFlow()
+
+    private val _repoExtInstallReport = MutableStateFlow(RepoExtensionsInstallReport())
+    val repoExtInstallReport: StateFlow<RepoExtensionsInstallReport> = _repoExtInstallReport.asStateFlow()
 
     private fun stateFile(context: Context, profileId: String): File {
         val base = if (profileId == Profiles.DEFAULT) {
@@ -423,7 +444,7 @@ object DeveloperSetupManager {
                 }
 
                 OnlineRepository.clearCaches()
-                runCatching { com.shintopc.cinova.sources.directory.MySourcesStore.reconcileFromManagers(context.applicationContext) }
+                runCatching { MySourcesStore.reconcileFromManagers(context.applicationContext) }
                 val finished = current.copy(
                     inProgress = false,
                     interrupted = false,
@@ -432,6 +453,139 @@ object DeveloperSetupManager {
                 )
                 saveSetup(context, finished)
                 finished
+            } finally {
+                opMutex.unlock()
+            }
+        }
+
+    /**
+     * One-click installs all missing extensions/plugins from every currently installed/added
+     * repository across CloudStream, Script ecosystems (Vega/Nuvio/SkyStream/Hikari/Zangetsu),
+     * Mangayomi JS, and Aniyomi/Mihon.
+     */
+    suspend fun installAllFromInstalledRepos(context: Context): RepoExtensionsInstallReport =
+        withContext(Dispatchers.IO) {
+            if (!DeveloperMode.isEnabled(context)) {
+                return@withContext RepoExtensionsInstallReport(error = "Developer Mode is locked.")
+            }
+            if (!opMutex.tryLock()) {
+                return@withContext _repoExtInstallReport.value
+            }
+            try {
+                ExtensionManager.ensureLoaded(context)
+                if (!Connectivity.isOnline(context)) {
+                    val offline = RepoExtensionsInstallReport(
+                        inProgress = false,
+                        error = "No internet connection. Connect and try again.",
+                    )
+                    _repoExtInstallReport.value = offline
+                    return@withContext offline
+                }
+
+                _repoExtInstallReport.value = RepoExtensionsInstallReport(
+                    inProgress = true,
+                    currentExtension = "Scanning installed repositories…",
+                )
+
+                val nsfwOnly = Profiles.currentContentMode() == Profiles.ContentMode.NSFW_ONLY
+                val csInstalled = ExtensionManager.state.value.installed.associateBy { it.key }
+                val csPlugins = ExtensionManager.state.value.repos.flatMap { repo ->
+                    runCatching { ExtensionSources.repoPlugins(repo.url, force = false).second }
+                        .getOrDefault(emptyList())
+                }.distinctBy { it.key }.filter { ext ->
+                    nsfwOnly || (!ext.isNsfw && !AdultContent.hasAdultKeyword(ext.name))
+                }
+
+                val ecoInstalledKeys = EcosystemRegistry.state.value.installed.map { it.key }.toSet()
+                val ecoPlugins = runCatching { EcosystemRegistry.available(context) }.getOrDefault(emptyList())
+
+                val jsInstalledIds = JsSources.state.value.installed.map { it.id }.toSet()
+                val jsPlugins = runCatching { JsSources.available(context) }.getOrDefault(emptyList())
+
+                val tachiInstalledPkgs = TachiyomiExtensions.state.value.installed.map { it.pkg }.toSet()
+                val tachiPlugins = runCatching {
+                    TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.ANIME) +
+                        TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.MANGA)
+                }.getOrDefault(emptyList())
+
+                val tasks = mutableListOf<Pair<String, suspend () -> Result<Unit>>>()
+                var skipped = 0
+
+                csPlugins.forEach { remote ->
+                    when {
+                        isCorrectlyInstalled(context, csInstalled[remote.key]) -> skipped++
+                        remote.apiVersion > OnlineRuntime.API_VERSION -> skipped++
+                        else -> tasks += remote.name to {
+                            runCatching { ExtensionManager.install(context, remote, ExtensionReview.Mode.AUTO) }.map { }
+                        }
+                    }
+                }
+                ecoPlugins.forEach { (repo, entry) ->
+                    val key = "${repo.ecosystem.name.lowercase()}:${repo.url}:${entry.id}"
+                    val already = ecoInstalledKeys.any { it.endsWith(":${entry.id}") && it.startsWith("${repo.ecosystem.name.lowercase()}:") } ||
+                        key in ecoInstalledKeys
+                    if (already) skipped++ else tasks += entry.name to { EcosystemRegistry.install(context, repo, entry).map { } }
+                }
+                jsPlugins.forEach { entry ->
+                    if (entry.id in jsInstalledIds) skipped++
+                    else tasks += entry.name to { JsSources.install(context, entry) }
+                }
+                tachiPlugins.forEach { item ->
+                    if (item.entry.pkg in tachiInstalledPkgs) skipped++
+                    else tasks += item.displayName to { TachiyomiExtensions.install(context, item) }
+                }
+
+                var installed = 0
+                var failed = 0
+                var completed = 0
+                val total = tasks.size
+                _repoExtInstallReport.value = RepoExtensionsInstallReport(
+                    inProgress = total > 0,
+                    total = total,
+                    skippedCount = skipped,
+                )
+
+                for ((name, action) in tasks) {
+                    _repoExtInstallReport.update {
+                        it.copy(currentExtension = name)
+                    }
+                    val res = try {
+                        action()
+                    } catch (c: CancellationException) {
+                        _repoExtInstallReport.update {
+                            it.copy(inProgress = false, currentExtension = null, error = "Cancelled")
+                        }
+                        throw c
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                    if (res.isSuccess) installed++ else failed++
+                    completed++
+                    _repoExtInstallReport.value = RepoExtensionsInstallReport(
+                        inProgress = completed < total,
+                        currentExtension = if (completed < total) name else null,
+                        total = total,
+                        completed = completed,
+                        installedCount = installed,
+                        skippedCount = skipped,
+                        failedCount = failed,
+                    )
+                }
+
+                OnlineRepository.clearCaches()
+                runCatching { MySourcesStore.reconcileFromManagers(context.applicationContext) }
+                val finalReport = RepoExtensionsInstallReport(
+                    inProgress = false,
+                    currentExtension = null,
+                    total = total,
+                    completed = completed,
+                    installedCount = installed,
+                    skippedCount = skipped,
+                    failedCount = failed,
+                    timestamp = System.currentTimeMillis(),
+                )
+                _repoExtInstallReport.value = finalReport
+                finalReport
             } finally {
                 opMutex.unlock()
             }

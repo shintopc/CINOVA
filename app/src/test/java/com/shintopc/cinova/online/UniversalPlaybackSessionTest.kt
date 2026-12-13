@@ -341,4 +341,60 @@ class UniversalPlaybackSessionTest {
         assertEquals("New Film", state.detail.name)
         assertTrue(state.links.none { it.url.contains("OldProv") })
     }
+
+    @Test
+    fun loadAllAndGracefulStopDoNotInterruptPlaybackOrOverrideManualSelection() {
+        val batch2Gate = CompletableDeferred<Unit>()
+        val providers = (1..9).map { idx ->
+            MockProvider(
+                name = "Prov$idx",
+                gate = if (idx == 5) batch2Gate else null,
+            )
+        }
+        SourceHub.publishVideo("test-universal", SourceHub.Ecosystem.CLOUDSTREAM, providers)
+
+        OnlineSession.play(ctx, movieDetail("Prov1"))
+        awaitSession {
+            OnlineSession.state.value?.batch?.status == UniversalSourceResolver.ResolverStatus.PAUSED_WAITING_FOR_USER
+        }
+        IncomingMedia.consume()
+
+        // Manual selection before Load All
+        OnlineSession.switchSource(ctx, 1, 5_000L)
+        shadowOf(Looper.getMainLooper()).idle()
+        val pickedUrl = OnlineSession.state.value?.link?.url
+        val pickedVideoId = OnlineSession.state.value?.videoId
+        IncomingMedia.consume()
+
+        // Activate Load All -> Batch 2 starts and pauses on Prov5
+        OnlineSession.loadAll()
+        awaitSession { OnlineSession.state.value?.batch?.batchNumber == 2 }
+        assertTrue(OnlineSession.state.value?.batch?.autoLoadAll == true)
+
+        // Graceful Stop -> Batch 2 finishes, Prov5 link is retained, Batch 3 does NOT start
+        OnlineSession.stopLoading()
+        awaitSession { OnlineSession.state.value?.batch?.isStopping == true }
+        batch2Gate.complete(Unit)
+
+        awaitSession {
+            OnlineSession.state.value?.batch?.status == UniversalSourceResolver.ResolverStatus.PAUSED_WAITING_FOR_USER
+        }
+        val afterStop = OnlineSession.state.value!!
+        assertEquals(6, afterStop.links.size)
+        assertEquals(pickedUrl, afterStop.link?.url)
+        assertEquals(pickedVideoId, afterStop.videoId)
+        assertEquals(null, IncomingMedia.pending.value)
+        assertEquals(0, providers[6].searches.get())
+
+        // Resume with Load All -> Batch 3 completes all remaining providers without interrupting playback
+        OnlineSession.loadAll()
+        awaitSession {
+            OnlineSession.state.value?.batch?.status == UniversalSourceResolver.ResolverStatus.ALL_PROVIDERS_COMPLETED
+        }
+        val afterAll = OnlineSession.state.value!!
+        assertEquals(9, afterAll.links.size)
+        assertEquals(pickedUrl, afterAll.link?.url)
+        assertEquals(pickedVideoId, afterAll.videoId)
+        assertEquals(null, IncomingMedia.pending.value)
+    }
 }

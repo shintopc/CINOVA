@@ -89,17 +89,26 @@ class UniversalSourceResolver(
         val totalSourcesFound: Int = 0,
         val providers: Map<String, ProviderProgress> = emptyMap(),
         val errorMessage: String? = null,
+        val autoLoadAll: Boolean = false,
+        val stopRequested: Boolean = false,
     ) {
         val isLoading: Boolean
             get() = status == ResolverStatus.PREPARING ||
                 status == ResolverStatus.LOADING_BATCH ||
                 status == ResolverStatus.LOADING_NEXT_BATCH
 
+        val isStopping: Boolean
+            get() = autoLoadAll && stopRequested && isLoading
+
         val hasMoreProviders: Boolean
             get() = pendingCount > 0
 
         val canLoadMore: Boolean
-            get() = status == ResolverStatus.PAUSED_WAITING_FOR_USER && pendingCount > 0
+            get() = status == ResolverStatus.PAUSED_WAITING_FOR_USER && pendingCount > 0 && !autoLoadAll
+
+        val canLoadAll: Boolean
+            get() = pendingCount > 0 && !autoLoadAll &&
+                (status == ResolverStatus.PAUSED_WAITING_FOR_USER || isLoading)
 
         val isFinishedAll: Boolean
             get() = status == ResolverStatus.ALL_PROVIDERS_COMPLETED
@@ -197,6 +206,8 @@ class UniversalSourceResolver(
         val providerStates: ConcurrentHashMap<String, ProviderProgress> = ConcurrentHashMap(),
         var batchRunning: Boolean = false,
         var batchJob: Job? = null,
+        var autoLoadAll: Boolean = false,
+        var stopRequested: Boolean = false,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -270,13 +281,62 @@ class UniversalSourceResolver(
         synchronized(stateLock) {
             val s = active ?: return false
             if (sessionId != null && s.sessionId != sessionId) return false
-            if (s.batchRunning) return false
+            if (s.autoLoadAll || s.batchRunning) return false
             if (s.nextIndex >= s.queue.size) return false
             val curStatus = _batchState.value.status
             if (curStatus != ResolverStatus.PAUSED_WAITING_FOR_USER && curStatus != ResolverStatus.BATCH_COMPLETED) {
                 return false
             }
             return launchNextBatchLocked(s, firstBatch = false)
+        }
+    }
+
+    /**
+     * Activates continuous batch loading for all remaining eligible providers in batches of [batchSize].
+     * If a manual batch is already running, marks auto-loading active so the next batch chains when it finishes.
+     * Repeated clicks while already active are ignored.
+     */
+    fun loadAll(sessionId: Long? = null): Boolean {
+        synchronized(stateLock) {
+            val s = active ?: return false
+            if (sessionId != null && s.sessionId != sessionId) return false
+            if (s.autoLoadAll) return false
+            if (s.nextIndex >= s.queue.size) return false
+            s.autoLoadAll = true
+            s.stopRequested = false
+            if (s.batchRunning) {
+                publishBatchStateLocked(s, _batchState.value.status)
+                return true
+            }
+            return launchNextBatchLocked(s, firstBatch = false)
+        }
+    }
+
+    /**
+     * Requests a graceful stop of [loadAll].
+     * Never cancels the currently running batch; allows its providers to finish/timeout normally,
+     * publishes any discovered sources, and pauses before starting any subsequent batch.
+     * Repeated calls are harmless no-ops.
+     */
+    fun stopLoading(sessionId: Long? = null): Boolean {
+        synchronized(stateLock) {
+            val s = active ?: return false
+            if (sessionId != null && s.sessionId != sessionId) return false
+            if (!s.autoLoadAll || s.stopRequested) return false
+            s.stopRequested = true
+            if (s.batchRunning) {
+                publishBatchStateLocked(s, _batchState.value.status)
+            } else {
+                s.autoLoadAll = false
+                s.stopRequested = false
+                val nextStatus = if (s.nextIndex < s.queue.size) {
+                    ResolverStatus.PAUSED_WAITING_FOR_USER
+                } else {
+                    ResolverStatus.ALL_PROVIDERS_COMPLETED
+                }
+                publishBatchStateLocked(s, nextStatus)
+            }
+            return true
         }
     }
 
@@ -365,11 +425,19 @@ class UniversalSourceResolver(
             if (active?.sessionId != sid) return
             session.batchRunning = false
             session.batchJob = null
-            if (session.nextIndex < session.queue.size) {
+            val hasPending = session.nextIndex < session.queue.size
+            if (!hasPending) {
+                session.autoLoadAll = false
+                session.stopRequested = false
+                publishBatchStateLocked(session, ResolverStatus.ALL_PROVIDERS_COMPLETED)
+            } else if (session.autoLoadAll && !session.stopRequested) {
+                publishBatchStateLocked(session, ResolverStatus.BATCH_COMPLETED)
+                launchNextBatchLocked(session, firstBatch = false)
+            } else {
+                session.autoLoadAll = false
+                session.stopRequested = false
                 publishBatchStateLocked(session, ResolverStatus.BATCH_COMPLETED)
                 publishBatchStateLocked(session, ResolverStatus.PAUSED_WAITING_FOR_USER)
-            } else {
-                publishBatchStateLocked(session, ResolverStatus.ALL_PROVIDERS_COMPLETED)
             }
         }
     }
@@ -563,6 +631,8 @@ class UniversalSourceResolver(
             totalSourcesFound = session.seenLinkKeys.size,
             providers = session.providerStates.toMap(),
             errorMessage = errorMessage,
+            autoLoadAll = session.autoLoadAll,
+            stopRequested = session.stopRequested,
         )
         _batchState.value = state
         session.listener.onEvent(Event.BatchUpdated(session.sessionId, state))

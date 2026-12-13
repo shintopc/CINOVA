@@ -571,11 +571,29 @@ object OnlineSession {
     fun loadMore() {
         val s = _state.value ?: return
         val bs = s.batch
-        if (bs != null && bs.canLoadMore) {
-            resolver.loadMore(bs.sessionId)
+        if (bs != null) {
+            if (bs.canLoadMore) resolver.loadMore(bs.sessionId)
             return
         }
         _state.update { it?.copy(visible = (it.shownLinks + PAGE).coerceAtMost(it.links.size.coerceAtLeast(PAGE))) }
+    }
+
+    /** "Load all" in the source lists: continuously resolves remaining batches of 3 until done or stopped. */
+    fun loadAll() {
+        val s = _state.value ?: return
+        val bs = s.batch ?: return
+        if (bs.canLoadAll) {
+            resolver.loadAll(bs.sessionId)
+        }
+    }
+
+    /** "Stop loading" in the source lists: gracefully finishes the current batch and pauses before the next. */
+    fun stopLoading() {
+        val s = _state.value ?: return
+        val bs = s.batch ?: return
+        if (bs.autoLoadAll && !bs.stopRequested) {
+            resolver.stopLoading(bs.sessionId)
+        }
     }
 
     private fun playCurrent(context: Context, linkIndex: Int, resumeMs: Long?, idSuffix: String = "") {

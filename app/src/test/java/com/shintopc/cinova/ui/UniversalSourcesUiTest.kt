@@ -103,10 +103,15 @@ class UniversalSourcesUiTest {
     }
 
     @Test
-    fun watchServerBoxShowsLoadMore_disablesWhileLoading_andHidesWhenAllLoaded() {
-        var clicks = 0
+    fun watchServerBoxShowsTwoButtons_togglesLoadAllToStopLoadingAndStopping_andHidesWhenAllLoaded() {
+        var loadMoreClicks = 0
+        var loadAllClicks = 0
+        var stopClicks = 0
         var batchLoading by mutableStateOf(false)
         var canLoadMore by mutableStateOf(true)
+        var canLoadAll by mutableStateOf(true)
+        var autoLoadAll by mutableStateOf(false)
+        var stopRequested by mutableStateOf(false)
         var allLoaded by mutableStateOf(false)
         var statusText by mutableStateOf("6 sources found · 3 providers remaining")
 
@@ -122,36 +127,62 @@ class UniversalSourcesUiTest {
                     watching = "Sample Movie",
                     hint = "Pick another source",
                     rows = listOf(row),
-                    onLoadMore = { clicks++ },
+                    onLoadMore = { loadMoreClicks++ },
                     batchStatusText = statusText,
                     batchLoading = batchLoading,
                     canLoadMoreBatch = canLoadMore,
                     allSourcesLoaded = allLoaded,
                     remainingProviders = 3,
+                    autoLoadAll = autoLoadAll,
+                    stopRequested = stopRequested,
+                    canLoadAll = canLoadAll,
+                    onLoadAll = { loadAllClicks++ },
+                    onStopLoading = { stopClicks++ },
                 )
             }
         }
 
         rule.onNodeWithTag("batch_source_status").assertIsDisplayed()
-        rule.onNodeWithText("Load More Sources · 3 remaining", substring = false).assertIsDisplayed()
+        rule.onNodeWithText("Load More").assertIsDisplayed()
+        rule.onNodeWithText("Load All").assertIsDisplayed()
         rule.onNodeWithTag("sources_load_more").performClick()
-        assertEquals(1, clicks)
+        assertEquals(1, loadMoreClicks)
+        rule.onNodeWithTag("sources_load_all").performClick()
+        assertEquals(1, loadAllClicks)
 
-        // While next batch loads, clicks must be disabled.
+        // Load All active -> Load More disabled, Load All shows "Stop Loading"
         batchLoading = true
         canLoadMore = false
+        canLoadAll = false
+        autoLoadAll = true
+        stopRequested = false
         statusText = "Searching sources... 1 of 3 providers"
         rule.waitForIdle()
+        rule.onNodeWithText("Stop Loading").assertIsDisplayed()
         rule.onNodeWithTag("sources_load_more").performClick()
-        assertEquals(1, clicks)
+        assertEquals(1, loadMoreClicks)
+        rule.onNodeWithTag("sources_load_all").performClick()
+        assertEquals(1, stopClicks)
 
-        // When all providers finish, Load More Sources disappears and All available sources loaded shows.
+        // Graceful stop requested -> shows "Stopping..." and "Stopping after current batch...", disabled
+        stopRequested = true
+        statusText = "Stopping after current batch..."
+        rule.waitForIdle()
+        rule.onNodeWithText("Stopping...").assertIsDisplayed()
+        rule.onNodeWithTag("sources_load_all").performClick()
+        assertEquals(1, stopClicks)
+
+        // When all providers finish, both buttons disappear and All available sources loaded shows.
         batchLoading = false
+        autoLoadAll = false
+        stopRequested = false
         canLoadMore = false
+        canLoadAll = false
         allLoaded = true
         statusText = "All available sources loaded"
         rule.waitForIdle()
         assertTrue(rule.onAllNodesWithTag("sources_load_more").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("sources_load_all").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("All available sources loaded").assertIsDisplayed()
     }
 }

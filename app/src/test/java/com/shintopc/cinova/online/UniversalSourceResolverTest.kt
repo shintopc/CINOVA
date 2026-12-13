@@ -431,4 +431,212 @@ class UniversalSourceResolverTest {
         assertTrue(session1Links.isEmpty())
         assertEquals(listOf("new"), session2Links.map { it.name })
     }
+
+    @Test
+    fun loadAllStartsContinuousBatchLoading_maintainsBatchSizeThree_andStopsAtCompletion() = runBlocking {
+        val providers = (1..8).map { FakeProvider("P$it") }
+        val maxConcurrent = AtomicInteger(0)
+        val currentConcurrent = AtomicInteger(0)
+        val batchNumbersSeen = CopyOnWriteArrayList<Int>()
+        val ops = FakeOps(
+            linksBehavior = { api, _, _ ->
+                flow {
+                    val c = currentConcurrent.incrementAndGet()
+                    maxConcurrent.updateAndGet { prev -> maxOf(prev, c) }
+                    delay(20)
+                    currentConcurrent.decrementAndGet()
+                    emit(LinkEvent.Link(link(api.name, "https://cdn.example/${api.name}.mp4", providerApi = api.name)))
+                    emit(LinkEvent.Done(true))
+                }
+            },
+        )
+        val resolver = UniversalSourceResolver(
+            batchSize = 3,
+            perProviderTimeoutMs = 5_000L,
+            maxConcurrentProviders = 3,
+            dispatcher = Dispatchers.Default,
+            providerOps = ops,
+        )
+        val links = CopyOnWriteArrayList<OnlineLink>()
+        val sid = resolver.startSession(
+            identity = TitleIdentity.from(movieDetail("P1")),
+            eligibleProviders = providers,
+            originData = "P1:play",
+            listener = object : UniversalSourceResolver.Listener {
+                override fun onEvent(event: UniversalSourceResolver.Event) {
+                    when (event) {
+                        is UniversalSourceResolver.Event.LinkFound -> links.add(event.link)
+                        is UniversalSourceResolver.Event.BatchUpdated -> {
+                            val bs = event.batchState
+                            if (bs.status == UniversalSourceResolver.ResolverStatus.LOADING_NEXT_BATCH ||
+                                bs.status == UniversalSourceResolver.ResolverStatus.LOADING_BATCH
+                            ) {
+                                batchNumbersSeen.add(bs.batchNumber)
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            },
+        )
+        awaitUntil { resolver.batchState.value.status == UniversalSourceResolver.ResolverStatus.PAUSED_WAITING_FOR_USER }
+        assertEquals(3, links.size)
+
+        // Activate Load All: processes Batch 2 (3 providers) then Batch 3 (2 providers) sequentially.
+        assertTrue(resolver.loadAll(sid))
+        // Repeated Load All clicks while active do not start duplicate loops.
+        assertFalse(resolver.loadAll(sid))
+        assertFalse(resolver.loadMore(sid))
+
+        awaitUntil { resolver.batchState.value.status == UniversalSourceResolver.ResolverStatus.ALL_PROVIDERS_COMPLETED }
+        val finalState = resolver.batchState.value
+        assertEquals(8, links.size)
+        assertEquals(0, finalState.pendingCount)
+        assertFalse(finalState.autoLoadAll)
+        assertFalse(finalState.stopRequested)
+        assertFalse(finalState.canLoadMore)
+        assertFalse(finalState.canLoadAll)
+        assertTrue(maxConcurrent.get() <= 3)
+        assertEquals(listOf(1, 2, 3), batchNumbersSeen.distinct())
+    }
+
+    @Test
+    fun gracefulStopAllowsCurrentBatchToFinish_retainsLinks_preventsNextBatch_andAllowsResume() = runBlocking {
+        val batch2Gate = CompletableDeferred<Unit>()
+        val providers = (1..9).map { FakeProvider("P$it") }
+        val ops = FakeOps(
+            linksBehavior = { api, _, _ ->
+                flow {
+                    if (api.name == "P5") batch2Gate.await()
+                    emit(LinkEvent.Link(link(api.name, "https://cdn.example/${api.name}.mp4", providerApi = api.name)))
+                    emit(LinkEvent.Done(true))
+                }
+            },
+        )
+        val resolver = UniversalSourceResolver(
+            batchSize = 3,
+            perProviderTimeoutMs = 5_000L,
+            dispatcher = Dispatchers.Default,
+            providerOps = ops,
+        )
+        val links = CopyOnWriteArrayList<OnlineLink>()
+        val sid = resolver.startSession(
+            identity = TitleIdentity.from(movieDetail("P1")),
+            eligibleProviders = providers,
+            originData = "P1:play",
+            listener = object : UniversalSourceResolver.Listener {
+                override fun onEvent(event: UniversalSourceResolver.Event) {
+                    if (event is UniversalSourceResolver.Event.LinkFound) links.add(event.link)
+                }
+            },
+        )
+        awaitUntil { resolver.batchState.value.status == UniversalSourceResolver.ResolverStatus.PAUSED_WAITING_FOR_USER }
+
+        // Start Load All -> Batch 2 begins and pauses on P5.
+        assertTrue(resolver.loadAll(sid))
+        awaitUntil {
+            val bs = resolver.batchState.value
+            bs.batchNumber == 2 && bs.isLoading && bs.autoLoadAll
+        }
+
+        // Request graceful stop while Batch 2 is running.
+        assertTrue(resolver.stopLoading(sid))
+        // Repeated stop clicks are harmless.
+        assertFalse(resolver.stopLoading(sid))
+        assertTrue(resolver.batchState.value.isStopping)
+        assertFalse(resolver.batchState.value.canLoadMore)
+        // Batch 3 must NOT have started.
+        assertEquals(0, ops.searchCalls["P7"]?.get() ?: 0)
+
+        // Allow P5 in Batch 2 to finish; its link must be retained, then resolver must pause before Batch 3!
+        batch2Gate.complete(Unit)
+        awaitUntil { resolver.batchState.value.status == UniversalSourceResolver.ResolverStatus.PAUSED_WAITING_FOR_USER }
+        val paused = resolver.batchState.value
+        assertEquals(6, links.size)
+        assertTrue(links.any { it.providerApi == "P5" })
+        assertFalse(paused.autoLoadAll)
+        assertFalse(paused.stopRequested)
+        assertFalse(paused.isStopping)
+        assertTrue(paused.canLoadMore)
+        assertTrue(paused.canLoadAll)
+        assertEquals(3, paused.pendingCount)
+        assertEquals(0, ops.searchCalls["P7"]?.get() ?: 0)
+
+        // After graceful stop, user can resume with Load More OR Load All.
+        assertTrue(resolver.loadAll(sid))
+        awaitUntil { resolver.batchState.value.status == UniversalSourceResolver.ResolverStatus.ALL_PROVIDERS_COMPLETED }
+        assertEquals(9, links.size)
+    }
+
+    @Test
+    fun loadAllDuringManualBatchChainsAutomatically_andErrorsOrEmptyBatchesDoNotBreakIt() = runBlocking {
+        val batch1Gate = CompletableDeferred<Unit>()
+        val providers = listOf(
+            FakeProvider("P1"),
+            FakeProvider("P2"),
+            FakeProvider("P3"),
+            FakeProvider("Boom4"),
+            FakeProvider("Hang5"),
+            FakeProvider("Empty6"),
+            FakeProvider("Good7"),
+        )
+        val ops = FakeOps(
+            searchBehavior = { api, q ->
+                when (api.name) {
+                    "P2" -> {
+                        batch1Gate.await()
+                        listOf(with(api) { newMovieSearchResponse(q, "https://${api.name}.example/m", TvType.Movie, fix = false) { year = 2024 } })
+                    }
+                    "Boom4" -> error("HTTP 500")
+                    "Hang5" -> {
+                        delay(5_000)
+                        emptyList()
+                    }
+                    "Empty6" -> emptyList()
+                    else -> listOf(with(api) { newMovieSearchResponse(q, "https://${api.name}.example/m", TvType.Movie, fix = false) { year = 2024 } })
+                }
+            },
+        )
+        val resolver = UniversalSourceResolver(
+            batchSize = 3,
+            perProviderTimeoutMs = 200L,
+            dispatcher = Dispatchers.Default,
+            providerOps = ops,
+        )
+        val links = CopyOnWriteArrayList<OnlineLink>()
+        val sid = resolver.startSession(
+            identity = TitleIdentity.from(movieDetail("P1")),
+            eligibleProviders = providers,
+            originData = "P1:play",
+            listener = object : UniversalSourceResolver.Listener {
+                override fun onEvent(event: UniversalSourceResolver.Event) {
+                    if (event is UniversalSourceResolver.Event.LinkFound) links.add(event.link)
+                }
+            },
+        )
+        awaitUntil { resolver.batchState.value.isLoading }
+        // Activate Load All while Batch 1 is still loading manually.
+        assertTrue(resolver.loadAll(sid))
+        assertTrue(resolver.batchState.value.autoLoadAll)
+        batch1Gate.complete(Unit)
+
+        // Batch 2 has Boom4 (error), Hang5 (timeout), Empty6 (empty) -> 0 links, yet Batch 3 (Good7) still runs!
+        awaitUntil { resolver.batchState.value.status == UniversalSourceResolver.ResolverStatus.ALL_PROVIDERS_COMPLETED }
+        assertTrue(links.any { it.providerApi == "Good7" })
+        assertEquals(4, links.size)
+        assertFalse(resolver.batchState.value.autoLoadAll)
+
+        // New session must not inherit previous autoLoadAll state.
+        val sid2 = resolver.startSession(
+            identity = TitleIdentity.from(movieDetail("P1", name = "Next Film")),
+            eligibleProviders = listOf(FakeProvider("P1"), FakeProvider("P3")),
+            originData = "P1:play",
+            listener = object : UniversalSourceResolver.Listener {
+                override fun onEvent(event: UniversalSourceResolver.Event) = Unit
+            },
+        )
+        assertTrue(sid2 > sid)
+        assertFalse(resolver.batchState.value.autoLoadAll)
+        assertFalse(resolver.batchState.value.stopRequested)
+    }
 }

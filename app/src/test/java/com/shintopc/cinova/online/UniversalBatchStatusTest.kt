@@ -98,6 +98,65 @@ class UniversalBatchStatusTest {
                 ),
             ),
         )
+
+        assertEquals(
+            "Stopping after current batch...",
+            batchStatusSummary(
+                sampleState(
+                    links.take(3),
+                    UniversalSourceResolver.BatchState(
+                        status = UniversalSourceResolver.ResolverStatus.LOADING_NEXT_BATCH,
+                        pendingCount = 3,
+                        currentBatchTotal = 3,
+                        currentBatchDone = 1,
+                        autoLoadAll = true,
+                        stopRequested = true,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun batchStateButtonAvailabilityMatchesResolverStateTable() {
+        val manualLoading = UniversalSourceResolver.BatchState(
+            status = UniversalSourceResolver.ResolverStatus.LOADING_BATCH,
+            pendingCount = 3,
+            autoLoadAll = false,
+        )
+        assertFalse(manualLoading.canLoadMore)
+        assertTrue(manualLoading.canLoadAll)
+
+        val paused = UniversalSourceResolver.BatchState(
+            status = UniversalSourceResolver.ResolverStatus.PAUSED_WAITING_FOR_USER,
+            pendingCount = 3,
+            autoLoadAll = false,
+        )
+        assertTrue(paused.canLoadMore)
+        assertTrue(paused.canLoadAll)
+
+        val autoActive = UniversalSourceResolver.BatchState(
+            status = UniversalSourceResolver.ResolverStatus.LOADING_NEXT_BATCH,
+            pendingCount = 3,
+            autoLoadAll = true,
+            stopRequested = false,
+        )
+        assertFalse(autoActive.canLoadMore)
+        assertFalse(autoActive.canLoadAll)
+        assertFalse(autoActive.isStopping)
+
+        val stopping = autoActive.copy(stopRequested = true)
+        assertFalse(stopping.canLoadMore)
+        assertFalse(stopping.canLoadAll)
+        assertTrue(stopping.isStopping)
+
+        val allDone = UniversalSourceResolver.BatchState(
+            status = UniversalSourceResolver.ResolverStatus.ALL_PROVIDERS_COMPLETED,
+            pendingCount = 0,
+        )
+        assertFalse(allDone.canLoadMore)
+        assertFalse(allDone.canLoadAll)
+        assertTrue(allDone.isFinishedAll)
     }
 
     @Test

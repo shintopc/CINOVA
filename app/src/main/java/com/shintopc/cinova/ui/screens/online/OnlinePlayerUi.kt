@@ -301,6 +301,7 @@ private fun EpisodesPanel(state: OnlineSession.State, onPick: (Int) -> Unit) {
 
 internal fun batchStatusSummary(state: OnlineSession.State): String? {
     val b = state.batch ?: return null
+    if (b.isStopping) return "Stopping after current batch..."
     return when (b.status) {
         com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.PREPARING -> "Preparing sources…"
         com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.LOADING_BATCH,
@@ -415,24 +416,19 @@ private fun SourcesPanel(state: OnlineSession.State, selectAudio: (String) -> Bo
         }
         }
         when {
-            batch?.isLoading == true && state.links.isNotEmpty() -> item(key = "load_more") {
-                com.shintopc.cinova.ui.screens.watch.BatchLoadMoreButton(
-                    label = "Searching next sources… (${batch.currentBatchDone}/${batch.currentBatchTotal})",
+            batch != null && !batch.isFinishedAll && (batch.isLoading || batch.canLoadMore || batch.canLoadAll || batch.autoLoadAll) -> item(key = "batch_actions") {
+                com.shintopc.cinova.ui.screens.watch.BatchSourceActionsRow(
                     accent = SpotifyGreen,
                     ink = ink,
-                    loading = true,
-                    enabled = false,
-                    onClick = {},
-                )
-            }
-            batch?.canLoadMore == true -> item(key = "load_more") {
-                com.shintopc.cinova.ui.screens.watch.BatchLoadMoreButton(
-                    label = "Load More Sources · ${batch.pendingCount} remaining",
-                    accent = SpotifyGreen,
-                    ink = ink,
-                    loading = false,
-                    enabled = true,
-                    onClick = { OnlineSession.loadMore() },
+                    onAccent = OnAccent,
+                    batchLoading = batch.isLoading,
+                    canLoadMore = batch.canLoadMore,
+                    canLoadAll = batch.canLoadAll,
+                    autoLoadAll = batch.autoLoadAll,
+                    stopRequested = batch.stopRequested,
+                    onLoadMore = { OnlineSession.loadMore() },
+                    onLoadAll = { OnlineSession.loadAll() },
+                    onStopLoading = { OnlineSession.stopLoading() },
                 )
             }
             state.hiddenLinks > 0 -> item(key = "load_more") {
@@ -476,8 +472,11 @@ internal fun ResolveCard(state: OnlineSession.State, onClose: () -> Unit, inPlay
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onClose) { Text(if (inPlayer) "Back" else "Close", color = Color.White) }
                     if (state.batch?.canLoadMore == true) {
-                        Button(onClick = { OnlineSession.loadMore() }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent), modifier = Modifier.testTag("sources_load_more")) {
-                            Text("Load More Sources")
+                        OutlinedButton(onClick = { OnlineSession.loadMore() }, modifier = Modifier.testTag("sources_load_more")) {
+                            Text("Load More", color = Color.White)
+                        }
+                        Button(onClick = { OnlineSession.loadAll() }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent), modifier = Modifier.testTag("sources_load_all")) {
+                            Text("Load All")
                         }
                     } else {
                         Button(onClick = { onRetry?.invoke() ?: OnlineSession.retry(context) }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent)) { Text("Try again") }
@@ -579,8 +578,11 @@ private fun BoxScope.CompactResolve(state: OnlineSession.State, onClose: () -> U
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onClose) { Text("Close", color = Color.White) }
                 if (state.batch?.canLoadMore == true) {
-                    Button(onClick = { OnlineSession.loadMore() }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent), modifier = Modifier.testTag("sources_load_more")) {
-                        Text("Load More Sources")
+                    OutlinedButton(onClick = { OnlineSession.loadMore() }, modifier = Modifier.testTag("sources_load_more")) {
+                        Text("Load More", color = Color.White)
+                    }
+                    Button(onClick = { OnlineSession.loadAll() }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent), modifier = Modifier.testTag("sources_load_all")) {
+                        Text("Load All")
                     }
                 } else {
                     Button(onClick = { OnlineSession.retry(context) }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent)) { Text("Try again") }
@@ -807,6 +809,11 @@ fun OnlineWatchPanel(player: com.shintopc.cinova.ui.screens.video.PlayerHandle?,
                 canLoadMoreBatch = state.batch?.canLoadMore == true,
                 allSourcesLoaded = state.batch?.isFinishedAll == true,
                 remainingProviders = state.batch?.pendingCount ?: 0,
+                autoLoadAll = state.batch?.autoLoadAll == true,
+                stopRequested = state.batch?.stopRequested == true,
+                canLoadAll = state.batch?.canLoadAll == true,
+                onLoadAll = { OnlineSession.loadAll() },
+                onStopLoading = { OnlineSession.stopLoading() },
             )
         }
         item(key = "plot") {

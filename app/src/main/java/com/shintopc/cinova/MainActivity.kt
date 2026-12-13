@@ -45,6 +45,12 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         return service
     }
 
+    override fun getWindowManager(): android.view.WindowManager {
+        val wm = super.getWindowManager()
+        com.shintopc.cinova.online.ExtensionWindowWatch.onWindowServiceRequested(wm)
+        return wm
+    }
+
     override fun onDestroy() {
         com.shintopc.cinova.online.ExtensionPopups.clear()
         super.onDestroy()
@@ -62,9 +68,12 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         // SPLASH-2: the window is the saved theme's page colour from the first pixel (it was always black).
         com.shintopc.cinova.ui.theme.LaunchLook.beforeFirstFrame(this)
         StreamRepository.init(this)
-        // Non-critical plugin toasts are collected into a collapsed tray; critical errors/warnings surface immediately.
+        // Non-critical plugin toasts are collected into a collapsed tray; critical errors/warnings surface immediately
+        // unless extension pop-ups are strictly set to Block all.
         com.lagradost.cloudstream3.CommonActivity.toastHandler = { text, _ ->
-            if (com.shintopc.cinova.online.PluginNotifications.isCritical(text)) {
+            if (com.shintopc.cinova.online.ExtensionPopups.mode.value == com.shintopc.cinova.online.ExtensionPopups.Mode.BLOCK_ALL) {
+                // Strictly block all extension toast pop-ups.
+            } else if (com.shintopc.cinova.online.PluginNotifications.isCritical(text)) {
                 com.shintopc.cinova.ui.components.AppMessages.error(this, text)
             } else {
                 com.shintopc.cinova.online.PluginNotifications.record(text)

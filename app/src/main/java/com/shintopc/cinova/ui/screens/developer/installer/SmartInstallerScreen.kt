@@ -71,6 +71,8 @@ import com.shintopc.cinova.developer.installer.DiscoveryProgressState
 import com.shintopc.cinova.developer.installer.InstallItemStatus
 import com.shintopc.cinova.developer.installer.InstallerMode
 import com.shintopc.cinova.developer.installer.ManagedInstalledExtension
+import com.shintopc.cinova.developer.installer.OneTapInstallerEngine
+import com.shintopc.cinova.developer.installer.OneTapRunPhase
 import com.shintopc.cinova.developer.installer.RepoEligibilityCategory
 import com.shintopc.cinova.developer.installer.RepoEvaluation
 import com.shintopc.cinova.developer.installer.RepoSelectionSummary
@@ -111,6 +113,7 @@ fun SmartInstallerWorkspace(
     val history by SmartInstallerProfilesStore.history.collectAsState()
     val installState by SmartInstallerEngine.installState.collectAsState()
     val discoveryState by AutoSelectionEngine.discoveryState.collectAsState()
+    val oneTapManifest by OneTapInstallerEngine.manifest.collectAsState()
     val builtInExts by DeveloperSetupManager.builtInExtensions.collectAsState()
     val csState by ExtensionManager.state.collectAsState()
 
@@ -118,6 +121,9 @@ fun SmartInstallerWorkspace(
     val activeInstallerProfile = remember(profileStoreState) { SmartInstallerProfilesStore.activeProfile() }
 
     var mode by remember { mutableStateOf(InstallerMode.WIZARD) }
+    var showOneTapScreen by remember { mutableStateOf(false) }
+    var showManualWizard by remember { mutableStateOf(false) }
+    var addingSingleRepoUrl by remember { mutableStateOf<String?>(null) }
     var wizardStage by remember { mutableStateOf(WizardStage.CONFIGURE) }
     var maxReachedStage by remember { mutableStateOf(WizardStage.CONFIGURE) }
 
@@ -154,6 +160,7 @@ fun SmartInstallerWorkspace(
     var repoToRemove by remember { mutableStateOf<SmartRepoItem?>(null) }
     var discoveryJob by remember { mutableStateOf<Job?>(null) }
     var installJob by remember { mutableStateOf<Job?>(null) }
+    var oneTapJob by remember { mutableStateOf<Job?>(null) }
     var installedExtensions by remember { mutableStateOf<List<ManagedInstalledExtension>>(emptyList()) }
 
     fun navigateToStage(stage: WizardStage) {
@@ -257,7 +264,26 @@ fun SmartInstallerWorkspace(
 
     LaunchedEffect(currentProfileId) {
         SmartInstallerProfilesStore.loadForProfile(context, currentProfileId)
+        OneTapInstallerEngine.loadSavedManifest(context, currentProfileId)
         refreshRepos(force = false)
+    }
+
+    fun startOneTapInstallation(retryOnly: Boolean = false) {
+        if (oneTapJob?.isActive == true) return
+        mode = InstallerMode.WIZARD
+        showManualWizard = false
+        showOneTapScreen = true
+        oneTapJob = scope.launch {
+            runCatching {
+                if (retryOnly) {
+                    OneTapInstallerEngine.retryFailed(context, activeInstallerProfile)
+                } else {
+                    OneTapInstallerEngine.runOneTapInstall(context, activeInstallerProfile)
+                }
+            }
+            installedExtensions = SmartInstallerEngine.listInstalledExtensions(context)
+            repos = SmartInstallerEngine.loadRepositories(context, force = false)
+        }
     }
 
     LaunchedEffect(activeInstallerProfile) {
@@ -447,9 +473,9 @@ fun SmartInstallerWorkspace(
             ) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BrandGold, modifier = Modifier.size(18.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Smart Installer 2.0", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Smart Installer 3.0", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(
-                        "Profile: ${activeInstallerProfile.name} · ${activeInstallerProfile.safetyPolicy.label}",
+                        "Profile: ${activeInstallerProfile.name} · ${activeInstallerProfile.adultContentPolicy.label}",
                         color = TextSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -469,17 +495,20 @@ fun SmartInstallerWorkspace(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(
                     selected = mode == InstallerMode.WIZARD,
-                    onClick = { mode = InstallerMode.WIZARD },
-                    label = { Text("Auto Wizard") },
+                    onClick = {
+                        mode = InstallerMode.WIZARD
+                        showManualWizard = false
+                    },
+                    label = { Text("Setup") },
                     leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     modifier = Modifier.testTag("smart_mode_wizard"),
                 )
                 FilterChip(
-                    selected = mode == InstallerMode.DASHBOARD,
-                    onClick = { mode = InstallerMode.DASHBOARD },
-                    label = { Text("Dashboard") },
-                    leadingIcon = { Icon(Icons.Default.Dashboard, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                    modifier = Modifier.testTag("smart_mode_dashboard"),
+                    selected = mode == InstallerMode.REPOSITORIES,
+                    onClick = { mode = InstallerMode.REPOSITORIES },
+                    label = { Text("Add Repos") },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    modifier = Modifier.testTag("smart_mode_repos"),
                 )
                 FilterChip(
                     selected = mode == InstallerMode.INSTALLED,
@@ -491,9 +520,16 @@ fun SmartInstallerWorkspace(
                     leadingIcon = { Icon(Icons.Default.Extension, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     modifier = Modifier.testTag("smart_mode_installed"),
                 )
+                FilterChip(
+                    selected = mode == InstallerMode.DASHBOARD,
+                    onClick = { mode = InstallerMode.DASHBOARD },
+                    label = { Text("Advanced") },
+                    leadingIcon = { Icon(Icons.Default.Dashboard, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    modifier = Modifier.testTag("smart_mode_dashboard"),
+                )
             }
 
-            if (mode == InstallerMode.WIZARD) {
+            if (mode == InstallerMode.WIZARD && showManualWizard) {
                 WizardStepper(
                     currentStage = wizardStage,
                     maxReachedStage = maxReachedStage,
@@ -503,7 +539,41 @@ fun SmartInstallerWorkspace(
         }
 
         when (mode) {
-            InstallerMode.WIZARD -> when (wizardStage) {
+            InstallerMode.WIZARD -> if (!showManualWizard) {
+                if (showOneTapScreen || oneTapManifest.isRunning) {
+                    OneTapAnimatedInstallView(
+                        manifest = oneTapManifest,
+                        onCancel = { oneTapJob?.cancel() },
+                        onRetryFailed = { startOneTapInstallation(retryOnly = true) },
+                        onDone = {
+                            showOneTapScreen = false
+                            OneTapInstallerEngine.clearManifest()
+                        },
+                        onManageInstalled = {
+                            showOneTapScreen = false
+                            installedExtensions = SmartInstallerEngine.listInstalledExtensions(context)
+                            mode = InstallerMode.INSTALLED
+                        },
+                        onOpenAdvancedDashboard = {
+                            showOneTapScreen = false
+                            mode = InstallerMode.DASHBOARD
+                        },
+                    )
+                } else {
+                    SimpleProfileSetupHome(
+                        profiles = profileStoreState.profiles,
+                        activeProfile = activeInstallerProfile,
+                        loadingRepos = loadingRepos,
+                        hasSavedIncompleteRun = oneTapManifest.repos.isNotEmpty() && !oneTapManifest.canShowFinalSuccess && oneTapManifest.phase != OneTapRunPhase.IDLE,
+                        onSelectProfile = { SmartInstallerProfilesStore.selectActiveProfile(context, it, currentProfileId) },
+                        onCreateOrEditProfile = { showProfileDialog = true },
+                        onOneTapInstall = { startOneTapInstallation(retryOnly = false) },
+                        onResumePreviousRun = { startOneTapInstallation(retryOnly = true) },
+                        onAddMoreRepositories = { mode = InstallerMode.REPOSITORIES },
+                        onOpenAdvancedDashboard = { mode = InstallerMode.DASHBOARD },
+                    )
+                }
+            } else when (wizardStage) {
                 WizardStage.CONFIGURE -> Step1Configure(
                     supportedEcosystems = supportedEcosystems,
                     selectedEcosystems = selectedEcosystems,
@@ -688,6 +758,52 @@ fun SmartInstallerWorkspace(
                 )
             }
 
+            InstallerMode.REPOSITORIES -> AddMoreRepositoriesView(
+                repos = repos,
+                supportedEcosystems = supportedEcosystems,
+                addingRepoUrl = addingSingleRepoUrl,
+                loadedExtensionsByRepo = loadedExtensionsByRepo,
+                onAddRepo = { repo ->
+                    val norm = SmartInstallerEngine.normalizeUrl(repo.url)
+                    scope.launch {
+                        addingSingleRepoUrl = norm
+                        MySourcesStore.addSource(context, repo.url, repo.directoryRepo).fold(
+                            onSuccess = {
+                                AppMessages.success(context, "Added ${it.name}")
+                                refreshRepos(force = false)
+                            },
+                            onFailure = { AppMessages.error(context, it.message ?: "Could not add repository") },
+                        )
+                        addingSingleRepoUrl = null
+                    }
+                },
+                onAddManualUrl = { showAddRepoDialog = true },
+                onLoadRepoExtensions = { repo ->
+                    scope.launch {
+                        SmartInstallerEngine.loadExtensionsForRepo(context, repo, force = false).onSuccess { list ->
+                            loadedExtensionsByRepo = loadedExtensionsByRepo + (SmartInstallerEngine.normalizeUrl(repo.url) to list)
+                        }
+                    }
+                },
+                onInstallExtension = { ext ->
+                    scope.launch {
+                        SmartInstallerEngine.routeInstallToManager(context, ext).fold(
+                            onSuccess = {
+                                AppMessages.success(context, "Installed ${ext.name}")
+                                installedExtensions = SmartInstallerEngine.listInstalledExtensions(context)
+                                repos.firstOrNull { SmartInstallerEngine.normalizeUrl(it.url) == SmartInstallerEngine.normalizeUrl(ext.repoUrl) }?.let { r ->
+                                    SmartInstallerEngine.loadExtensionsForRepo(context, r, force = true).onSuccess { refreshed ->
+                                        loadedExtensionsByRepo = loadedExtensionsByRepo + (SmartInstallerEngine.normalizeUrl(r.url) to refreshed)
+                                    }
+                                }
+                            },
+                            onFailure = { AppMessages.error(context, it.message ?: "Failed to install ${ext.name}") },
+                        )
+                    }
+                },
+                onRemoveRepo = { repoToRemove = it },
+            )
+
             InstallerMode.DASHBOARD -> AdvancedDashboardView(
                 installedCount = installedExtensions.size,
                 pendingReviewCount = reviewSummary.requiresReview.size,
@@ -702,15 +818,15 @@ fun SmartInstallerWorkspace(
                 extQuery = extQuery,
                 onExtQueryChange = { extQuery = it },
                 onAutoSetup = {
-                    mode = InstallerMode.WIZARD
-                    runAutoSelectRepositories(advance = false)
-                    runAutoDiscovery(advanceToSelectOnDone = false, goDirectlyToReview = true)
+                    startOneTapInstallation(retryOnly = false)
                 },
                 onOpenWizard = {
+                    showManualWizard = true
                     mode = InstallerMode.WIZARD
                     navigateToStage(WizardStage.AUTO_SELECT_REPOS)
                 },
                 onOpenReview = {
+                    showManualWizard = true
                     mode = InstallerMode.WIZARD
                     navigateToStage(WizardStage.REVIEW)
                 },

@@ -33,7 +33,7 @@ echo
 # v1.8.1 and the commit list passed GitHub's 125,000-character limit for a release body (run 44694112925).
 notes="$(awk -v v="## v$version" 'index($0, v) == 1 { on = 1; next } on && /^## v/ { exit } on' CHANGELOG.md 2>/dev/null || true)"
 if [ -n "$notes" ]; then
-  printf '%s\n\n' "$notes"
+  printf '%s\n\n' "$notes" | sed -E 's|yumeiro://|cinova://|gi; s/yumix|yumeiro/CINOVA/gi'
 else
   body=""
   for s in "${order[@]}"; do
@@ -42,7 +42,7 @@ else
   [ ${#bucket[@]} -eq 0 ] && body="- Maintenance release"$'\n'
   # Never pass GitHub's limit: keep the first 100,000 characters and point at the full list.
   if [ ${#body} -gt 100000 ]; then body="${body:0:100000}"$'\n\n'"… (list cut; full list in the compare link below)"$'\n'; fi
-  printf '%s\n' "$body"
+  printf '%s\n' "$body" | sed -E 's|yumeiro://|cinova://|gi; s/yumix|yumeiro/CINOVA/gi'
 fi
 
 echo "---"

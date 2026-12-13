@@ -134,7 +134,8 @@ fun HomeHeroSection(
         ) { page ->
             val realIndex = page % n
             val item = items[realIndex]
-            val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
+            val signedOffset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+            val offset = signedOffset.absoluteValue
             Box(
                 modifier = Modifier.graphicsLayer {
                     if (!reduced) {
@@ -148,6 +149,7 @@ fun HomeHeroSection(
                 CinematicHeroCard(
                     item = item,
                     spec = spec,
+                    parallaxFraction = if (reduced) 0f else signedOffset,
                     onPlay = { onPlay(item) },
                     onDetails = { onDetails(item) },
                 )
@@ -191,6 +193,7 @@ fun HomeHeroSection(
 private fun CinematicHeroCard(
     item: HomeHeroItem,
     spec: HomeLayoutSpec,
+    parallaxFraction: Float = 0f,
     onPlay: () -> Unit,
     onDetails: () -> Unit,
 ) {
@@ -217,7 +220,15 @@ private fun CinematicHeroCard(
         PosterImage(
             url = artUrl,
             headers = item.headers,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (parallaxFraction != 0f) {
+                        translationX = parallaxFraction * size.width * 0.14f
+                        scaleX = 1.08f
+                        scaleY = 1.08f
+                    }
+                },
         )
         Box(Modifier.fillMaxSize().background(horizontalScrim))
         Box(Modifier.fillMaxSize().background(verticalScrim))

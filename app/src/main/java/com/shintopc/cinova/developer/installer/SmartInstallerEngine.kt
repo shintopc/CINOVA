@@ -801,7 +801,7 @@ object SmartInstallerEngine {
         }
     }
 
-    private suspend fun routeInstallToManager(context: Context, item: SmartExtensionItem): Result<Unit> =
+    internal suspend fun routeInstallToManager(context: Context, item: SmartExtensionItem): Result<Unit> =
         when (val payload = item.payload) {
             is EcosystemPayload.CloudStream -> runCatching {
                 ExtensionManager.install(context, payload.remote, ExtensionReview.Mode.AUTO)

@@ -124,6 +124,7 @@ data class ExtensionAutoSelectResult(
 
 enum class InstallerMode {
     WIZARD,
+    REPOSITORIES,
     DASHBOARD,
     INSTALLED,
 }
@@ -401,3 +402,127 @@ data class ManagedInstalledExtension(
     val trust: TrustClassification = TrustClassification.COMMUNITY,
     val safety: SafetyResult = SafetyResult(SafetyClassification.UNKNOWN, "Installed extension metadata"),
 )
+
+// region Smart Installer 3.0 Capability, Preflight, and Installation Manifest Models
+
+data class EcosystemCapability(
+    val ecosystem: SourceEcosystem,
+    val runtimeAvailable: Boolean,
+    val featureFlagEnabled: Boolean,
+    val managerAvailable: Boolean,
+    val discoveryCapable: Boolean,
+    val installCapable: Boolean,
+    val overallStatus: Compatibility,
+    val note: String? = null,
+) {
+    val isReady: Boolean get() = runtimeAvailable && featureFlagEnabled && managerAvailable && installCapable
+}
+
+enum class PreflightSeverity { WARNING, BLOCKER }
+
+data class PreflightIssue(
+    val severity: PreflightSeverity,
+    val code: String,
+    val message: String,
+    val repoUrl: String? = null,
+    val ecosystem: SourceEcosystem? = null,
+)
+
+enum class RepoInstallPhaseStatus(val label: String) {
+    WAITING("Waiting"),
+    VALIDATING("Validating"),
+    INSTALLING_REPO("Installing repository"),
+    DISCOVERING_EXTENSIONS("Discovering extensions"),
+    INSTALLING_EXTENSIONS("Installing extensions"),
+    COMPLETED("Completed"),
+    FAILED("Failed"),
+}
+
+data class ManifestExtensionOp(
+    val identity: String,
+    val rawId: String,
+    val name: String,
+    val ecosystem: SourceEcosystem,
+    val repoUrl: String,
+    val repoName: String,
+    val version: String,
+    val status: InstallItemStatus,
+    val safetyClassification: SafetyClassification,
+    val dependencies: List<String> = emptyList(),
+    val retryCount: Int = 0,
+    val message: String? = null,
+    val verifiedInstalled: Boolean = false,
+)
+
+data class ManifestRepoOp(
+    val repoUrl: String,
+    val repoName: String,
+    val ecosystem: SourceEcosystem,
+    val alreadyAdded: Boolean,
+    val operationType: String,
+    val status: RepoInstallPhaseStatus = RepoInstallPhaseStatus.WAITING,
+    val progressFraction: Float = 0f,
+    val discoveredCount: Int = 0,
+    val eligibleCount: Int = 0,
+    val installedExtensionCount: Int = 0,
+    val failedExtensionCount: Int = 0,
+    val skippedExtensionCount: Int = 0,
+    val retryCount: Int = 0,
+    val error: String? = null,
+    val extensions: List<ManifestExtensionOp> = emptyList(),
+)
+
+enum class OneTapRunPhase(val label: String) {
+    IDLE("Ready"),
+    PREFLIGHT("Validating profile & repositories"),
+    INSTALLING("Installing repositories & extensions"),
+    VERIFYING("Verifying installed state"),
+    COMPLETED("Completed"),
+    COMPLETED_WITH_ISSUES("Completed with issues"),
+    CANCELLED("Cancelled"),
+    FAILED("Failed"),
+}
+
+data class InstallationManifest(
+    val runId: String = "",
+    val profileId: String = "",
+    val profileName: String = "",
+    val profileSummary: String = "",
+    val phase: OneTapRunPhase = OneTapRunPhase.IDLE,
+    val startedAt: Long = 0L,
+    val finishedAt: Long = 0L,
+    val preflightIssues: List<PreflightIssue> = emptyList(),
+    val repos: List<ManifestRepoOp> = emptyList(),
+    val selectedEcosystems: List<SourceEcosystem> = emptyList(),
+    val verifiedComplete: Boolean = false,
+    val summaryError: String? = null,
+) {
+    val totalRepos: Int get() = repos.size
+    val completedRepos: Int get() = repos.count { it.status == RepoInstallPhaseStatus.COMPLETED }
+    val failedRepos: Int get() = repos.count { it.status == RepoInstallPhaseStatus.FAILED }
+    val finishedRepos: Int get() = completedRepos + failedRepos
+
+    val totalExtensions: Int get() = repos.sumOf { it.extensions.size }
+    val installedExtensions: Int get() = repos.sumOf { r -> r.extensions.count { it.status == InstallItemStatus.INSTALLED } }
+    val failedExtensions: Int get() = repos.sumOf { r -> r.extensions.count { it.status == InstallItemStatus.FAILED } }
+    val skippedExtensions: Int get() = repos.sumOf { r -> r.extensions.count { it.status == InstallItemStatus.SKIPPED || it.status == InstallItemStatus.INCOMPATIBLE } }
+
+    val overallFraction: Float
+        get() = when {
+            phase == OneTapRunPhase.COMPLETED -> 1f
+            repos.isEmpty() -> 0f
+            else -> (repos.sumOf { it.progressFraction.toDouble() }.toFloat() / repos.size.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val isRunning: Boolean
+        get() = phase == OneTapRunPhase.PREFLIGHT || phase == OneTapRunPhase.INSTALLING || phase == OneTapRunPhase.VERIFYING
+
+    val canShowFinalSuccess: Boolean
+        get() = phase == OneTapRunPhase.COMPLETED &&
+            verifiedComplete &&
+            failedRepos == 0 &&
+            failedExtensions == 0 &&
+            repos.isNotEmpty()
+}
+
+// endregion

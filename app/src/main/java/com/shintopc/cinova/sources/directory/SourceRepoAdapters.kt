@@ -136,8 +136,8 @@ object SourceAdapterRegistry {
                     resolvedUrl = url,
                     name = parsed?.name ?: "Nuvio scrapers",
                     ecosystem = SourceEcosystem.NUVIO,
-                    compatibility = if (ok) Compatibility.LIMITED else Compatibility.UNSUPPORTED,
-                    compatibilityNote = if (ok) "Stream-only scrapers (adds extra streams during playback, no home catalog)." else "Nuvio runtime is disabled.",
+                    compatibility = if (ok) Compatibility.SUPPORTED else Compatibility.UNSUPPORTED,
+                    compatibilityNote = if (ok) "Stream-only scrapers (adds extra streams during playback)." else "Nuvio runtime is disabled.",
                     addons = parsed?.plugins?.map { AddonSummary(it.id, it.name, it.version, types = it.types) }.orEmpty(),
                 )
             }
@@ -147,8 +147,8 @@ object SourceAdapterRegistry {
                     resolvedUrl = url,
                     name = parsed?.name ?: "SkyStream repository",
                     ecosystem = SourceEcosystem.SKYSTREAM,
-                    compatibility = if (ok) Compatibility.LIMITED else Compatibility.UNSUPPORTED,
-                    compatibilityNote = if (ok) "SkyStream repository via compatibility adapter (some .sky plugins may require native runtime)." else "SkyStream adapter is disabled.",
+                    compatibility = if (ok) Compatibility.SUPPORTED else Compatibility.UNSUPPORTED,
+                    compatibilityNote = if (ok) "Runs via CINOVA's SkyStream runtime adapter." else "SkyStream adapter is disabled.",
                     addons = parsed?.plugins?.map { AddonSummary(it.id, it.name, it.version, types = it.types) }.orEmpty(),
                 )
             }
@@ -305,9 +305,14 @@ class EcosystemScriptRepoAdapter(
     override val ecosystem: SourceEcosystem,
     private val target: SourceHub.Ecosystem,
 ) : SourceRepoAdapter {
+    private fun runtimeCompatibility(): Compatibility {
+        val adapter = EcosystemRegistry.adapters[target] ?: return Compatibility.UNSUPPORTED
+        return if (FeatureFlags.isOn(adapter.flag)) Compatibility.SUPPORTED else Compatibility.UNSUPPORTED
+    }
+
     override suspend fun addAndSync(context: Context, url: String, fallbackName: String?): SyncResult {
         val added = EcosystemRegistry.addRepo(context, url).getOrThrow()
-        val compat = if (ecosystem == SourceEcosystem.VEGA) Compatibility.SUPPORTED else Compatibility.LIMITED
+        val compat = runtimeCompatibility()
         return SyncResult(
             resolvedUrl = url,
             name = added.name.ifBlank { fallbackName ?: ecosystem.label },
@@ -322,7 +327,7 @@ class EcosystemScriptRepoAdapter(
         val all = EcosystemRegistry.available(context).filter { it.first.url.equals(url, true) }
         val repoName = EcosystemRegistry.state.value.repos.firstOrNull { it.url.equals(url, true) }?.name
             ?: fallbackName ?: ecosystem.label
-        val compat = if (ecosystem == SourceEcosystem.VEGA) Compatibility.SUPPORTED else Compatibility.LIMITED
+        val compat = runtimeCompatibility()
         return SyncResult(
             resolvedUrl = url,
             name = repoName,

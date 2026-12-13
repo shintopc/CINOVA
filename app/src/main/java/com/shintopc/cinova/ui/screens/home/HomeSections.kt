@@ -92,14 +92,16 @@ object HomeLayout {
 
     /** The sections that can be switched off, in page order: key to label. */
     val sections = listOf(
-        "regional" to "Malayalam & Tamil releases",
-        "episodes" to "New episodes",
-        "spaces" to "Your spaces",
-        "moods" to "Mood of the hour",
-        "new" to "New arrivals",
-        "most" to "Most played",
-        "yt" to "On YouTube for you",
-        "random" to "Cinova random",
+        "hero" to "Featured Hero",
+        "ml_movies" to "Malayalam Movies",
+        "continue" to "Continue Watching",
+        "ml_series" to "Malayalam Series",
+        "ml_latest" to "Latest Malayalam Movies",
+        "ml_popular" to "Popular Malayalam Movies",
+        "ta_movies" to "Tamil Movies",
+        "hi_movies" to "Hindi Movies",
+        "ta_series" to "Tamil Series",
+        "hi_series" to "Hindi Series",
     )
 
     fun load(c: Context) {

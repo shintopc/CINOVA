@@ -269,7 +269,7 @@ private fun AppMapCard() {
         }
         Spacer(Modifier.height(12.dp))
         listOf(
-            "Home" to "Continue, new episodes, Spaces, moods, most played and an endless Yumix random",
+            "Home" to "Featured hero, Malayalam-first movies and series, Continue Watching, and Tamil/Hindi shelves",
             "Music" to "Songs, albums, artists, folders and YouTube Music",
             "Videos" to "Yumix (extensions), YouTube, device videos and Live TV — links, IPTV and the playlist market live in Live TV",
             "Library" to "Your collection overview, playlists, favourites and history",
@@ -389,13 +389,13 @@ private fun PhoneMock(modifier: Modifier, content: @Composable () -> Unit) {
 private fun guideChapters(): List<GuideChapter> = listOf(
     GuideChapter(
         "home", Icons.Default.Home, "Home navigation",
-        "Your starting point for movies, series, music moods, and quick shortcuts.",
+        "Your starting point for Malayalam-first movies, series, Continue Watching, and regional discovery.",
         listOf(
-            "Tap Continue at the top to resume your last watched item.",
-            "Use Spaces tiles to jump straight to Movies & Series, Videos, Live TV, Search, or Settings.",
-            "Mood of the hour picks music for the time of day, while New episodes and New arrivals surface fresh picks from your installed extensions.",
+            "Swipe the featured Hero carousel or tap Play / Details to start watching.",
+            "Continue Watching keeps your playback progress across videos and music.",
+            "Secondary shelves surface Tamil and Hindi movies and series alongside Malayalam.",
         ),
-        tip = "Use Customize home at the bottom to toggle sections. Search, notifications, and Settings sit in the top-right corner.",
+        tip = "Use Customize home in Settings to toggle sections. Search, profile, and Settings sit in the top-right corner.",
     ) { HomeDiagram() },
     GuideChapter(
         "movies_series", Icons.Default.Extension, "Movies, series & extensions",

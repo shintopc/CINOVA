@@ -532,6 +532,9 @@ fun MTPlayerApp(
     var tabBottomH by remember { mutableStateOf(0.dp) }
     val tabTopBar: @Composable () -> Unit = {
                 val kanaOn = com.shintopc.cinova.ui.components.kanaEnabled()
+                val homeProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+                val homeProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+                val homeProfileName = homeProfiles.firstOrNull { it.id == homeProfileId }?.name ?: "Me"
                 run {
                     MTTopBar(
                         // Home keeps the signature mark; Music and Videos show their source as the title.
@@ -574,6 +577,11 @@ fun MTPlayerApp(
                         onSearchOnline = if (onlineSearchFlag) ({ q ->
                             com.shintopc.cinova.ui.screens.online.OnlineSearchPending.query = q
                             navigateSub(Screen.OnlineSearch.route)
+                        }) else null,
+                        profileName = if (tabRoute == Screen.Home.route) homeProfileName else null,
+                        onProfileClick = if (tabRoute == Screen.Home.route) ({
+                            com.shintopc.cinova.ui.screens.settings.SettingsLaunch.request(com.shintopc.cinova.ui.screens.settings.SettingsCatalog.Category.PROFILES)
+                            navigateSub(Screen.Settings.route)
                         }) else null,
                     )
                 }

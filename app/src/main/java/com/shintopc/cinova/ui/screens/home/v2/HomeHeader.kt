@@ -49,6 +49,8 @@ fun HomeHeader(
     onOpenProfiles: () -> Unit,
     modifier: Modifier = Modifier,
     profileName: String? = null,
+    showSearch: Boolean = true,
+    showProfile: Boolean = true,
 ) {
     val p = LocalMtPalette.current
     Row(
@@ -83,45 +85,49 @@ fun HomeHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeaderIconPill(
-                onClick = onOpenSearch,
-                contentDescription = "Search",
-                testTag = "home_v2_search",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = p.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
+            if (showSearch) {
+                HeaderIconPill(
+                    onClick = onOpenSearch,
+                    contentDescription = "Search",
+                    testTag = "home_v2_search",
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = p.textPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
 
-            Row(
-                modifier = Modifier
-                    .height(36.dp)
-                    .clip(HomeDesignTokens.PillShape)
-                    .background(p.surfaceContainerHigh)
-                    .border(1.dp, p.outlineVariant, HomeDesignTokens.PillShape)
-                    .clickable(role = Role.Button, onClickLabel = "Profiles", onClick = onOpenProfiles)
-                    .padding(horizontal = 10.dp)
-                    .testTag("home_v2_profile"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "Profile",
-                    tint = p.accent,
-                    modifier = Modifier.size(18.dp),
-                )
-                if (!profileName.isNullOrBlank()) {
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = profileName,
-                        color = p.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+            if (showProfile) {
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(HomeDesignTokens.PillShape)
+                        .background(p.surfaceContainerHigh)
+                        .border(1.dp, p.outlineVariant, HomeDesignTokens.PillShape)
+                        .clickable(role = Role.Button, onClickLabel = "Profiles", onClick = onOpenProfiles)
+                        .padding(horizontal = 10.dp)
+                        .testTag("home_v2_profile"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountCircle,
+                        contentDescription = "Profile",
+                        tint = p.accent,
+                        modifier = Modifier.size(18.dp),
                     )
+                    if (!profileName.isNullOrBlank()) {
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = profileName,
+                            color = p.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

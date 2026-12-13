@@ -108,7 +108,7 @@ class SourceDirectoryTest {
             """{"name":"Nuvio","scrapers":[{"id":"s1","name":"S1","filename":"s1.js"}]}""",
         )
         assertEquals(SourceEcosystem.NUVIO, nuvio.ecosystem)
-        assertEquals(Compatibility.LIMITED, nuvio.compatibility)
+        assertEquals(Compatibility.SUPPORTED, nuvio.compatibility)
 
         val unknown = SourceAdapterRegistry.classifyManifest(
             "https://example.com/unknown.json",

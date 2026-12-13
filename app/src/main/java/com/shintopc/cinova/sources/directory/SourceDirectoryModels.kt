@@ -12,9 +12,9 @@ enum class SourceEcosystem(
 ) {
     CLOUDSTREAM("CloudStream", "CloudStream", Compatibility.SUPPORTED),
     STREMIO("Stremio", "Stremio", Compatibility.SUPPORTED),
-    SKYSTREAM("SkyStream", "SkyStream", Compatibility.LIMITED),
+    SKYSTREAM("SkyStream", "SkyStream", Compatibility.SUPPORTED),
     VEGA("Vega", "Vega JS", Compatibility.SUPPORTED),
-    NUVIO("Nuvio", "Nuvio", Compatibility.LIMITED),
+    NUVIO("Nuvio", "Nuvio", Compatibility.SUPPORTED),
     ANIYOMI("Aniyomi", "Aniyomi", Compatibility.SUPPORTED),
     MIHON("Mihon", "Mihon", Compatibility.SUPPORTED),
     MANGAYOMI("Mangayomi JS", "Mangayomi", Compatibility.SUPPORTED),

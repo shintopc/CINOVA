@@ -49,8 +49,6 @@ object FeatureFlags {
         STREAM_DOWNLOAD_PROMPT("ol4_stream_download_prompt", true),
         /** OL-7: player top bar: Quality / Audio / More sit flush at the trailing edge, the title takes the rest (no gap left of the buttons). */
         PLAYER_TOPBAR_ALIGN("ol7_player_topbar_align", true),
-        /** OL-9: Home Spaces "See more" also has Telegram, Profiles, Your stats, Airing soon, Reading and Inbox. */
-        HOME_SPACES_MORE("ol9_home_spaces_more", true),
         /** OL-10: Settings -> Navigation bar can also pin Profiles, Your statistics, Airing soon, Reading and Tracking. */
         NAV_MORE_DESTINATIONS("ol10_nav_more_destinations", true),
         /** OL-11: episode download sheet also offers "This episode only" and an "Episode range" (from N to M). */

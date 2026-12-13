@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -39,8 +40,13 @@ data class RegionalReleaseItem(
     val title: String,
     val language: RegionalLang,
     val posterUrl: String?,
+    val backdropUrl: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val subtitle: String? = null,
+    val overview: String? = null,
+    val rating: String? = null,
+    val runtime: String? = null,
+    val genres: List<String> = emptyList(),
     val onlineItem: OnlineItem? = null,
 )
 
@@ -50,7 +56,12 @@ private data class CachedDiscoveryItem(
     val title: String,
     val lang: String,
     val posterUrl: String? = null,
+    val backdropUrl: String? = null,
     val subtitle: String? = null,
+    val overview: String? = null,
+    val rating: String? = null,
+    val runtime: String? = null,
+    val genres: List<String> = emptyList(),
 )
 
 /**
@@ -61,7 +72,7 @@ private data class CachedDiscoveryItem(
 object RegionalReleases {
 
     private const val CACHE_NS = "regional_releases"
-    private const val CACHE_KEY = "ml_ta_v1"
+    private const val CACHE_KEY = "ml_ta_v2"
     private const val CACHE_TTL_MS = 6L * 60 * 60 * 1000
     private val UA = "CINOVA/" + BuildConfig.VERSION_NAME + " (https://github.com/shintopc/CINOVA; regional releases)"
     private val json = Json { ignoreUnknownKeys = true }
@@ -217,13 +228,12 @@ object RegionalReleases {
             }
         }.getOrDefault(emptyList())
 
-        // Verify/enrich a batch of posters via Cinemeta when available so broken Metahub URLs fall back cleanly.
+        // Verify/enrich via Cinemeta so real backdrops, IMDb ratings, runtimes, and genres are available.
         val enriched = coroutineScope {
             rows.take(16).map { item ->
                 async {
                     val imdb = item.id.removePrefix("tmdb_imdb_")
-                    val poster = fetchCinemetaPoster(client, imdb) ?: item.posterUrl
-                    item.copy(posterUrl = poster)
+                    fetchCinemetaMeta(client, imdb, item)
                 }
             }.awaitAll()
         }
@@ -234,24 +244,49 @@ object RegionalReleases {
         enriched.map { it.toUi() }
     }
 
-    private fun fetchCinemetaPoster(client: okhttp3.OkHttpClient, imdb: String): String? = runCatching {
+    private fun fetchCinemetaMeta(
+        client: okhttp3.OkHttpClient,
+        imdb: String,
+        fallback: CachedDiscoveryItem,
+    ): CachedDiscoveryItem = runCatching {
         val req = Request.Builder()
             .url("https://v3-cinemeta.strem.io/meta/movie/$imdb.json")
             .header("User-Agent", UA)
             .build()
         client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
-            val meta = json.parseToJsonElement(resp.body.string()).jsonObject["meta"]?.jsonObject ?: return@use null
-            meta["poster"]?.jsonPrimitive?.content
+            if (!resp.isSuccessful) return@use fallback
+            val meta = json.parseToJsonElement(resp.body.string()).jsonObject["meta"]?.jsonObject ?: return@use fallback
+            val poster = meta["poster"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: fallback.posterUrl
+            val bg = meta["background"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: "https://images.metahub.space/background/medium/$imdb/img"
+            val desc = meta["description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val imdbRating = meta["imdbRating"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it != "0" && it != "0.0" }
+            val runtime = meta["runtime"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val genres = meta["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { g -> g.isNotBlank() } }.orEmpty()
+            val release = meta["releaseInfo"]?.jsonPrimitive?.contentOrNull?.take(4)?.takeIf { it.isNotBlank() } ?: fallback.subtitle
+            fallback.copy(
+                posterUrl = poster,
+                backdropUrl = bg,
+                subtitle = release,
+                overview = desc,
+                rating = imdbRating?.let { "IMDb $it" },
+                runtime = runtime,
+                genres = genres,
+            )
         }
-    }.getOrNull()
+    }.getOrDefault(fallback)
 
     private fun CachedDiscoveryItem.toUi(): RegionalReleaseItem = RegionalReleaseItem(
         id = id,
         title = title,
         language = if (lang == "ta") RegionalLang.TAMIL else RegionalLang.MALAYALAM,
         posterUrl = posterUrl,
+        backdropUrl = backdropUrl,
         subtitle = subtitle,
+        overview = overview,
+        rating = rating,
+        runtime = runtime,
+        genres = genres,
         onlineItem = null,
     )
 

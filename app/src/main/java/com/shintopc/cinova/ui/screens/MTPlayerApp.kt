@@ -689,9 +689,12 @@ fun MTPlayerApp(
                 innerPadding.calculateEndPadding(layoutDir), innerPadding.calculateBottomPadding(),
             )
             val density = androidx.compose.ui.platform.LocalDensity.current
+            val isHomeOverlayTab = tabRoute == Screen.Home.route && !tvLayout
             val tabNow = PaddingValues(
-                innerPadding.calculateStartPadding(layoutDir) + (if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp), maxOf(tabTopH, innerPadding.calculateTopPadding()),
-                innerPadding.calculateEndPadding(layoutDir), maxOf(tabBottomH, innerPadding.calculateBottomPadding()),
+                innerPadding.calculateStartPadding(layoutDir) + (if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp),
+                if (isHomeOverlayTab) 0.dp else maxOf(tabTopH, innerPadding.calculateTopPadding()),
+                innerPadding.calculateEndPadding(layoutDir),
+                if (isHomeOverlayTab) 0.dp else maxOf(tabBottomH, innerPadding.calculateBottomPadding()),
             )
             val tabPad = remember { mutableStateOf(tabNow) }
             val subPad = remember { mutableStateOf(nowPad) }
@@ -982,7 +985,11 @@ fun MTPlayerApp(
                         remember { nextFramePages.restoring(); true } // once per Home entry composition (lint: remember must not return Unit)
                         // One opaque layer: page background, the tab pager and the tab chrome
                         // (top bar, dock), so the whole tab moves as one piece in page transitions.
-                        Box(Modifier.fillMaxSize().pageBackground()) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(if (tabRoute == Screen.Home.route) Modifier.background(Color.Black) else Modifier.pageBackground()),
+                        ) {
                             HorizontalPager(
                                 state = tabPager,
                                 userScrollEnabled = tabSwipeEnabled,
@@ -1032,7 +1039,9 @@ fun MTPlayerApp(
                                 }
                             }
                             val railPad = if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp
-                            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = railPad).onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabTopH) tabTopH = h } }) { tabTopBar() }
+                            if (tabRoute != Screen.Home.route || tvLayout) {
+                                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = railPad).onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabTopH) tabTopH = h } }) { tabTopBar() }
+                            }
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railPad).onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabBottomH) tabBottomH = h } }) { tabBottomBar() }
                             if (tvLayout) com.shintopc.cinova.ui.tv.TvNavRail(
                                 currentRoute = tabRoute,

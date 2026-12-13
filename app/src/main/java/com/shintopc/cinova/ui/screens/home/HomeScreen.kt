@@ -165,8 +165,10 @@ import com.shintopc.cinova.ui.components.YuSection
 import com.shintopc.cinova.ui.screens.extras.SetupGuide
 import com.shintopc.cinova.ui.screens.extras.tourTarget
 import com.shintopc.cinova.ui.screens.extras.rememberSetupStatus
+import com.shintopc.cinova.ui.screens.home.v2.HeroOverlayHeader
 import com.shintopc.cinova.ui.screens.home.v2.HomeCatalogItem
 import com.shintopc.cinova.ui.screens.home.v2.HomeCatalogShelf
+import com.shintopc.cinova.ui.screens.home.v2.HomeContinueItem
 import com.shintopc.cinova.ui.screens.home.v2.HomeContinueWatchingSection
 import com.shintopc.cinova.ui.components.EmptyMediaView
 import com.shintopc.cinova.ui.screens.home.v2.HomeHeader
@@ -396,6 +398,36 @@ fun HomeScreen(
         )
     }
 
+    var enrichedHeroes by remember(malayalamFeed.heroItems) { mutableStateOf(malayalamFeed.heroItems) }
+    LaunchedEffect(malayalamFeed.heroItems, isOnline) {
+        if (isOnline && malayalamFeed.heroItems.isNotEmpty()) {
+            enrichedHeroes = MalayalamHomeFeedCoordinator.enrichHeroMetadata(context, malayalamFeed.heroItems)
+        } else {
+            enrichedHeroes = malayalamFeed.heroItems
+        }
+    }
+
+    val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
+    val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
+    val onlineHistoryAll by com.shintopc.cinova.online.OnlineHistory.entries.collectAsState()
+    val continueWatchItems = remember(onlineHistoryAll, adultOn, adultPrivate) {
+        com.shintopc.cinova.online.OnlineHistory.forFeed(onlineHistoryAll, adultOn, adultPrivate)
+            .take(12)
+            .map { e ->
+                val item = e.toItem()
+                HomeContinueItem(
+                    id = e.key,
+                    title = e.name,
+                    subtitle = listOfNotNull(e.episodeLabel, e.api).joinToString(" · "),
+                    eyebrow = if (e.fraction >= 0.85f && e.episodeLabel != null) "Next Up" else "Resume",
+                    thumbnail = e.posterUrl,
+                    headers = e.posterHeaders,
+                    progress = e.fraction,
+                    onlineItem = item,
+                )
+            }
+    }
+
     var tvFocusedHero by remember { mutableStateOf<HomeHeroItem?>(null) }
 
     fun openCatalogItem(item: HomeCatalogItem) {
@@ -416,68 +448,105 @@ fun HomeScreen(
         }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().testTag("home_screen_root")) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).testTag("home_screen_root")) {
         val spec = remember(maxWidth, maxHeight, tvLayout) {
             HomeLayoutSpec.from(maxWidth = maxWidth, maxHeight = maxHeight, isTv = tvLayout)
         }
         val listState = com.shintopc.cinova.ui.components.ScrollMemory.list("home")
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().testTag("home_list"),
-            contentPadding = PaddingValues(start = spec.horizontalGutter, end = spec.horizontalGutter, top = 2.dp, bottom = spec.bottomContentPadding),
+            modifier = Modifier.fillMaxSize().background(Color.Black).testTag("home_list"),
+            contentPadding = PaddingValues(top = if (tvLayout) 12.dp else 0.dp, bottom = spec.bottomContentPadding),
         ) {
-            if (!tvLayout) {
-                item(key = "home_v2_header", contentType = "header") {
-                    HomeHeader(
-                        onOpenSearch = onOpenSearch,
-                        onOpenProfiles = { onOpenShortcut(HomeShortcut.PROFILES) },
-                        profileName = currentProfileName,
-                        showSearch = false,
-                        showProfile = false,
-                    )
+            val heroOverlay: @Composable () -> Unit = {
+                HeroOverlayHeader(
+                    onOpenSearch = onOpenSearch,
+                    onOpenProfiles = { onOpenShortcut(HomeShortcut.PROFILES) },
+                    onOpenSettings = onNavigateToSettings,
+                    profileName = currentProfileName ?: "Me",
+                )
+            }
+
+            // ---- A. Full-Bleed Cinematic Hero (Malayalam-first + Compact Overlay Header) ---------
+            if ("hero" !in hidden && enrichedHeroes.isNotEmpty()) {
+                item(key = "home_hero", contentType = "hero") {
+                    if (tvLayout) {
+                        TvCinematicHero(
+                            focusedItem = tvFocusedHero ?: enrichedHeroes.firstOrNull(),
+                            spec = spec,
+                            onPlay = { openHeroItem(it) },
+                            onDetails = { openHeroItem(it) },
+                            modifier = Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = 12.dp),
+                        )
+                    } else {
+                        HomeHeroSection(
+                            items = enrichedHeroes,
+                            spec = spec,
+                            onPlay = { openHeroItem(it) },
+                            onDetails = { openHeroItem(it) },
+                            fullBleed = true,
+                            scrollOffsetPx = {
+                                if (listState.firstVisibleItemIndex == 0) {
+                                    listState.firstVisibleItemScrollOffset.toFloat()
+                                } else {
+                                    0f
+                                }
+                            },
+                            topOverlay = heroOverlay,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                            tag = "home_hero_carousel",
+                        )
+                    }
                 }
-            }
-
-            item(key = "developer_banner", contentType = "developer_banner") {
-                DeveloperMarqueeBanner(Modifier.padding(top = 4.dp, bottom = 10.dp))
-            }
-
-            contextLine?.let { line -> item(key = "context", contentType = "context") { ContextLine(line) } }
-
-            // ---- A. Hero Section (Malayalam-first) ------------------------------------------------
-            if ("hero" !in hidden) {
-                if (malayalamFeed.heroItems.isNotEmpty()) {
-                    item(key = "home_hero", contentType = "hero") {
-                        if (tvLayout) {
-                            TvCinematicHero(
-                                focusedItem = tvFocusedHero ?: malayalamFeed.heroItems.firstOrNull(),
-                                spec = spec,
-                                onPlay = { openHeroItem(it) },
-                                onDetails = { openHeroItem(it) },
-                                modifier = Modifier.padding(bottom = spec.sectionGap),
-                            )
+            } else if (!tvLayout) {
+                item(key = "home_hero_fallback", contentType = "hero_skeleton") {
+                    Box(Modifier.fillMaxWidth()) {
+                        if (discoveryLoading || feed.loading) {
+                            HomeHeroSkeleton(spec = spec, modifier = Modifier.padding(bottom = 12.dp))
                         } else {
-                            HomeHeroSection(
-                                items = malayalamFeed.heroItems,
-                                spec = spec,
-                                onPlay = { openHeroItem(it) },
-                                onDetails = { openHeroItem(it) },
-                                modifier = Modifier.padding(bottom = spec.sectionGap),
-                                tag = "home_hero_carousel",
-                            )
+                            Spacer(Modifier.height(92.dp))
                         }
-                    }
-                } else if (discoveryLoading || feed.loading) {
-                    item(key = "home_hero_skeleton", contentType = "hero_skeleton") {
-                        HomeHeroSkeleton(spec = spec, modifier = Modifier.padding(bottom = spec.sectionGap))
+                        heroOverlay()
                     }
                 }
             }
 
-            // ---- B. Malayalam Movies -------------------------------------------------------------
+            contextLine?.let { line ->
+                item(key = "context", contentType = "context") {
+                    Box(Modifier.padding(horizontal = spec.horizontalGutter)) { ContextLine(line) }
+                }
+            }
+
+            // ---- 1. Continue Watching ------------------------------------------------------------
+            if ("continue" !in hidden && (continueWatchItems.isNotEmpty() || resumeVideo != null || continueTrack != null)) {
+                item(key = "continue_watching", contentType = "continue") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "続き", overline = "RESUME", title = "Continue Watching", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeContinueWatchingSection(
+                            spec = spec,
+                            resumeVideo = resumeVideo,
+                            onOpenVideosFallback = onNavigateToVideos,
+                            continueTrack = continueTrack,
+                            isPlaying = isPlaying,
+                            audioProgress = {
+                                if (durationMs > 0L) (positionMs().toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                            },
+                            onResumeTrack = resumeTrack,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onOpenNowPlaying = onOpenNowPlaying,
+                            onOpenMusicFallback = onNavigateToMusic,
+                            continueItems = continueWatchItems,
+                            onContinueItemClick = { item -> item.onlineItem?.let(onOpenOnlineTitle) },
+                        )
+                    }
+                }
+            }
+
+            // ---- 2. Malayalam Movies -------------------------------------------------------------
             if ("ml_movies" !in hidden && malayalamFeed.malayalamMovies.isNotEmpty()) {
                 item(key = "ml_movies_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "映画", overline = "PRIMARY", title = "Malayalam Movies", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -506,34 +575,10 @@ fun HomeScreen(
                 }
             }
 
-            // ---- C. Continue Watching ------------------------------------------------------------
-            if ("continue" !in hidden && (resumeVideo != null || continueTrack != null)) {
-                item(key = "continue_watching", contentType = "continue") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
-                        HomeSectionHeader(kana = "続き", overline = "RESUME", title = "Continue Watching", topSpacing = 4.dp)
-                        Spacer(Modifier.height(8.dp))
-                        HomeContinueWatchingSection(
-                            spec = spec,
-                            resumeVideo = resumeVideo,
-                            onOpenVideosFallback = onNavigateToVideos,
-                            continueTrack = continueTrack,
-                            isPlaying = isPlaying,
-                            audioProgress = {
-                                if (durationMs > 0L) (positionMs().toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                            },
-                            onResumeTrack = resumeTrack,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onOpenNowPlaying = onOpenNowPlaying,
-                            onOpenMusicFallback = onNavigateToMusic,
-                        )
-                    }
-                }
-            }
-
             // ---- D. Malayalam Series -------------------------------------------------------------
             if ("ml_series" !in hidden && malayalamFeed.malayalamSeries.isNotEmpty()) {
                 item(key = "ml_series_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "連続", overline = "SHOWS", title = "Malayalam Series", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -549,7 +594,7 @@ fun HomeScreen(
             // ---- E. Latest Malayalam Movies ------------------------------------------------------
             if ("ml_latest" !in hidden && malayalamFeed.latestMalayalamMovies.isNotEmpty()) {
                 item(key = "ml_latest_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "新作", overline = "NEW RELEASES", title = "Latest Malayalam Movies", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -565,7 +610,7 @@ fun HomeScreen(
             // ---- F. Popular Malayalam Movies -----------------------------------------------------
             if ("ml_popular" !in hidden && malayalamFeed.popularMalayalamMovies.isNotEmpty()) {
                 item(key = "ml_popular_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "人気", overline = "TRENDING", title = "Popular Malayalam Movies", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -578,10 +623,26 @@ fun HomeScreen(
                 }
             }
 
+            // ---- F2. Latest Malayalam Series -----------------------------------------------------
+            if ("ml_series_latest" !in hidden && malayalamFeed.latestMalayalamSeries.isNotEmpty()) {
+                item(key = "ml_series_latest_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "新番", overline = "NEW SERIES", title = "Latest Malayalam Series", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.latestMalayalamSeries,
+                            spec = spec,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_latest_malayalam_series",
+                        )
+                    }
+                }
+            }
+
             // ---- G. Tamil Movies -----------------------------------------------------------------
             if ("ta_movies" !in hidden && malayalamFeed.tamilMovies.isNotEmpty()) {
                 item(key = "ta_movies_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "南印", overline = "REGIONAL", title = "Tamil Movies", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -597,7 +658,7 @@ fun HomeScreen(
             // ---- H. Hindi Movies -----------------------------------------------------------------
             if ("hi_movies" !in hidden && malayalamFeed.hindiMovies.isNotEmpty()) {
                 item(key = "hi_movies_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "印語", overline = "REGIONAL", title = "Hindi Movies", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -613,7 +674,7 @@ fun HomeScreen(
             // ---- I. Tamil Series -----------------------------------------------------------------
             if ("ta_series" !in hidden && malayalamFeed.tamilSeries.isNotEmpty()) {
                 item(key = "ta_series_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "連続", overline = "SHOWS", title = "Tamil Series", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -629,7 +690,7 @@ fun HomeScreen(
             // ---- J. Hindi Series -----------------------------------------------------------------
             if ("hi_series" !in hidden && malayalamFeed.hindiSeries.isNotEmpty()) {
                 item(key = "hi_series_sec", contentType = "shelf") {
-                    Column(Modifier.padding(bottom = spec.sectionGap)) {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
                         HomeSectionHeader(kana = "連続", overline = "SHOWS", title = "Hindi Series", topSpacing = 4.dp)
                         Spacer(Modifier.height(8.dp))
                         HomeCatalogShelf(
@@ -644,16 +705,18 @@ fun HomeScreen(
 
             if (malayalamFeed.isEmpty && !discoveryLoading && !feed.loading) {
                 item(key = "home_empty", contentType = "empty") {
-                    EmptyMediaView(
-                        title = if (!isOnline) "You're offline" else "No Malayalam, Tamil, or Hindi titles loaded yet",
-                        subtitle = if (!isOnline) {
-                            "Local music and downloaded videos remain available in Library."
-                        } else {
-                            "Use Search to discover any title, or add sources in Settings."
-                        },
-                        buttonText = if (isOnline) "Search" else "Open Library",
-                        onButtonClick = if (isOnline) onOpenSearch else onNavigateToLibrary,
-                    )
+                    Box(Modifier.padding(horizontal = spec.horizontalGutter)) {
+                        EmptyMediaView(
+                            title = if (!isOnline) "You're offline" else "No Malayalam, Tamil, or Hindi titles loaded yet",
+                            subtitle = if (!isOnline) {
+                                "Local music and downloaded videos remain available in Library."
+                            } else {
+                                "Use Search to discover any title, or add sources in Settings."
+                            },
+                            buttonText = if (isOnline) "Search" else "Open Library",
+                            onButtonClick = if (isOnline) onOpenSearch else onNavigateToLibrary,
+                        )
+                    }
                 }
             }
 

@@ -51,10 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import coil.imageLoader
+import coil.request.ImageRequest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +93,9 @@ fun HomeHeroSection(
     onDetails: (HomeHeroItem) -> Unit,
     modifier: Modifier = Modifier,
     tag: String = "home_next_episodes",
+    fullBleed: Boolean = false,
+    scrollOffsetPx: () -> Float = { 0f },
+    topOverlay: (@Composable () -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
 
@@ -102,6 +110,19 @@ fun HomeHeroSection(
     var focused by remember { mutableStateOf(false) }
     val autoAdvanceAllowed = remember { Build.FINGERPRINT != "robolectric" }
 
+    val context = LocalContext.current
+    LaunchedEffect(pager.currentPage, items) {
+        if (n < 2) return@LaunchedEffect
+        val nextItem = items[(pager.currentPage + 1) % n]
+        val nextUrl = (nextItem.backdropUrl ?: nextItem.posterUrl)?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        runCatching {
+            val req = ImageRequest.Builder(context).data(nextUrl).apply {
+                nextItem.headers.forEach { (k, v) -> runCatching { addHeader(k, v) } }
+            }.build()
+            context.imageLoader.enqueue(req)
+        }
+    }
+
     LaunchedEffect(n, held, focused, reduced, started) {
         if (!autoAdvanceAllowed || !started || reduced || held || focused || n < 2) return@LaunchedEffect
         while (true) {
@@ -112,11 +133,11 @@ fun HomeHeroSection(
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pager,
-            contentPadding = PaddingValues(end = if (n > 1 && spec.sizeClass == HomeWindowSizeClass.COMPACT) 24.dp else 0.dp),
-            pageSpacing = 12.dp,
+            contentPadding = PaddingValues(end = if (!fullBleed && n > 1 && spec.sizeClass == HomeWindowSizeClass.COMPACT) 24.dp else 0.dp),
+            pageSpacing = if (fullBleed) 0.dp else 12.dp,
             key = { "${items[it % n].id}#$it" },
             beyondViewportPageCount = 1,
             modifier = Modifier
@@ -138,29 +159,40 @@ fun HomeHeroSection(
             val offset = signedOffset.absoluteValue
             Box(
                 modifier = Modifier.graphicsLayer {
-                    if (!reduced) {
+                    if (!reduced && !fullBleed) {
                         val scale = 1f - 0.04f * offset
                         scaleX = scale
                         scaleY = scale
                         alpha = 1f - 0.25f * offset
+                    } else if (!reduced) {
+                        alpha = 1f - 0.18f * offset
                     }
                 },
             ) {
                 CinematicHeroCard(
                     item = item,
                     spec = spec,
+                    fullBleed = fullBleed,
                     parallaxFraction = if (reduced) 0f else signedOffset,
+                    scrollOffsetPx = if (reduced) ({ 0f }) else scrollOffsetPx,
                     onPlay = { onPlay(item) },
                     onDetails = { onDetails(item) },
                 )
             }
         }
 
+        if (topOverlay != null) {
+            Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                topOverlay()
+            }
+        }
+
         if (n > 1) {
             Row(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
+                    .padding(bottom = if (fullBleed) 10.dp else 6.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
                 val active = pager.currentPage % n
@@ -172,7 +204,9 @@ fun HomeHeroSection(
                         label = "heroDotW",
                     )
                     val color by animateColorAsState(
-                        targetValue = if (selected) p.accent else p.textPrimary.copy(alpha = 0.20f),
+                        targetValue = if (selected) {
+                            if (fullBleed) Color(0xFFE50914) else p.accentBright
+                        } else Color.White.copy(alpha = 0.36f),
                         label = "heroDotC",
                     )
                     Box(
@@ -193,15 +227,29 @@ fun HomeHeroSection(
 private fun CinematicHeroCard(
     item: HomeHeroItem,
     spec: HomeLayoutSpec,
+    fullBleed: Boolean = false,
     parallaxFraction: Float = 0f,
+    scrollOffsetPx: () -> Float = { 0f },
     onPlay: () -> Unit,
     onDetails: () -> Unit,
 ) {
     val p = LocalMtPalette.current
-    val shape = HomeDesignTokens.HeroShape
+    val shape = if (fullBleed) RectangleShape else HomeDesignTokens.HeroShape
     val artUrl = item.backdropUrl ?: item.posterUrl
     val horizontalScrim = remember { HomeDesignTokens.heroHorizontalScrim(Color.Black) }
-    val verticalScrim = remember { HomeDesignTokens.heroVerticalScrim(Color.Black) }
+    val verticalScrim = remember(fullBleed) {
+        if (fullBleed) {
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.45f to Color.Black.copy(alpha = 0.08f),
+                0.68f to Color.Black.copy(alpha = 0.48f),
+                0.86f to Color.Black.copy(alpha = 0.86f),
+                1.0f to Color.Black,
+            )
+        } else {
+            HomeDesignTokens.heroVerticalScrim(Color.Black)
+        }
+    }
     val accentGlow = HomeDesignTokens.rememberHeroAccentGlow()
 
     Box(
@@ -210,7 +258,7 @@ private fun CinematicHeroCard(
             .height(spec.heroHeight)
             .clip(shape)
             .background(Color.Black)
-            .border(1.dp, p.textPrimary.copy(alpha = 0.08f), shape)
+            .then(if (fullBleed) Modifier else Modifier.border(1.dp, p.textPrimary.copy(alpha = 0.08f), shape))
             .clickable(role = Role.Button, onClickLabel = "Open ${item.title}", onClick = onDetails)
             .semantics(mergeDescendants = true) {
                 contentDescription = listOfNotNull(item.title, item.subtitle, item.badge, item.metaLine).joinToString(", ")
@@ -220,34 +268,47 @@ private fun CinematicHeroCard(
         PosterImage(
             url = artUrl,
             headers = item.headers,
+            alignment = Alignment.TopCenter,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val y = scrollOffsetPx()
+                    val scrollScale = 1f + (y / 2800f).coerceIn(0f, 0.08f)
+                    val baseScale = if (parallaxFraction != 0f || y > 0f) 1.08f * scrollScale else 1f
+                    scaleX = baseScale
+                    scaleY = baseScale
+                    translationY = y * 0.35f
                     if (parallaxFraction != 0f) {
                         translationX = parallaxFraction * size.width * 0.14f
-                        scaleX = 1.08f
-                        scaleY = 1.08f
                     }
                 },
         )
-        Box(Modifier.fillMaxSize().background(horizontalScrim))
+        if (!fullBleed) {
+            Box(Modifier.fillMaxSize().background(horizontalScrim))
+        }
         Box(Modifier.fillMaxSize().background(verticalScrim))
-        Box(Modifier.fillMaxSize().background(accentGlow))
-
-        KanjiMark(
-            text = if (item.isFresh) "新" else "映",
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 14.dp, top = 8.dp),
-            size = 76.sp,
-            color = Color.White,
-            alpha = 0.07f,
-        )
+        if (!fullBleed) {
+            Box(Modifier.fillMaxSize().background(accentGlow))
+            KanjiMark(
+                text = if (item.isFresh) "新" else "映",
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 14.dp, top = 8.dp),
+                size = 76.sp,
+                color = Color.White,
+                alpha = 0.07f,
+            )
+        }
 
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(
+                    start = if (fullBleed) spec.horizontalGutter else 16.dp,
+                    end = if (fullBleed) spec.horizontalGutter else 16.dp,
+                    top = if (fullBleed) 78.dp else 16.dp,
+                    bottom = if (fullBleed) 26.dp else 16.dp,
+                ),
             verticalAlignment = Alignment.Bottom,
         ) {
             Column(
@@ -290,7 +351,13 @@ private fun CinematicHeroCard(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                val metaText = listOfNotNull(item.subtitle, item.metaLine).joinToString(" · ")
+                val metaText = listOfNotNull(
+                    item.subtitle,
+                    item.runtime,
+                    item.certification,
+                    item.status,
+                    item.metaLine,
+                ).joinToString(" · ")
                 if (metaText.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(

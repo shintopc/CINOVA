@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,8 +21,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -77,48 +82,145 @@ fun HomeContinueWatchingSection(
     onOpenNowPlaying: () -> Unit,
     onOpenMusicFallback: () -> Unit,
     modifier: Modifier = Modifier,
+    continueItems: List<HomeContinueItem> = emptyList(),
+    onContinueItemClick: (HomeContinueItem) -> Unit = {},
 ) {
-    val showAudioCard = continueTrack != null
-    if (spec.isWide && showAudioCard) {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spec.shelfItemSpacing),
-        ) {
-            VideoContinueCard(
-                resumeVideo = resumeVideo,
-                onOpenVideosFallback = onOpenVideosFallback,
-                modifier = Modifier.weight(1f),
-            )
-            AudioContinueCard(
-                track = continueTrack,
-                isPlaying = isPlaying,
-                progress = audioProgress,
-                onCardClick = { if (isPlaying) onOpenNowPlaying() else onResumeTrack(continueTrack) },
-                onPlayClick = { if (isPlaying) onTogglePlayPause() else onResumeTrack(continueTrack) },
-                modifier = Modifier.weight(1f),
-            )
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_continue_shelf"),
+        contentPadding = PaddingValues(0.dp),
+        horizontalArrangement = Arrangement.spacedBy(spec.shelfItemSpacing),
+    ) {
+        if (continueItems.isNotEmpty()) {
+            items(continueItems, key = { it.id }) { item ->
+                CompactContinueItemCard(
+                    item = item,
+                    onClick = { onContinueItemClick(item) },
+                    modifier = Modifier.width(spec.continueCardWidth),
+                )
+            }
+        } else if (resumeVideo != null) {
+            item(key = "resume_video_card") {
+                VideoContinueCard(
+                    resumeVideo = resumeVideo,
+                    onOpenVideosFallback = onOpenVideosFallback,
+                    modifier = Modifier.width(spec.continueCardWidth),
+                )
+            }
         }
-    } else {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            VideoContinueCard(
-                resumeVideo = resumeVideo,
-                onOpenVideosFallback = onOpenVideosFallback,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (showAudioCard) {
+        if (continueTrack != null) {
+            item(key = "resume_audio_${continueTrack.id}") {
                 AudioContinueCard(
                     track = continueTrack,
                     isPlaying = isPlaying,
                     progress = audioProgress,
                     onCardClick = { if (isPlaying) onOpenNowPlaying() else onResumeTrack(continueTrack) },
                     onPlayClick = { if (isPlaying) onTogglePlayPause() else onResumeTrack(continueTrack) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.width(spec.continueCardWidth),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CompactContinueItemCard(
+    item: HomeContinueItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = LocalMtPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    val trackColor = Color.White.copy(alpha = 0.18f)
+    val accent = Color(0xFFE50914)
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xFF0D0D10))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .a11yLabel(item.eyebrow, item.title, item.subtitle)
+            .testTag("home_continue_item_${item.id}")
+            .padding(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(HomeDesignTokens.ContinueAspectRatio)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF16161B)),
+        ) {
+            val url = item.thumbnail as? String
+            if (!url.isNullOrBlank()) {
+                PosterImage(url = url, headers = item.headers, modifier = Modifier.fillMaxSize())
+            } else {
+                ContinueEmptyArt(Icons.Default.Videocam)
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f)))),
+            )
+            if (item.eyebrow.isNotBlank()) {
+                Text(
+                    text = item.eyebrow.uppercase(),
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = Color.Black, modifier = Modifier.size(18.dp))
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = item.title,
+            color = p.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (item.subtitle.isNotBlank()) {
+            Text(
+                text = item.subtitle,
+                color = p.textSecondary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .drawBehind {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(trackColor, cornerRadius = r)
+                    val v = item.progress.coerceIn(0f, 1f)
+                    if (v > 0f) drawRoundRect(accent, size = Size(size.width * v, size.height), cornerRadius = r)
+                },
+        )
     }
 }
 

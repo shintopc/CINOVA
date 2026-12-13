@@ -44,6 +44,8 @@ data class HomeCatalogItem(
     val overview: String? = null,
     val year: String? = null,
     val rating: String? = null,
+    val runtime: String? = null,
+    val genres: List<String> = emptyList(),
     val sourceName: String? = null,
     val isLatest: Boolean = false,
     val isPopular: Boolean = false,
@@ -58,6 +60,7 @@ data class MalayalamHomeFeed(
     val malayalamSeries: List<HomeCatalogItem> = emptyList(),
     val latestMalayalamMovies: List<HomeCatalogItem> = emptyList(),
     val popularMalayalamMovies: List<HomeCatalogItem> = emptyList(),
+    val latestMalayalamSeries: List<HomeCatalogItem> = emptyList(),
     val tamilMovies: List<HomeCatalogItem> = emptyList(),
     val hindiMovies: List<HomeCatalogItem> = emptyList(),
     val tamilSeries: List<HomeCatalogItem> = emptyList(),
@@ -228,9 +231,13 @@ object MalayalamHomeFeedCoordinator {
             .take(maxPerShelf)
 
         val malayalamSeries = mlSeriesPool.take(maxPerShelf)
+        val latestMlSeries = mlSeriesPool
+            .sortedWith(compareByDescending<HomeCatalogItem> { it.isLatest }.thenByDescending { it.year.orEmpty() })
+            .filterNot { it in malayalamSeries }
+            .take(maxPerShelf)
 
         // Enforce ~75% Malayalam / 25% secondary (Tamil + Hindi) budget when Malayalam content is present
-        val mlCount = (malayalamMovies.size + malayalamSeries.size + latestMlUnique.size + popularMlUnique.size)
+        val mlCount = (malayalamMovies.size + malayalamSeries.size + latestMlUnique.size + popularMlUnique.size + latestMlSeries.size)
             .coerceAtLeast(mlAll.size)
         val secondaryBudget = if (mlCount > 0) {
             (mlCount / 3.0).roundToInt().coerceAtLeast(4)
@@ -255,6 +262,7 @@ object MalayalamHomeFeedCoordinator {
             malayalamSeries = malayalamSeries,
             latestMalayalamMovies = latestMlUnique,
             popularMalayalamMovies = popularMlUnique,
+            latestMalayalamSeries = latestMlSeries,
             tamilMovies = tamilMovies,
             hindiMovies = hindiMovies,
             tamilSeries = tamilSeries,
@@ -314,6 +322,7 @@ object MalayalamHomeFeedCoordinator {
         val specs = listOf(
             Triple("ml", "movie", "release_date") to true,
             Triple("ml", "movie", "popularity.desc") to false,
+            Triple("ml", "tv", "release_date") to true,
             Triple("ml", "tv", "popularity.desc") to false,
             Triple("ta", "movie", "popularity.desc") to false,
             Triple("hi", "movie", "popularity.desc") to false,
@@ -338,32 +347,88 @@ object MalayalamHomeFeedCoordinator {
                     val items = res.data["items"]?.jsonArray.orEmpty()
                     items.mapNotNull { el ->
                         val obj = el.jsonObject
-                        val title = obj["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        val title = (obj["name"] ?: obj["title"])?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                         val origLang = normalizeLanguage(obj["originalLanguage"]?.jsonPrimitive?.contentOrNull)
                         if (origLang == HomeContentLang.UNKNOWN) return@mapNotNull null
                         val mt = if (obj["mediaType"]?.jsonPrimitive?.contentOrNull == "tv") HomeMediaKind.SERIES else HomeMediaKind.MOVIE
                         val tmdbId = obj["tmdbId"]?.jsonPrimitive?.contentOrNull ?: title
+                        val score = (obj["score"] ?: obj["rating"])?.jsonPrimitive?.doubleOrNull
+                        val rawBackdrop = obj["backdropUrl"]?.jsonPrimitive?.contentOrNull
+                        val hdBackdrop = rawBackdrop?.replace("/t/p/w780", "/t/p/w1280")
+                        val genres = obj["genreIds"]?.jsonArray.orEmpty()
+                            .mapNotNull { g -> tmdbGenreName(g.jsonPrimitive.contentOrNull?.toIntOrNull()) }
+                            .take(2)
                         HomeCatalogItem(
                             id = "tmdb_${mt.name.lowercase()}_$tmdbId",
                             title = title,
                             language = origLang,
                             mediaKind = mt,
                             posterUrl = obj["posterUrl"]?.jsonPrimitive?.contentOrNull,
-                            backdropUrl = obj["backdropUrl"]?.jsonPrimitive?.contentOrNull,
+                            backdropUrl = hdBackdrop,
                             overview = obj["overview"]?.jsonPrimitive?.contentOrNull,
                             year = obj["year"]?.jsonPrimitive?.contentOrNull,
-                            rating = obj["rating"]?.jsonPrimitive?.doubleOrNull
+                            rating = score
                                 ?.takeIf { it > 0.0 }
                                 ?.let { String.format(java.util.Locale.US, "★ %.1f", it) },
+                            genres = genres,
                             sourceName = "TMDB",
                             isLatest = isLatest,
                             isPopular = !isLatest,
-                            popularityScore = obj["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                            popularityScore = score ?: 0.0,
                         )
                     }
                 }
             }.awaitAll().flatten()
         }
+    }
+
+    /**
+     * Enriches top TMDB Hero items with real runtime and genres via cached [TmdbDiscoveryService.getDetail].
+     */
+    suspend fun enrichHeroMetadata(
+        context: Context,
+        heroes: List<HomeHeroItem>,
+    ): List<HomeHeroItem> = withContext(Dispatchers.IO) {
+        if (Build.FINGERPRINT == "robolectric" || !TmdbDiscoveryService.isConfigured(context) || heroes.isEmpty()) {
+            return@withContext heroes
+        }
+        coroutineScope {
+            heroes.map { hero ->
+                async {
+                    if (!hero.id.startsWith("tmdb_")) return@async hero
+                    val parts = hero.id.removePrefix("tmdb_").split('_')
+                    val mt = if (parts.firstOrNull() == "series") "tv" else "movie"
+                    val tmdbId = parts.getOrNull(1)?.toLongOrNull() ?: return@async hero
+                    val detail = runCatching { TmdbDiscoveryService.getDetail(context, mt, tmdbId) }
+                        .getOrNull() as? TmdbDiscoveryService.TmdbResult.Ok ?: return@async hero
+                    val d = detail.data
+                    val runtimeMin = d["runtimeMin"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                    val runtimeStr = runtimeMin?.takeIf { it > 0 }?.let {
+                        val h = it / 60; val m = it % 60
+                        if (h > 0) "${h}h ${m}m" else "${m}m"
+                    }
+                    val genres = d["genres"]?.jsonArray.orEmpty()
+                        .mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { g -> g.isNotBlank() } }
+                        .take(2)
+                    val hdBackdrop = d["backdropUrl"]?.jsonPrimitive?.contentOrNull?.replace("/t/p/w780", "/t/p/w1280")
+                    val year = d["year"]?.jsonPrimitive?.contentOrNull
+                    val sub = (listOfNotNull(year) + genres).joinToString(" · ").ifBlank { hero.subtitle }
+                    hero.copy(
+                        backdropUrl = hdBackdrop ?: hero.backdropUrl,
+                        runtime = runtimeStr ?: hero.runtime,
+                        subtitle = sub,
+                    )
+                }
+            }.awaitAll()
+        }
+    }
+
+    private fun tmdbGenreName(id: Int?): String? = when (id) {
+        28 -> "Action"; 12 -> "Adventure"; 16 -> "Animation"; 35 -> "Comedy"; 80 -> "Crime"
+        99 -> "Documentary"; 18 -> "Drama"; 10751 -> "Family"; 14 -> "Fantasy"; 36 -> "History"
+        27 -> "Horror"; 10402 -> "Music"; 9648 -> "Mystery"; 10749 -> "Romance"; 878 -> "Sci-Fi"
+        53 -> "Thriller"; 10752 -> "War"; 37 -> "Western"; 10759 -> "Action & Adventure"
+        10765 -> "Sci-Fi & Fantasy"; else -> null
     }
 
     fun fromRegionalReleases(items: List<RegionalReleaseItem>): List<HomeCatalogItem> =
@@ -380,7 +445,12 @@ object MalayalamHomeFeedCoordinator {
                 language = lang,
                 mediaKind = HomeMediaKind.MOVIE,
                 posterUrl = r.posterUrl,
+                backdropUrl = r.backdropUrl,
+                overview = r.overview,
                 year = r.subtitle,
+                rating = r.rating,
+                runtime = r.runtime,
+                genres = r.genres.take(2),
                 sourceName = r.onlineItem?.api,
                 isLatest = true,
                 onlineItem = r.onlineItem,
@@ -392,12 +462,13 @@ object MalayalamHomeFeedCoordinator {
         title = title,
         badge = "${language.label} · ${if (mediaKind == HomeMediaKind.SERIES) "Series" else "Movie"}",
         isFresh = isLatest,
-        subtitle = listOfNotNull(year, sourceName).joinToString(" · ").ifBlank { null },
+        subtitle = (listOfNotNull(year) + genres.take(2)).joinToString(" · ").ifBlank { sourceName },
         description = overview,
         backdropUrl = backdropUrl ?: posterUrl,
         posterUrl = posterUrl,
         headers = headers,
         rating = rating,
+        runtime = runtime,
         sourceName = sourceName,
         primaryCtaLabel = if (onlineItem != null) "Watch now" else "Find & Watch",
         secondaryCtaLabel = "Details",

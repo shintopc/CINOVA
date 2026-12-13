@@ -134,4 +134,30 @@ class MalayalamHomeFeedCoordinatorTest {
         assertTrue(feed.isEmpty)
         assertTrue(feed.heroItems.isEmpty())
     }
+
+    @Test
+    fun regionalReleasesPreserveBackdropRatingRuntimeAndGenresInHero() {
+        val regional = listOf(
+            RegionalReleaseItem(
+                id = "tmdb_imdb_tt123456",
+                title = "Aavesham",
+                language = RegionalLang.MALAYALAM,
+                posterUrl = "https://img.example/poster.jpg",
+                backdropUrl = "https://img.example/backdrop.jpg",
+                subtitle = "2024",
+                overview = "Action comedy",
+                rating = "IMDb 8.0",
+                runtime = "158 min",
+                genres = listOf("Action", "Comedy"),
+            ),
+        )
+        val items = MalayalamHomeFeedCoordinator.fromRegionalReleases(regional)
+        val feed = MalayalamHomeFeedCoordinator.composeFeed(items)
+        assertEquals(1, feed.heroItems.size)
+        val hero = feed.heroItems.first()
+        assertEquals("https://img.example/backdrop.jpg", hero.backdropUrl)
+        assertEquals("IMDb 8.0", hero.rating)
+        assertEquals("158 min", hero.runtime)
+        assertEquals("2024 · Action · Comedy", hero.subtitle)
+    }
 }

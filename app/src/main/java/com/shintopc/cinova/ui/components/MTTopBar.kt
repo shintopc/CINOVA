@@ -301,36 +301,6 @@ fun MTTopBar(
                         onClick = { if (onSearchClick != null) onSearchClick() else isSearchExpanded = true },
                         modifier = Modifier.testTag("topbar_search_action")
                     )
-                    if (onProfileClick != null && !showBackButton && !com.shintopc.cinova.ui.tv.LocalTvMode.current) {
-                        Row(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .background(com.shintopc.cinova.ui.theme.LocalMtPalette.current.surfaceContainerHigh)
-                                .border(1.dp, com.shintopc.cinova.ui.theme.LocalMtPalette.current.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .clickable(role = Role.Button, onClickLabel = "Profiles", onClick = onProfileClick)
-                                .padding(horizontal = 10.dp)
-                                .testTag("topbar_profile_action"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountCircle,
-                                contentDescription = "Profile",
-                                tint = com.shintopc.cinova.ui.theme.LocalMtPalette.current.accent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            if (!profileName.isNullOrBlank()) {
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = profileName,
-                                    color = com.shintopc.cinova.ui.theme.LocalMtPalette.current.textPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
                     // On TV the rail already has Settings at the bottom; one entry is enough.
                     if (!showBackButton && !com.shintopc.cinova.ui.tv.LocalTvMode.current) {
                         TopAction(
@@ -338,6 +308,14 @@ fun MTTopBar(
                             contentDescription = "Open Settings",
                             onClick = onSettingsClick,
                             modifier = Modifier.testTag("topbar_settings_action")
+                        )
+                    }
+                    if (onProfileClick != null && !showBackButton && !com.shintopc.cinova.ui.tv.LocalTvMode.current) {
+                        TopAction(
+                            icon = Icons.Default.AccountCircle,
+                            contentDescription = "Profile",
+                            onClick = onProfileClick,
+                            modifier = Modifier.testTag("topbar_profile_action")
                         )
                     }
                 }

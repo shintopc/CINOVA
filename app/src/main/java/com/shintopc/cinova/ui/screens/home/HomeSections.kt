@@ -98,6 +98,7 @@ object HomeLayout {
         "ml_series" to "Malayalam Series",
         "ml_latest" to "Latest Malayalam Movies",
         "ml_popular" to "Popular Malayalam Movies",
+        "ml_series_latest" to "Latest Malayalam Series",
         "ta_movies" to "Tamil Movies",
         "hi_movies" to "Hindi Movies",
         "ta_series" to "Tamil Series",

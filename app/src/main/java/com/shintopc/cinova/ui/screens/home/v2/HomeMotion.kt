@@ -17,7 +17,7 @@ import com.shintopc.cinova.ui.theme.Yume
  */
 @Immutable
 object HomeMotion {
-    const val CarouselAutoAdvanceDelayMs: Long = 6_000L
+    const val CarouselAutoAdvanceDelayMs: Long = 8_000L
     const val TvHeroDebounceMs: Long = 160L
 
     fun <T> heroCrossfade(reduced: Boolean): FiniteAnimationSpec<T> =

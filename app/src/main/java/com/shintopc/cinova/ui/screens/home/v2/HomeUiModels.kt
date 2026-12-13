@@ -24,6 +24,9 @@ data class HomeHeroItem(
     val posterUrl: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val rating: String? = null,
+    val runtime: String? = null,
+    val certification: String? = null,
+    val status: String? = null,
     val sourceName: String? = null,
     val metaLine: String? = null,
     val primaryCtaLabel: String = "Play",
@@ -42,6 +45,7 @@ data class HomeContinueItem(
     val progress: Float = 0f,
     val isAudio: Boolean = false,
     val kanji: String = "映",
+    val onlineItem: OnlineItem? = null,
 )
 
 @Immutable

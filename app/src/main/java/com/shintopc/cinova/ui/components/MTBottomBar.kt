@@ -5,6 +5,11 @@
  */
 package com.shintopc.cinova.ui.components
 
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,18 +105,35 @@ fun MTBottomBar(
     val palette = LocalMtPalette.current
     val reduced = reducedMotion()
     val amoled = palette.isDark && palette.background == Color.Black
-    val barColor = when {
-        amoled -> palette.surface
-        palette.isDark -> palette.surfaceContainerHigh
-        else -> palette.surface
+    val glassBase = when {
+        amoled -> Color(0xFF101015).copy(alpha = 0.56f)
+        palette.isDark -> Color(0xFF181820).copy(alpha = 0.54f)
+        else -> palette.surface.copy(alpha = 0.68f)
     }
-    val inactive = palette.textSecondary
-    val border = palette.textPrimary.copy(alpha = 0.10f)
+    val inactive = if (palette.isDark) Color.White.copy(alpha = 0.68f) else palette.textSecondary
+    val borderBrush = remember(palette.isDark) {
+        Brush.verticalGradient(
+            0.0f to if (palette.isDark) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.14f),
+            1.0f to if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
+        )
+    }
+    val innerHighlight = remember(palette.isDark) {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.55f),
+            0.35f to Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.14f),
+            1.0f to Color.Transparent,
+        )
+    }
     val shape = if (joinedWithMiniPlayer) {
         RoundedCornerShape(topStart = DockJunctionCorner, topEnd = DockJunctionCorner, bottomStart = DockOuterCorner, bottomEnd = DockOuterCorner)
-    } else RoundedCornerShape(DockStandaloneCorner)
-    val activeTint = if (palette.isDark) palette.accentBright else palette.accent
-    val pillColor = activeTint.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
+    } else RoundedCornerShape(30.dp)
+    val activeTint = if (palette.isDark) Color(0xFFFF3B47) else Color(0xFFE50914)
+    val pillColor = activeTint.copy(alpha = if (palette.isDark) 0.20f else 0.14f)
+    val blurEffect = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            RenderEffect.createBlurEffect(24f, 24f, Shader.TileMode.CLAMP).asComposeRenderEffect()
+        } else null
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -123,11 +145,22 @@ fun MTBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(DockNavHeight)
-                .shadow(if (joinedWithMiniPlayer) 2.dp else 8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .shadow(if (joinedWithMiniPlayer) 6.dp else 18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.65f))
                 .clip(shape)
-                .background(barColor, shape)
-                .border(1.dp, border, shape)
+                .border(1.dp, borderBrush, shape)
         ) {
+            // Frosted glass backdrop layer (blurred on Android 12+, multi-stop translucent sheen everywhere)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (blurEffect != null) {
+                            Modifier.graphicsLayer { renderEffect = blurEffect }
+                        } else Modifier,
+                    )
+                    .background(glassBase, shape)
+                    .background(innerHighlight, shape),
+            )
             Row(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -137,7 +170,7 @@ fun MTBottomBar(
                     val tint by animateColorAsState(if (isSelected) activeTint else inactive, label = "navTint")
                     val pill by animateFloatAsState(
                         if (isSelected) 1f else 0f,
-                        if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 600f),
+                        if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 520f),
                         label = "navPill",
                     )
                     // Keyboard / D-pad focus: a ring around the tab (touch never focuses it).

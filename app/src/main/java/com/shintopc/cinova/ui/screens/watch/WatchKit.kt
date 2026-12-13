@@ -326,6 +326,11 @@ fun WatchServerBox(
     audioOptions: List<AudioFilterOption> = emptyList(), audioSelected: String? = null, onAudioSelect: (String?) -> Unit = {},
     /** Round 13: sources not shown yet (10 at a time). 0 = no "Load more" button. */
     moreSources: Int = 0, onLoadMore: () -> Unit = {},
+    batchStatusText: String? = null,
+    batchLoading: Boolean = false,
+    canLoadMoreBatch: Boolean = false,
+    allSourcesLoaded: Boolean = false,
+    remainingProviders: Int = 0,
 ) {
     val p = LocalMtPalette.current
     val brush = com.shintopc.cinova.ui.theme.rememberSignatureBrush()
@@ -346,6 +351,16 @@ fun WatchServerBox(
                 Text(watching, color = com.shintopc.cinova.ui.theme.PageInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(3.dp))
                 Text(hint, color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 15.sp)
+                if (!batchStatusText.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("batch_source_status")) {
+                        if (batchLoading) {
+                            androidx.compose.material3.CircularProgressIndicator(color = p.accent, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(batchStatusText, color = p.accent.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
         if (audioOptions.size > 1) AudioFilterRow(audioOptions, audioSelected, onAudioSelect, Modifier.padding(bottom = 6.dp))
@@ -355,7 +370,63 @@ fun WatchServerBox(
         shownRows.forEachIndexed { i, row ->
             ServerGroup(row, single = shownRows.size == 1, brush = brush, initiallyOpen = i == openAt)
         }
-        if (moreSources > 0) LoadMoreSources(moreSources, p.accent, com.shintopc.cinova.ui.theme.PageInk, onLoadMore, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+        when {
+            batchLoading -> BatchLoadMoreButton(
+                label = "Searching next sources…",
+                accent = p.accent,
+                ink = com.shintopc.cinova.ui.theme.PageInk,
+                loading = true,
+                enabled = false,
+                onClick = {},
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            )
+            canLoadMoreBatch -> BatchLoadMoreButton(
+                label = if (remainingProviders > 0) "Load More Sources · $remainingProviders remaining" else "Load More Sources",
+                accent = p.accent,
+                ink = com.shintopc.cinova.ui.theme.PageInk,
+                loading = false,
+                enabled = true,
+                onClick = onLoadMore,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            )
+            moreSources > 0 -> LoadMoreSources(moreSources, p.accent, com.shintopc.cinova.ui.theme.PageInk, onLoadMore, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+            allSourcesLoaded && batchStatusText.isNullOrBlank() -> Text(
+                "All available sources loaded",
+                color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.55f),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp).testTag("sources_all_loaded"),
+            )
+        }
+    }
+}
+
+/** Batch-based Load More Sources action with loading/disabled state to prevent duplicate batch launches. */
+@Composable
+fun BatchLoadMoreButton(
+    label: String,
+    accent: Color,
+    ink: Color,
+    loading: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (enabled) accent.copy(alpha = 0.12f) else ink.copy(alpha = 0.04f))
+            .border(1.dp, if (enabled) accent.copy(alpha = 0.45f) else ink.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled && !loading, onClickLabel = "Load More Sources") { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("sources_load_more"),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (loading) {
+            androidx.compose.material3.CircularProgressIndicator(color = accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+        } else {
+            Icon(Icons.Default.ExpandMore, null, tint = accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = if (enabled) accent else ink.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

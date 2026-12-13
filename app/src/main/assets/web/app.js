@@ -393,9 +393,26 @@
       if (fetchSeq !== state.homeFetchSeq) return;
 
       state.tmdbRequestId = data.requestId || 0;
-      let html = '';
+      let html = `
+        <div class="dev-branding-strip" aria-label="Developed by SHINTO PC">
+          <span class="dev-branding-label">Developed by</span>
+          <img class="dev-branding-logo" src="/shinto_pc_logo.jpg" alt="SHINTO PC" />
+          <span class="dev-dust-layer" aria-hidden="true">
+            <i class="dev-dust d1"></i><i class="dev-dust d2"></i><i class="dev-dust d3"></i>
+            <i class="dev-dust d4"></i><i class="dev-dust d5"></i><i class="dev-dust d6"></i>
+          </span>
+        </div>
+      `;
 
-      if (!data.tmdbConfigured) {
+      if (data.nsfwOnly) {
+        html += `
+          <div class="panel" style="border-color:var(--gold);">
+            <strong>18+ / NSFW-Only Profile Active</strong>
+            <div class="muted">Standard TMDB discovery is hidden for this profile. Browse your 18+ / NSFW extensions in Sources.</div>
+            <button type="button" class="btn btn-primary" id="goto-sources-btn">Browse 18+ Sources</button>
+          </div>
+        `;
+      } else if (!data.tmdbConfigured) {
         html += `
           <div class="panel" style="border-color:var(--gold);">
             <strong>Enable TMDB Discovery</strong>
@@ -703,13 +720,19 @@
 
   function findSourcesForTmdb(detail, episode) {
     const sec = $('tmdb-sources-section');
-    state.activeTmdbSourceContext = { detail, episode };
+    state.activeTmdbSourceContext = { detail, episode, stopped: false };
     const label = episode ? `${detail.name} (${episode.label})` : detail.name;
-    sec.innerHTML = `<div class="section-header"><h2 class="section-title">Searching CINOVA extensions for "${esc(label)}"…</h2></div>`;
+    sec.innerHTML = `<div class="section-header"><h2 class="section-title">Searching CINOVA extensions for "${esc(label)}"…</h2><button class="btn btn-secondary btn-sm" id="tmdb-stop-sources-btn">Stop</button></div>`;
+    $('tmdb-stop-sources-btn')?.addEventListener('click', () => {
+      if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'cancel_sources' }));
+      if (state.activeTmdbSourceContext) state.activeTmdbSourceContext.stopped = true;
+      renderTmdbSources(state.activeTmdbSourceContext, state.lastTmdbSourcesPayload || { links: [] }, true);
+    });
     if (!state.ws || state.ws.readyState !== 1) {
       sec.innerHTML = `<div class="alert alert-error">WebSocket not connected. Use Manual Source Search to browse extension results.</div>`;
       return;
     }
+    state.lastTmdbSourcesPayload = { links: [] };
     state.ws.send(JSON.stringify({
       type: 'find_sources',
       title: detail.name,
@@ -725,15 +748,23 @@
   function renderTmdbSources(ctx, payload, done) {
     const sec = $('tmdb-sources-section');
     if (!sec) return;
+    if (ctx?.stopped && !done) return;
+    state.lastTmdbSourcesPayload = payload;
     const links = payload.links || [];
     const prog = `(${payload.searchedProviders || 0}/${payload.totalProviders || 0} providers)`;
+    const stopBtn = !done ? `<button class="btn btn-secondary btn-sm" id="tmdb-stop-sources-btn">Stop</button>` : '';
     if (!links.length) {
       sec.innerHTML = done
         ? `<div class="alert alert-info">No automatic extension match found ${esc(prog)}. Try <strong>Manual Source Search</strong> above.</div>`
-        : `<div class="section-header"><h2 class="section-title">Searching CINOVA extensions… ${esc(prog)}</h2></div>`;
+        : `<div class="section-header"><h2 class="section-title">Searching CINOVA extensions… ${esc(prog)}</h2>${stopBtn}</div>`;
+      $('tmdb-stop-sources-btn')?.addEventListener('click', () => {
+        if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'cancel_sources' }));
+        if (ctx) ctx.stopped = true;
+        renderTmdbSources(ctx, payload, true);
+      });
       return;
     }
-    let html = `<div class="section-header"><h2 class="section-title">Available Sources (${links.length}) ${done ? '' : esc(prog)}</h2></div><div class="link-list">`;
+    let html = `<div class="section-header"><h2 class="section-title">Available Sources (${links.length}) ${done ? '' : esc(prog)}</h2>${stopBtn}</div><div class="link-list">`;
     links.forEach((l, i) => {
       html += `
         <div class="link-row">
@@ -747,6 +778,12 @@
     });
     html += `</div>`;
     sec.innerHTML = html;
+
+    $('tmdb-stop-sources-btn')?.addEventListener('click', () => {
+      if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'cancel_sources' }));
+      if (ctx) ctx.stopped = true;
+      renderTmdbSources(ctx, payload, true);
+    });
 
     sec.querySelectorAll('.tmdb-play-src-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1086,6 +1123,12 @@
     }
     html += `</div>`;
     sec.innerHTML = html;
+
+    $('tmdb-stop-sources-btn')?.addEventListener('click', () => {
+      if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'cancel_sources' }));
+      if (ctx) ctx.stopped = true;
+      renderTmdbSources(ctx, payload, true);
+    });
 
     sec.querySelectorAll('.play-link-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {

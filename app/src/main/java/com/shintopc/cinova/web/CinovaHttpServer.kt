@@ -10,6 +10,7 @@ import android.util.Log
 import com.lagradost.cloudstream3.MainAPI
 import com.shintopc.cinova.BuildConfig
 import com.shintopc.cinova.data.repository.OfflineMediaRepository
+import com.shintopc.cinova.online.AdultContent
 import com.shintopc.cinova.online.ExtensionManager
 import com.shintopc.cinova.online.LinkEvent
 import com.shintopc.cinova.online.OnlineBookmarks
@@ -1064,8 +1065,9 @@ class CinovaHttpServer(
         OnlineBookmarks.ensureLoaded(context)
         OnlineHistory.ensureLoaded(context)
         val force = session.parameters["refresh"]?.firstOrNull() == "true"
+        val nsfwOnly = Profiles.currentContentMode() == Profiles.ContentMode.NSFW_ONLY
         val includeAdult = TmdbDiscoveryService.isAdultAllowed(context)
-        val configured = TmdbDiscoveryService.isConfigured(context)
+        val configured = !nsfwOnly && TmdbDiscoveryService.isConfigured(context)
         val requestId = tmdbHomeSeq.incrementAndGet()
 
         val continueWatching = OnlineHistory.forFeed(OnlineHistory.entries.value).take(16)
@@ -1132,6 +1134,7 @@ class CinovaHttpServer(
         val resp = jsonOk(buildJsonObject {
             put("requestId", requestId)
             put("tmdbConfigured", configured)
+            put("nsfwOnly", nsfwOnly)
             putJsonArray("continueWatching") {
                 for (e in continueWatching) add(historyToJson(e, sessionToken))
             }
@@ -1347,8 +1350,14 @@ class CinovaHttpServer(
         return "/api/v1/proxy/image/$tok?token=$sessionToken"
     }
 
-    private fun allVideoProviders(): List<MainAPI> =
-        (ExtensionManager.providers() + SourceHub.providers()).distinctBy { it.name }
+    private fun allVideoProviders(): List<MainAPI> {
+        val adultOn = OnlineSettings.adult.value
+        val adultPrivate = OnlineSettings.adultPrivate.value
+        val mode = Profiles.currentContentMode()
+        return (ExtensionManager.providers() + SourceHub.providers())
+            .distinctBy { it.name }
+            .filter { AdultContent.allowProvider(it.name, adultOn, adultPrivate, forFeed = true, mode = mode) }
+    }
 
     private fun findProvider(name: String): MainAPI? =
         ExtensionManager.provider(name) ?: SourceHub.providers().firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -1372,6 +1381,7 @@ class CinovaHttpServer(
             assetPath.endsWith(".css") -> "text/css; charset=utf-8"
             assetPath.endsWith(".svg") -> "image/svg+xml"
             assetPath.endsWith(".png") -> "image/png"
+            assetPath.endsWith(".jpg") || assetPath.endsWith(".jpeg") -> "image/jpeg"
             assetPath.endsWith(".json") -> "application/json; charset=utf-8"
             else -> "application/octet-stream"
         }

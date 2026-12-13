@@ -464,6 +464,7 @@ fun HomeScreen(
                     onOpenProfiles = { onOpenShortcut(HomeShortcut.PROFILES) },
                     onOpenSettings = onNavigateToSettings,
                     profileName = currentProfileName ?: "Me",
+                    isWide = spec.isWide,
                 )
             }
 
@@ -508,6 +509,31 @@ fun HomeScreen(
                         }
                         heroOverlay()
                     }
+                }
+            }
+
+            item(key = "home_developer_credit", contentType = "developer_credit") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spec.horizontalGutter)
+                        .padding(top = 2.dp, bottom = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    com.shintopc.cinova.ui.screens.home.v2.DevelopedByShintoPc(
+                        fontSize = when {
+                            tvLayout -> 16.sp
+                            spec.isWide -> 14.sp
+                            else -> 13.sp
+                        },
+                        logoHeight = when {
+                            tvLayout -> 96.dp
+                            spec.isWide -> 84.dp
+                            else -> 72.dp
+                        },
+                        spacing = if (tvLayout) 14.dp else 10.dp,
+                        textColor = p.textSecondary,
+                    )
                 }
             }
 

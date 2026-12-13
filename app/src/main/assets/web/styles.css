@@ -280,3 +280,43 @@ body.tv-mode :focus-visible { outline: 4px solid var(--gold); outline-offset: 4p
   height: 240px; border-radius: var(--radius); background: var(--surface-elevated);
   border: 1px solid var(--outline); opacity: 0.55;
 }
+.dev-branding-strip {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  gap: 12px; padding: 10px 16px; margin-bottom: 14px; overflow: hidden;
+  border-radius: 12px; background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 200, 87, 0.14);
+}
+.dev-branding-label {
+  font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);
+  white-space: nowrap;
+}
+.dev-branding-logo {
+  height: 68px; width: auto; aspect-ratio: 1672 / 941;
+  object-fit: contain; border-radius: 6px; flex-shrink: 0;
+}
+.dev-dust-layer {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+}
+.dev-dust {
+  position: absolute; width: 4px; height: 4px; border-radius: 50%;
+  background: #ffd54f; box-shadow: 0 0 6px rgba(255, 213, 79, 0.85);
+  opacity: 0; animation: devDustFloat 6s linear infinite;
+}
+.dev-dust.d1 { left: 18%; top: 70%; animation-delay: 0s; }
+.dev-dust.d2 { left: 34%; top: 75%; animation-delay: 1.1s; background: #ffe082; }
+.dev-dust.d3 { left: 48%; top: 68%; animation-delay: 2.3s; }
+.dev-dust.d4 { left: 62%; top: 76%; animation-delay: 3.4s; background: #ffb74d; }
+.dev-dust.d5 { left: 74%; top: 72%; animation-delay: 4.2s; }
+.dev-dust.d6 { left: 85%; top: 66%; animation-delay: 5.1s; background: #ffe082; }
+@keyframes devDustFloat {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.7); }
+  30% { opacity: 0.85; }
+  75% { opacity: 0.65; }
+  100% { opacity: 0; transform: translate(8px, -22px) scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dev-dust { animation: none; opacity: 0; }
+}
+@media (max-width: 640px) {
+  .dev-branding-logo { height: 56px; }
+}

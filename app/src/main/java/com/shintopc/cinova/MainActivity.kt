@@ -113,8 +113,23 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity() {
                 MTPlayerTheme(palette = palette) {
                     val viewModel: MainViewModel = viewModel()
                     val profileChosen by com.shintopc.cinova.ui.screens.profiles.ProfileSession.chosen.collectAsState()
-                    if (profileChosen) MTPlayerApp(viewModel = viewModel)
-                    else com.shintopc.cinova.ui.screens.profiles.ProfileGate(this@MainActivity) // PR-1
+                    val showGateSplash = androidx.compose.runtime.saveable.rememberSaveable {
+                        androidx.compose.runtime.mutableStateOf(!profileChosen)
+                    }
+                    if (profileChosen) {
+                        MTPlayerApp(viewModel = viewModel)
+                    } else {
+                        com.shintopc.cinova.ui.screens.profiles.ProfileGate(this@MainActivity) // PR-1
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showGateSplash.value,
+                            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(0)),
+                            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250)),
+                        ) {
+                            com.shintopc.cinova.ui.screens.splash.SplashScreen(
+                                onSplashFinished = { showGateSplash.value = false },
+                            )
+                        }
+                    }
                     com.shintopc.cinova.ui.screens.extras.AppLockGate(this@MainActivity)
                 }
             }

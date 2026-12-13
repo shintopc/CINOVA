@@ -3,10 +3,12 @@ package com.shintopc.cinova.ui.screens.home.v2
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.shintopc.cinova.ui.screens.home.ResumeVideo
 import com.shintopc.cinova.ui.theme.MTPlayerTheme
 import com.shintopc.cinova.ui.tv.LocalTvMode
@@ -151,5 +153,43 @@ class HomeUiV2Test {
         rule.onNodeWithTag("tv_hero_details").performClick()
         assertTrue(playClicked)
         assertTrue(detailsClicked)
+    }
+
+    @Test
+    fun developedByShintoPc_displaysLogo_mobile() {
+        rule.setContent {
+            MTPlayerTheme {
+                DevelopedByShintoPc(
+                    fontSize = 13.sp,
+                    logoHeight = 72.dp,
+                    spacing = 10.dp,
+                )
+            }
+        }
+
+        rule.onNodeWithTag("home_developer_branding").assertIsDisplayed()
+        rule.onNodeWithText("Developed by").assertIsDisplayed()
+        rule.onNodeWithContentDescription("SHINTO PC").assertIsDisplayed()
+        rule.onNodeWithTag("home_developer_logo").assertIsDisplayed()
+    }
+
+    @Test
+    fun developedByShintoPc_displaysLogo_tabletAndTv() {
+        rule.setContent {
+            CompositionLocalProvider(LocalTvMode provides true) {
+                MTPlayerTheme {
+                    DevelopedByShintoPc(
+                        fontSize = 16.sp,
+                        logoHeight = 96.dp,
+                        spacing = 14.dp,
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithTag("home_developer_branding").assertIsDisplayed()
+        rule.onNodeWithText("Developed by").assertIsDisplayed()
+        rule.onNodeWithContentDescription("SHINTO PC").assertIsDisplayed()
+        rule.onNodeWithTag("home_developer_logo").assertIsDisplayed()
     }
 }

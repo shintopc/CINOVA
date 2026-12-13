@@ -69,6 +69,7 @@ import com.shintopc.cinova.developer.DeveloperSetupManager
 import com.shintopc.cinova.developer.installer.AutoSelectionEngine
 import com.shintopc.cinova.developer.installer.DiscoveryProgressState
 import com.shintopc.cinova.developer.installer.InstallItemStatus
+import com.shintopc.cinova.developer.installer.InstallerCatalogs
 import com.shintopc.cinova.developer.installer.InstallerMode
 import com.shintopc.cinova.developer.installer.ManagedInstalledExtension
 import com.shintopc.cinova.developer.installer.OneTapInstallerEngine
@@ -1334,7 +1335,8 @@ private fun Step4AutoSelectExtensions(
                 item.isUnknownLanguage -> includeUnknownLang
                 else -> item.normalizedLanguage in extLanguageFilters
             }
-            val catOk = extCategoryFilters.isEmpty() || item.categories.any { it in extCategoryFilters }
+            val catOk = extCategoryFilters.isEmpty() ||
+                InstallerCatalogs.matchesExtensionCategories(extCategoryFilters, item.categories, item.safety.classification)
             val safetyOk = extSafetyFilters.isEmpty() || item.safety.classification in extSafetyFilters
             ecoOk && repoOk && queryOk && langOk && catOk && safetyOk
         }.let { list ->

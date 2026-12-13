@@ -418,7 +418,10 @@ fun FullProfileEditorDialog(
                                 fontSize = 14.sp,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { categories = InstallerCatalogs.CONTENT_CATEGORIES.map { it.id }.toSet() }) {
+                                OutlinedButton(onClick = {
+                                    categories = InstallerCatalogs.CONTENT_CATEGORIES.map { it.id }.toSet()
+                                    adultPolicy = AdultContentPolicy.COMPLETE
+                                }) {
                                     Text("Select All", fontSize = 11.sp)
                                 }
                                 OutlinedButton(onClick = { categories = emptySet() }) {
@@ -430,10 +433,34 @@ fun FullProfileEditorDialog(
                                     val sel = cat.id in categories || cat.aliases.any { it in categories.map(String::lowercase) }
                                     FilterChip(
                                         selected = sel,
-                                        onClick = { categories = if (sel) categories - cat.id else categories + cat.id },
+                                        onClick = {
+                                            categories = if (sel) {
+                                                categories - cat.id - cat.aliases
+                                            } else {
+                                                categories + cat.id
+                                            }
+                                            if (!sel) {
+                                                when (cat.id) {
+                                                    "nsfw" -> if (adultPolicy != AdultContentPolicy.COMPLETE) {
+                                                        adultPolicy = AdultContentPolicy.COMPLETE
+                                                    }
+                                                    "18_plus" -> if (adultPolicy == AdultContentPolicy.SAFE_ONLY) {
+                                                        adultPolicy = AdultContentPolicy.INCLUDE_18_PLUS
+                                                    }
+                                                }
+                                            }
+                                        },
                                         label = { Text(cat.label) },
                                     )
                                 }
+                            }
+                            if (InstallerCatalogs.isAdultOnlyCategorySelection(categories)) {
+                                Text(
+                                    "Adult-only mode: this profile will only keep 18+ / NSFW repositories and extensions.",
+                                    color = BrandCoral,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
 

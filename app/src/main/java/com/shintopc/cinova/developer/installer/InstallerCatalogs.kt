@@ -50,8 +50,12 @@ object InstallerCatalogs {
         ContentCategoryOption("manga", "Manga", setOf("manga", "manhwa", "manhua", "comics")),
         ContentCategoryOption("short_drama", "Short Drama", setOf("short drama", "shortdrama")),
         ContentCategoryOption("audio", "Audio & Music", setOf("audio", "music", "audiobook", "podcast")),
+        ContentCategoryOption("18_plus", "18+", setOf("18+", "18_plus", "eighteen_plus", "adult")),
+        ContentCategoryOption("nsfw", "NSFW", setOf("nsfw", "xxx", "hentai", "erotic")),
         ContentCategoryOption("other", "Other", setOf("other", "others", "video", "general")),
     )
+
+    val ADULT_CATEGORY_IDS = setOf("18_plus", "nsfw")
 
     val PINNED_LANGUAGE_CODES = listOf(
         "ml", "en", "ta", "hi", "te", "kn", "mr", "bn", "gu", "pa", "or", "ur",
@@ -100,6 +104,22 @@ object InstallerCatalogs {
         return CONTENT_CATEGORIES.firstOrNull { it.id == lower || lower in it.aliases }?.label ?: idOrLabel
     }
 
+    fun categoryId(idOrLabel: String): String {
+        val lower = idOrLabel.trim().lowercase(Locale.US)
+        return CONTENT_CATEGORIES.firstOrNull { it.id == lower || lower in it.aliases }?.id ?: lower
+    }
+
+    fun isAdultCategory(idOrLabel: String): Boolean = categoryId(idOrLabel) in ADULT_CATEGORY_IDS
+
+    fun isAdultOnlyCategorySelection(selectedProfileCategories: Set<String>): Boolean =
+        selectedProfileCategories.isNotEmpty() && selectedProfileCategories.all { isAdultCategory(it) }
+
+    fun allows18PlusCategory(selectedProfileCategories: Set<String>): Boolean =
+        selectedProfileCategories.any { categoryId(it) == "18_plus" }
+
+    fun allowsNsfwCategory(selectedProfileCategories: Set<String>): Boolean =
+        selectedProfileCategories.any { categoryId(it) == "nsfw" }
+
     fun matchesCategories(selectedProfileCategories: Set<String>, extensionCategories: List<String>): Boolean {
         if (selectedProfileCategories.isEmpty()) return true
         if (extensionCategories.isEmpty()) return false
@@ -113,5 +133,25 @@ object InstallerCatalogs {
                 lower in extLower
             }
         }
+    }
+
+    /**
+     * Matches an extension against profile categories, also honoring [SafetyClassification]
+     * for 18+ and NSFW categories across ecosystems whose native category labels omit them
+     * (e.g. Mangayomi, Aniyomi, Mihon, Script, Stremio).
+     */
+    fun matchesExtensionCategories(
+        selectedProfileCategories: Set<String>,
+        extensionCategories: List<String>,
+        safetyClassification: SafetyClassification,
+    ): Boolean {
+        if (selectedProfileCategories.isEmpty()) return true
+        if (safetyClassification == SafetyClassification.EIGHTEEN_PLUS && allows18PlusCategory(selectedProfileCategories)) {
+            return true
+        }
+        if (safetyClassification == SafetyClassification.NSFW && allowsNsfwCategory(selectedProfileCategories)) {
+            return true
+        }
+        return matchesCategories(selectedProfileCategories, extensionCategories)
     }
 }

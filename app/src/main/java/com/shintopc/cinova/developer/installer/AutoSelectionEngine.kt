@@ -109,11 +109,26 @@ object AutoSelectionEngine {
         }
 
         val isAdultRepo = repo.adultOnly || AdultContent.isNsfwRepo(repo.url, repo.name, repo.description, repo.adultOnly)
-        if (isAdultRepo && profile.adultContentPolicy.safetyPolicy != SafetyPolicy.ALLOW_ALL_WITH_REVIEW) {
+        val adultOnlyCategories = InstallerCatalogs.isAdultOnlyCategorySelection(profile.categories)
+        val policyAllowsAdultRepo = when (profile.adultContentPolicy.safetyPolicy) {
+            SafetyPolicy.ALLOW_ALL_WITH_REVIEW -> true
+            SafetyPolicy.ALLOW_18_PLUS -> InstallerCatalogs.allows18PlusCategory(profile.categories)
+            SafetyPolicy.STRICT_SAFE -> false
+        }
+        if (isAdultRepo && !policyAllowsAdultRepo) {
             return RepoEvaluation(
                 repo,
                 RepoEligibilityCategory.EXCLUDED,
                 "Adult-only repository excluded by ${profile.name} safety policy",
+                indianRegional,
+                langMatch,
+            )
+        }
+        if (adultOnlyCategories && !isAdultRepo) {
+            return RepoEvaluation(
+                repo,
+                RepoEligibilityCategory.EXCLUDED,
+                "Non-adult repository excluded by ${profile.name} 18+ / NSFW category filter",
                 indianRegional,
                 langMatch,
             )
@@ -477,12 +492,17 @@ object AutoSelectionEngine {
             }
 
             if (effectiveCategories.isNotEmpty()) {
-                if (item.categories.isEmpty()) {
-                    requiresReview += item.identity
-                    continue
-                }
-                if (!InstallerCatalogs.matchesCategories(effectiveCategories, item.categories)) {
-                    excluded += item.identity
+                val matched = InstallerCatalogs.matchesExtensionCategories(
+                    effectiveCategories,
+                    item.categories,
+                    item.safety.classification,
+                )
+                if (!matched) {
+                    if (item.categories.isEmpty() && !InstallerCatalogs.isAdultOnlyCategorySelection(effectiveCategories)) {
+                        requiresReview += item.identity
+                    } else {
+                        excluded += item.identity
+                    }
                     continue
                 }
             }

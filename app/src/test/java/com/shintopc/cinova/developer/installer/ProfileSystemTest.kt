@@ -218,6 +218,61 @@ class ProfileSystemTest {
         assertTrue(review.requiresReview.isEmpty())
     }
 
+    @Test
+    fun adultOnlyCategoriesKeepOnlyAdultReposAndExtensions() {
+        assertTrue(InstallerCatalogs.CONTENT_CATEGORIES.any { it.id == "18_plus" && it.label == "18+" })
+        assertTrue(InstallerCatalogs.CONTENT_CATEGORIES.any { it.id == "nsfw" && it.label == "NSFW" })
+        assertTrue(InstallerCatalogs.isAdultOnlyCategorySelection(setOf("18_plus", "nsfw")))
+        assertFalse(InstallerCatalogs.isAdultOnlyCategorySelection(setOf("18_plus", "movies")))
+
+        val adultProfile = InstallerProfile(
+            id = "adult_only_custom",
+            name = "18+ & NSFW Only",
+            countryCode = "US",
+            preferredLanguages = listOf("en"),
+            regionalPriority = RegionalPriority.INTERNATIONAL,
+            categories = setOf("18_plus", "nsfw"),
+            adultContentPolicy = AdultContentPolicy.COMPLETE,
+            safetyPolicy = SafetyPolicy.ALLOW_ALL_WITH_REVIEW,
+        )
+
+        val safeRepo = repo("https://r.example/safe", "Safe Cinema", SourceEcosystem.CLOUDSTREAM, listOf("en"), adultOnly = false)
+        val nsfwRepo = repo("https://r.example/nsfw", "Adult Hub", SourceEcosystem.CLOUDSTREAM, listOf("en"), adultOnly = true)
+
+        val (repoSummary, selectedUrls) = AutoSelectionEngine.autoSelectRepositories(
+            repos = listOf(safeRepo, nsfwRepo),
+            selectedEcosystems = emptySet(),
+            profile = adultProfile,
+        )
+
+        assertEquals(listOf(nsfwRepo), repoSummary.autoSelected.map { it.repo })
+        assertTrue(repoSummary.excluded.any { it.repo == safeRepo })
+        assertTrue(SmartInstallerEngine.normalizeUrl(nsfwRepo.url) in selectedUrls)
+        assertFalse(SmartInstallerEngine.normalizeUrl(safeRepo.url) in selectedUrls)
+
+        val safeMovieExt = ext("safe1", "Safe Movies", SafetyClassification.SAFE, cats = listOf("Movies"))
+        val csNsfwExt = ext("nsfw1", "CS Adult", SafetyClassification.NSFW, cats = listOf("18+"))
+        val mangaNsfwExt = ext(
+            "nsfw2",
+            "Manga Adult",
+            SafetyClassification.NSFW,
+            eco = SourceEcosystem.MANGAYOMI,
+            cats = listOf("Manga"),
+        )
+        val eighteenPlusExt = ext("adult1", "Mature Drama", SafetyClassification.EIGHTEEN_PLUS, cats = listOf("TV Series"))
+
+        val extSelection = AutoSelectionEngine.autoSelectExtensions(
+            extensions = listOf(safeMovieExt, csNsfwExt, mangaNsfwExt, eighteenPlusExt),
+            profile = adultProfile,
+        )
+
+        assertEquals(
+            setOf(csNsfwExt.identity, mangaNsfwExt.identity, eighteenPlusExt.identity),
+            extSelection.autoSelectedIdentities,
+        )
+        assertTrue(safeMovieExt.identity in extSelection.excludedIdentities)
+    }
+
     private fun repo(
         url: String,
         name: String,

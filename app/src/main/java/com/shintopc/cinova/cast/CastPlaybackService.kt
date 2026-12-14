@@ -32,6 +32,8 @@ class CastPlaybackService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 CastSupport.disconnect(this)
+                CastSubtitleServer.stop()
+                CastMediaProxy.stop()
                 stopSelf()
                 return START_NOT_STICKY
             }

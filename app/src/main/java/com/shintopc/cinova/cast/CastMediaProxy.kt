@@ -220,7 +220,7 @@ object CastMediaProxy {
         cachedClient?.let { return it }
         return synchronized(this) {
             cachedClient ?: NetworkClient.get(ctx).newBuilder()
-                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
                 .build()
                 .also { cachedClient = it }
         }

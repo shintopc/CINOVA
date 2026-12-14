@@ -929,6 +929,7 @@ object CastSupport {
                 }
                 .build()
             Log.i(TAG, "Loading media on Cast (${session.castDevice?.friendlyName}): type=$contentType live=${media.isLive} pos=${media.positionMs}")
+            CastPlaybackService.start(ctx, session.castDevice?.friendlyName, media.title)
             client.load(req).setResultCallback { res ->
                 val ok = res.status.isSuccess
                 if (ok) {
@@ -1145,6 +1146,9 @@ object CastSupport {
             val reasonCode = runCatching { castContext?.getCastReasonCodeForCastStatusCode(error) }.getOrNull()
             val msg = decodeCastError(error, null, null)
             Log.w(TAG, "onSessionResumeFailed: code=$error reason=$reasonCode ($msg)")
+            CastSubtitleServer.stop()
+            CastMediaProxy.stop()
+            CastPlaybackService.stop(discoveryContext)
             detachMediaListeners()
             _state.update {
                 it.copy(

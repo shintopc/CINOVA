@@ -108,6 +108,20 @@ object AutoSelectionEngine {
             )
         }
 
+        val strictMode = NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(profile = profile)
+        if (strictMode) {
+            val strictRepoCheck = NsfwStrictPolicyEngine.classifyRepository(repo, strictMode = true)
+            if (!strictRepoCheck.allowed) {
+                return RepoEvaluation(
+                    repo,
+                    RepoEligibilityCategory.EXCLUDED,
+                    strictRepoCheck.reason,
+                    indianRegional,
+                    langMatch,
+                )
+            }
+        }
+
         val isAdultRepo = repo.adultOnly || AdultContent.isNsfwRepo(repo.url, repo.name, repo.description, repo.adultOnly)
         val adultOnlyCategories = InstallerCatalogs.isAdultOnlyCategorySelection(profile.categories)
         val policyAllowsAdultRepo = when (profile.adultContentPolicy.safetyPolicy) {
@@ -440,6 +454,9 @@ object AutoSelectionEngine {
         var alreadyInstalledCount = 0
         var updatesAvailableCount = 0
 
+        val strictMode = NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(profile = profile)
+        val extensionsById = unique.associateBy { it.rawId }
+
         for (item in unique) {
             if (item.installed && !item.updateAvailable) {
                 alreadyInstalledCount++
@@ -468,6 +485,23 @@ object AutoSelectionEngine {
             if (item.trust == TrustClassification.UNVERIFIED && !repoApproved) {
                 requiresReview += item.identity
                 continue
+            }
+
+            if (strictMode) {
+                val strictExt = NsfwStrictPolicyEngine.classifyExtension(item, strictMode = true)
+                if (!strictExt.allowed) {
+                    excluded += item.identity
+                    continue
+                }
+                val depCheck = NsfwStrictPolicyEngine.validateDependencies(
+                    root = item,
+                    resolveDependency = { depId -> extensionsById[depId] ?: extensions.firstOrNull { it.identity == depId } },
+                    strictMode = true,
+                )
+                if (!depCheck.allowed) {
+                    excluded += item.identity
+                    continue
+                }
             }
 
             val activeSafetyPolicy = profile.adultContentPolicy.safetyPolicy

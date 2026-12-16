@@ -58,25 +58,31 @@ fun HomeCatalogShelf(
     spec: HomeLayoutSpec,
     onItemClick: (HomeCatalogItem) -> Unit,
     modifier: Modifier = Modifier,
+    profile: CarouselProfile = CarouselProfile.STANDARD,
+    autoScrollEnabled: Boolean = true,
     onFocusItem: ((HomeCatalogItem) -> Unit)? = null,
     testTag: String = "home_catalog_shelf",
 ) {
     if (items.isEmpty()) return
-    LazyRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(testTag),
-        contentPadding = PaddingValues(horizontal = 0.dp),
-        horizontalArrangement = Arrangement.spacedBy(spec.shelfItemSpacing),
-    ) {
-        items(items, key = { it.id }) { item ->
-            HomeCatalogPosterCard(
-                item = item,
-                spec = spec,
-                onClick = { onItemClick(item) },
-                onFocused = { onFocusItem?.invoke(item) },
-            )
-        }
+    val cardWidth = if (profile == CarouselProfile.COMPACT) spec.posterWidth * 0.88f else spec.posterWidth
+    ParallaxCarouselRow(
+        items = items,
+        keyOf = { it.id },
+        profile = profile,
+        spec = spec,
+        itemWidth = cardWidth,
+        autoScrollEnabled = autoScrollEnabled,
+        modifier = modifier,
+        testTag = testTag,
+    ) { item, parallaxPx, _ ->
+        HomeCatalogPosterCard(
+            item = item,
+            spec = spec,
+            profile = profile,
+            parallaxOffsetPx = parallaxPx,
+            onClick = { onItemClick(item) },
+            onFocused = { onFocusItem?.invoke(item) },
+        )
     }
 }
 
@@ -84,11 +90,14 @@ fun HomeCatalogShelf(
 private fun HomeCatalogPosterCard(
     item: HomeCatalogItem,
     spec: HomeLayoutSpec,
+    profile: CarouselProfile,
+    parallaxOffsetPx: Float,
     onClick: () -> Unit,
     onFocused: () -> Unit,
 ) {
     val p = LocalMtPalette.current
     val reduced = reducedMotion()
+    val cfg = remember(profile) { ParallaxCarouselDefaults.configFor(profile) }
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (focused && spec.isTv) HomeDesignTokens.TvFocusScale else HomeDesignTokens.TvRestScale,
@@ -98,7 +107,7 @@ private fun HomeCatalogPosterCard(
 
     Column(
         modifier = Modifier
-            .width(spec.posterWidth)
+            .fillMaxWidth()
             .graphicsLayer {
                 if (!reduced && spec.isTv) {
                     scaleX = scale
@@ -138,19 +147,29 @@ private fun HomeCatalogPosterCard(
             PosterImage(
                 url = item.posterUrl,
                 headers = item.headers,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
-                        ),
-                    ),
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (!reduced && parallaxOffsetPx != 0f) {
+                            scaleX = 1.08f
+                            scaleY = 1.08f
+                            translationX = parallaxOffsetPx
+                        }
+                    },
             )
+            if (cfg.showBottomGradient) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                            ),
+                        ),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -192,7 +211,7 @@ private fun HomeCatalogPosterCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val sub = listOfNotNull(item.year, item.sourceName).joinToString(" · ")
+        val sub = if (profile == CarouselProfile.COMPACT) "" else listOfNotNull(item.year, item.sourceName).joinToString(" · ")
         if (sub.isNotBlank()) {
             Text(
                 text = sub,

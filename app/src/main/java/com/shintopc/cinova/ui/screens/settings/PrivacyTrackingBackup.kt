@@ -33,15 +33,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -196,6 +202,7 @@ fun TrackingScreen(onBack: () -> Unit) {
     var kitsuForm by remember { mutableStateOf(false) }
     var traktKeys by remember { mutableStateOf(false) }
     var traktCode by remember { mutableStateOf<Trakt.DeviceCode?>(null) }
+    var traktLastCheck by remember { mutableStateOf<com.shintopc.cinova.web.TraktDiscoveryService.ConnectionCheckResult?>(null) }
     var simklKeys by remember { mutableStateOf(false) }
     var simklCode by remember { mutableStateOf<Simkl.DeviceCode?>(null) }
     var lastfmUrl by remember { mutableStateOf<String?>(null) }
@@ -236,6 +243,45 @@ fun TrackingScreen(onBack: () -> Unit) {
                 GuideCard(SetupGuides.kitsu)
 
                 GroupLabel("Movies & shows")
+                run {
+                    val traktDiscoveryOn by OnlineSettings.traktDiscoveryEnabled.collectAsState()
+                    val statusLabel = remember(traktDiscoveryOn, refresh, traktLastCheck) {
+                        when {
+                            !traktDiscoveryOn -> com.shintopc.cinova.web.TraktDiscoveryService.ConnectionStatus.DISABLED.label
+                            com.shintopc.cinova.web.TraktDiscoveryService.resolveClientId(context).isBlank() ->
+                                com.shintopc.cinova.web.TraktDiscoveryService.ConnectionStatus.NOT_CONFIGURED.label
+                            traktLastCheck != null -> traktLastCheck!!.status.label
+                            else -> com.shintopc.cinova.web.TraktDiscoveryService.ConnectionStatus.READY.label
+                        }
+                    }
+                    GlassGroup {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            SettingsToggleRow(
+                                "Trakt Discovery",
+                                "Trending, Popular and Anticipated Movies & Series · Status: $statusLabel",
+                                traktDiscoveryOn,
+                                { on ->
+                                    OnlineSettings.setTraktDiscoveryEnabled(context, on)
+                                    com.shintopc.cinova.web.TraktDiscoveryService.clearCache()
+                                    if (!on) traktLastCheck = null
+                                },
+                                "trakt_discovery_toggle",
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { traktKeys = true }) {
+                                    Text(
+                                        if (com.shintopc.cinova.web.TraktDiscoveryService.resolveClientId(context).isBlank()) {
+                                            "Add Client ID"
+                                        } else {
+                                            "Configure & Test"
+                                        },
+                                        color = SpotifyGreen,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 TrackerCard(
                     name = "Trakt", tint = TraktRed, user = Trakt.user(), configured = Trakt.configured, tag = "trakt",
                     onSetUp = { traktKeys = true },
@@ -372,23 +418,109 @@ fun TrackingScreen(onBack: () -> Unit) {
     if (traktKeys) {
         var id by remember { mutableStateOf(OnlineSettings.secret("trakt_client").orEmpty()) }
         var secret by remember { mutableStateOf(OnlineSettings.secret("trakt_secret").orEmpty()) }
+        var showClientId by remember { mutableStateOf(false) }
+        var testing by remember { mutableStateOf(false) }
+        var testResult by remember { mutableStateOf<com.shintopc.cinova.web.TraktDiscoveryService.ConnectionCheckResult?>(null) }
         TsukiDialog(
-            onDismissRequest = { traktKeys = false },
-            title = { Text("Trakt API app") },
+            onDismissRequest = { if (!testing) traktKeys = false },
+            title = { Text("Trakt Discovery & API app") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Create a free app at trakt.tv/oauth/applications/new with this redirect URI, then paste its Client ID. New Trakt apps have no client secret; fill it in only if Trakt shows one.", color = TextSecondary, fontSize = 13.sp)
-                    TextButton(onClick = { copyToClipboard(context, "Redirect URI", SetupGuides.TRAKT_REDIRECT) }) { Text(SetupGuides.TRAKT_REDIRECT + "  ·  Copy", color = SpotifyGreen, fontSize = 13.sp) }
-                    OutlinedTextField(id, { id = it }, singleLine = true, label = { Text("Client ID") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(secret, { secret = it }, singleLine = true, label = { Text("Client secret (optional)") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Enter your Trakt Client ID for read-only Trending, Popular & Anticipated discovery (no login or secret needed).",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    OutlinedTextField(
+                        value = id,
+                        onValueChange = { id = it; testResult = null },
+                        singleLine = true,
+                        label = { Text("Trakt Client ID") },
+                        visualTransformation = if (showClientId) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showClientId = !showClientId }) {
+                                Icon(
+                                    imageVector = if (showClientId) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (showClientId) "Hide Client ID" else "Show Client ID",
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("trakt_client_id_field"),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (testing) return@OutlinedButton
+                                testing = true
+                                scope.launch {
+                                    val res = com.shintopc.cinova.web.TraktDiscoveryService.testConnection(context, id.trim())
+                                    testResult = res
+                                    traktLastCheck = res
+                                    testing = false
+                                }
+                            },
+                            enabled = !testing,
+                            modifier = Modifier.testTag("trakt_test_connection_btn"),
+                        ) {
+                            Text(if (testing) "Testing…" else "Test Connection")
+                        }
+                        if (OnlineSettings.secret("trakt_client")?.isNotBlank() == true) {
+                            TextButton(
+                                onClick = {
+                                    OnlineSettings.setSecret(context, "trakt_client", null)
+                                    OnlineSettings.setSecret(context, "trakt_secret", null)
+                                    com.shintopc.cinova.web.TraktDiscoveryService.clearCache()
+                                    id = ""
+                                    secret = ""
+                                    testResult = null
+                                    traktLastCheck = null
+                                    refresh++
+                                    traktKeys = false
+                                },
+                                modifier = Modifier.testTag("trakt_remove_client_btn"),
+                            ) {
+                                Text("Remove", color = com.shintopc.cinova.ui.theme.DangerTone)
+                            }
+                        }
+                    }
+                    testResult?.let { res ->
+                        val ok = res.status == com.shintopc.cinova.web.TraktDiscoveryService.ConnectionStatus.CONNECTED
+                        Text(
+                            text = "${res.status.label}: ${res.message}",
+                            color = if (ok) SpotifyGreen else com.shintopc.cinova.ui.theme.DangerTone,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    TextButton(onClick = { copyToClipboard(context, "Redirect URI", SetupGuides.TRAKT_REDIRECT) }) {
+                        Text(SetupGuides.TRAKT_REDIRECT + "  ·  Copy (for OAuth sign-in)", color = SpotifyGreen, fontSize = 12.sp)
+                    }
+                    OutlinedTextField(
+                        secret,
+                        { secret = it },
+                        singleLine = true,
+                        label = { Text("Client secret (optional, legacy OAuth only)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             },
-            confirmButton = { TextButton(onClick = {
-                OnlineSettings.setSecret(context, "trakt_client", id.trim().ifBlank { null })
-                OnlineSettings.setSecret(context, "trakt_secret", secret.trim().ifBlank { null })
-                traktKeys = false; refresh++
-            }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { traktKeys = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleanId = id.trim()
+                        OnlineSettings.setSecret(context, "trakt_client", cleanId.ifBlank { null })
+                        OnlineSettings.setSecret(context, "trakt_secret", secret.trim().ifBlank { null })
+                        com.shintopc.cinova.web.TraktDiscoveryService.clearCache()
+                        traktLastCheck = testResult
+                        traktKeys = false
+                        refresh++
+                    },
+                    enabled = !testing,
+                    modifier = Modifier.testTag("trakt_save_client_btn"),
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { if (!testing) traktKeys = false }) { Text("Cancel") } },
         )
     }
     if (simklKeys) {

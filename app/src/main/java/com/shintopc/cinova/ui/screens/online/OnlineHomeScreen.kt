@@ -61,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -595,11 +596,11 @@ fun OnlineHomeScreen(
                     val exploreRows = remember(exploreSnap, exploreLimit) { hueGridRows(exploreSnap.take(exploreLimit)) }
                     val catItems = remember(cats, cat) { cats.firstOrNull { it.first.name == cat }?.second }
                     // GATE-1-RENDER-2: sections join one per frame on open (StagedReveal), flag FEED_STAGED_REVEAL.
-                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
                     val tvLayout = com.shintopc.cinova.ui.tv.LocalTvMode.current
                     val spec = remember(maxWidth, maxHeight, tvLayout) { HomeLayoutSpec.from(maxWidth, maxHeight, tvLayout) }
                     val shelfCardWidth = spec.posterWidth
-                    LazyColumn(Modifier.fillMaxSize().testTag("online_home_list"), state = listState, contentPadding = PaddingValues(bottom = spec.bottomContentPadding)) {
+                    LazyColumn(Modifier.fillMaxSize().background(Color.Black).testTag("online_home_list"), state = listState, contentPadding = PaddingValues(bottom = spec.bottomContentPadding)) {
                         val st = com.shintopc.cinova.ui.components.StagedList(this, staged.intValue, late)
                         if (cats.isNotEmpty()) st.item("categories") {
                             CategoryBar(cats, cat, onPick = { cat = it })

@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -218,10 +219,13 @@ fun DeveloperOptionsScreen(
         }
 
         if (!showClassicTools) {
+            // Keep NSFW only profile mode toggle accessible at the top of Developer Options.
+            NsfwOnlyProfileModeToggle(context)
             com.shintopc.cinova.ui.screens.developer.installer.SmartInstallerWorkspace(
                 onOpenLegacyTools = { showClassicTools = true },
             )
         } else {
+            NsfwOnlyProfileModeToggle(context)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -911,6 +915,41 @@ fun DeveloperOptionsScreen(
             }
         }
         }
+    }
+}
+
+@Composable
+private fun NsfwOnlyProfileModeToggle(context: android.content.Context) {
+    val allowNsfwOnly by DeveloperMode.allowNsfwOnlyProfileMode.collectAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Show \"NSFW only\" in Profile settings",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Allow selecting the NSFW only content filter when editing profiles",
+                color = TextTertiary,
+                fontSize = 11.sp,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = allowNsfwOnly,
+            onCheckedChange = { DeveloperMode.setNsfwOnlyProfileModeAllowed(context, it) },
+            modifier = Modifier.testTag("dev_allow_nsfw_only_toggle"),
+        )
     }
 }
 

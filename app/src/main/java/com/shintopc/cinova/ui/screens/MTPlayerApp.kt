@@ -892,8 +892,8 @@ fun MTPlayerApp(
                             }
                         }
                         Screen.Videos.route -> {
-                            OpaquePage {
-                            Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                            Column(Modifier.fillMaxSize().background(Color.Black)) {
                             val extState by com.shintopc.cinova.online.ExtensionManager.state.collectAsState()
                             if (!isOnline && videoSource != com.shintopc.cinova.ui.screens.online.VideoSource.DEVICE) {
                                 com.shintopc.cinova.ui.components.OfflineNotice(
@@ -930,7 +930,7 @@ fun MTPlayerApp(
                             }
                         }
                         Screen.Library.route -> {
-                            OpaquePage {
+                            Box(Modifier.fillMaxSize().background(Color.Black)) {
                                 com.shintopc.cinova.ui.screens.library.VideoLibraryContent(
                                     deviceContinue = continueWatchingVideos,
                                     onOpenTitle = openOnline,
@@ -1217,8 +1217,8 @@ fun MTPlayerApp(
                     }
 
                     page(subPad, Screen.OnlineLibrary.route) {
-                        OpaquePage {
-                            Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().background(Color.Black)) {
+                            Column(Modifier.fillMaxSize().background(Color.Black)) {
                                 com.shintopc.cinova.ui.screens.library.LibraryTopBar("My videos", onBack = popSub)
                                 com.shintopc.cinova.ui.screens.library.VideoLibraryContent(
                                     deviceContinue = continueWatchingVideos,

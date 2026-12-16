@@ -59,6 +59,7 @@ import com.shintopc.cinova.developer.installer.AdultContentPolicy
 import com.shintopc.cinova.developer.installer.InstallerCatalogs
 import com.shintopc.cinova.developer.installer.InstallerProfile
 import com.shintopc.cinova.developer.installer.RegionalPriority
+import com.shintopc.cinova.developer.installer.SafetyPolicy
 import com.shintopc.cinova.sources.directory.SourceEcosystem
 import com.shintopc.cinova.ui.theme.BrandCoral
 import com.shintopc.cinova.ui.theme.BrandGold
@@ -109,6 +110,7 @@ fun FullProfileEditorDialog(
     var categories by remember(initial.id) { mutableStateOf(initial.categories) }
 
     var adultPolicy by remember(initial.id) { mutableStateOf(initial.adultContentPolicy) }
+    var nsfwStrictMode by remember(initial.id) { mutableStateOf(initial.nsfwStrictMode) }
     var includeLimitedCompat by remember(initial.id) { mutableStateOf(initial.includeLimitedCompatibility) }
     var includeUnverifiedReview by remember(initial.id) { mutableStateOf(initial.includeUnverifiedReposInReview) }
 
@@ -132,8 +134,9 @@ fun FullProfileEditorDialog(
             (regionalPriority == RegionalPriority.CUSTOM && ("IN" in customCountries || "India" in customRegions)),
         categories = categories,
         ecosystems = ecosystems,
-        adultContentPolicy = adultPolicy,
-        safetyPolicy = adultPolicy.safetyPolicy,
+        adultContentPolicy = if (nsfwStrictMode) AdultContentPolicy.SAFE_ONLY else adultPolicy,
+        safetyPolicy = if (nsfwStrictMode) SafetyPolicy.STRICT_SAFE else adultPolicy.safetyPolicy,
+        nsfwStrictMode = nsfwStrictMode,
         includeLimitedCompatibility = includeLimitedCompat,
         includeUnverifiedReposInReview = includeUnverifiedReview,
         autoSelectRepositories = autoSelectRepos,
@@ -466,23 +469,41 @@ fun FullProfileEditorDialog(
 
                         5 -> item("sec_safety") {
                             Text("6. Adult Content & Safety", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            BehaviourToggle("NSFW Strict Mode (Fail-Closed)", nsfwStrictMode) { on ->
+                                nsfwStrictMode = on
+                                if (on) adultPolicy = AdultContentPolicy.SAFE_ONLY
+                            }
                             Text(
-                                "UNKNOWN extensions always remain in the manual Review queue and are never auto-installed.",
-                                color = TextSecondary,
+                                if (nsfwStrictMode) {
+                                    "STRICT MODE ENABLED: Adult, NSFW, and unknown/unverified repositories and extensions are completely blocked."
+                                } else {
+                                    "UNKNOWN extensions always remain in the manual Review queue and are never auto-installed."
+                                },
+                                color = if (nsfwStrictMode) BrandCoral else TextSecondary,
                                 fontSize = 11.sp,
                             )
                             AdultContentPolicy.entries.forEach { ap ->
-                                val sel = adultPolicy == ap
+                                val sel = (if (nsfwStrictMode) AdultContentPolicy.SAFE_ONLY else adultPolicy) == ap
+                                val enabledOption = !nsfwStrictMode || ap == AdultContentPolicy.SAFE_ONLY
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (sel) BrandGold.copy(alpha = 0.14f) else GlassFill)
                                         .border(1.dp, if (sel) BrandGold else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
-                                        .clickable { adultPolicy = ap }
+                                        .clickable(enabled = enabledOption) { adultPolicy = ap }
                                         .padding(10.dp),
                                 ) {
-                                    Text(ap.label, color = if (sel) BrandGold else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(
+                                        ap.label,
+                                        color = when {
+                                            sel -> BrandGold
+                                            enabledOption -> TextPrimary
+                                            else -> TextTertiary
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    )
                                     Text(ap.description, color = TextSecondary, fontSize = 11.sp)
                                 }
                             }
@@ -521,6 +542,7 @@ fun FullProfileEditorDialog(
                                 else draft.categories.joinToString(", ") { InstallerCatalogs.categoryLabel(it) },
                             )
                             SummaryLine("Adult Content & Safety", draft.adultContentPolicy.label)
+                            SummaryLine("NSFW Strict Mode", if (draft.nsfwStrictMode) "STRICT MODE ENABLED" else "Off")
                             SummaryLine(
                                 "Installation Behaviour",
                                 listOfNotNull(

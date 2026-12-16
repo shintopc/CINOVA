@@ -532,9 +532,14 @@ object SmartInstallerEngine {
         approvedUnknownIdentities: Set<String>,
         policy: SafetyPolicy,
         includeLimitedCompatibility: Boolean = true,
+        nsfwStrictMode: Boolean = false,
+        resolveDependency: ((String) -> SmartExtensionItem?)? = null,
     ): ReviewSummary {
         val distinct = selectedItems.distinctBy { it.identity }
         val duplicatesRemoved = (selectedItems.size - distinct.size).coerceAtLeast(0)
+        val byId = distinct.associateBy { it.rawId }
+        val depResolver: (String) -> SmartExtensionItem? = resolveDependency
+            ?: { id -> byId[id] ?: distinct.firstOrNull { it.identity == id } }
 
         val eligibleSafe = mutableListOf<SmartExtensionItem>()
         val requiresReview = mutableListOf<SmartExtensionItem>()
@@ -566,6 +571,28 @@ object SmartInstallerEngine {
             }
             if (!compatOk) {
                 incompatible += item
+                continue
+            }
+
+            if (nsfwStrictMode) {
+                val repoCheck = NsfwStrictPolicyEngine.classifyRepositoryMetadata(
+                    url = item.repoUrl,
+                    name = item.repoName,
+                    trust = item.trust,
+                    strictMode = true,
+                )
+                val extCheck = NsfwStrictPolicyEngine.classifyExtension(item, strictMode = true)
+                val depCheck = NsfwStrictPolicyEngine.validateDependencies(item, depResolver, strictMode = true)
+                if (!repoCheck.allowed || !extCheck.allowed || !depCheck.allowed) {
+                    if (extCheck.safety.classification == SafetyClassification.EIGHTEEN_PLUS) {
+                        excluded18Plus += item
+                    } else {
+                        excludedNsfw += item
+                    }
+                    continue
+                }
+                eligibleSafe += item
+                approvedToInstall += item
                 continue
             }
 
@@ -640,14 +667,24 @@ object SmartInstallerEngine {
                 return@withContext offline
             }
 
+            val strictMode = NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(context, profile)
             val review = buildReviewSummary(
                 selectedItems = selectedItems,
                 approvedUnknownIdentities = approvedUnknownIdentities,
                 policy = profile.safetyPolicy,
                 includeLimitedCompatibility = profile.includeLimitedCompatibility,
+                nsfwStrictMode = strictMode,
             )
 
-            val grouped = review.approvedToInstall.groupBy { it.ecosystem }
+            val gateResult = NsfwStrictPolicyEngine.validateInstallationRequest(
+                items = review.approvedToInstall,
+                profile = profile,
+                resolveDependency = { depId ->
+                    selectedItems.firstOrNull { it.rawId == depId || it.identity == depId }
+                },
+                sourceLabel = "Smart Installer",
+            )
+            val grouped = gateResult.allowedItems.groupBy { it.ecosystem }
             val initialResults = mutableListOf<InstallItemResult>()
 
             review.alreadyInstalled.forEach {
@@ -672,6 +709,12 @@ object SmartInstallerEngine {
                 initialResults += InstallItemResult(
                     it.identity, it.name, it.ecosystem, it.repoUrl, it.repoName, it.version,
                     InstallItemStatus.SKIPPED, it.safety.classification, "Excluded by ${profile.name} safety policy (NSFW)",
+                )
+            }
+            gateResult.blockedItems.forEach { b ->
+                initialResults += InstallItemResult(
+                    b.identity, b.name, b.ecosystem ?: SourceEcosystem.UNSUPPORTED, "", b.source, "",
+                    InstallItemStatus.SKIPPED, b.classification, b.reason,
                 )
             }
             review.requiresReview.forEach {
@@ -801,8 +844,18 @@ object SmartInstallerEngine {
         }
     }
 
-    internal suspend fun routeInstallToManager(context: Context, item: SmartExtensionItem): Result<Unit> =
-        when (val payload = item.payload) {
+    internal suspend fun routeInstallToManager(context: Context, item: SmartExtensionItem): Result<Unit> {
+        if (NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(context)) {
+            val gate = NsfwStrictPolicyEngine.validateInstallationRequest(
+                items = listOf(item),
+                profile = SmartInstallerProfilesStore.activeProfile(),
+                sourceLabel = "SmartInstallerEngine.routeInstallToManager",
+            )
+            if (gate.blockedItems.isNotEmpty()) {
+                return Result.failure(SecurityException(gate.blockedItems.first().reason))
+            }
+        }
+        return when (val payload = item.payload) {
             is EcosystemPayload.CloudStream -> runCatching {
                 ExtensionManager.install(context, payload.remote, ExtensionReview.Mode.AUTO)
             }.map { }
@@ -820,6 +873,7 @@ object SmartInstallerEngine {
             }
             null -> Result.failure(IllegalStateException("Missing installation payload for ${item.name}"))
         }
+    }
 
     private fun recordInstallHistory(context: Context, installerProfileId: String, state: SmartInstallState) {
         runCatching {
@@ -981,6 +1035,21 @@ object SmartInstallerEngine {
 
     suspend fun toggleExtensionEnabled(context: Context, item: ManagedInstalledExtension, enabled: Boolean) {
         if (!DeveloperMode.isEnabled(context)) return
+        if (enabled && NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(context)) {
+            val check = NsfwStrictPolicyEngine.validateRuntimeActivation(
+                context = context,
+                input = SafetyClassifier.ClassificationInput(
+                    name = item.name,
+                    nativeNsfw = item.safety.classification == SafetyClassification.NSFW,
+                    repoName = item.repoName,
+                    repoUrl = item.repoUrl,
+                    trust = TrustClassification.COMMUNITY,
+                ),
+                sourceUrl = item.repoUrl,
+                sourceLabel = "Managed Extension Enable",
+            )
+            if (check.isFailure) return
+        }
         when (item.ecosystem) {
             SourceEcosystem.CLOUDSTREAM -> ExtensionManager.setEnabled(context, item.rawId, enabled)
             else -> Unit

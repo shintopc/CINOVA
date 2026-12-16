@@ -11,6 +11,7 @@ import com.lagradost.cloudstream3.MainAPI
 import com.shintopc.cinova.online.OnlineItem
 import com.shintopc.cinova.online.OnlineRow
 import com.shintopc.cinova.web.TmdbDiscoveryService
+import com.shintopc.cinova.web.TraktDiscoveryService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,8 +28,25 @@ enum class HomeContentLang(val code: String, val label: String) {
     MALAYALAM("ml", "Malayalam"),
     TAMIL("ta", "Tamil"),
     HINDI("hi", "Hindi"),
+    ENGLISH("en", "English"),
     UNKNOWN("unknown", "Unknown"),
 }
+
+@Immutable
+data class HybridDiscoveryShelves(
+    val trendingMovies: List<HomeCatalogItem> = emptyList(),
+    val trendingSeries: List<HomeCatalogItem> = emptyList(),
+    val latestEnglishMovies: List<HomeCatalogItem> = emptyList(),
+    val upcomingMovies: List<HomeCatalogItem> = emptyList(),
+    val popularMovies: List<HomeCatalogItem> = emptyList(),
+    val anticipatedMovies: List<HomeCatalogItem> = emptyList(),
+    val popularSeries: List<HomeCatalogItem> = emptyList(),
+)
+
+data class HybridDiscoveryResult(
+    val regionalItems: List<HomeCatalogItem> = emptyList(),
+    val shelves: HybridDiscoveryShelves = HybridDiscoveryShelves(),
+)
 
 enum class HomeMediaKind { MOVIE, SERIES }
 
@@ -165,7 +183,12 @@ object MalayalamHomeFeedCoordinator {
         maxHero: Int = 6,
     ): MalayalamHomeFeed {
         val eligible = items
-            .filter { it.language != HomeContentLang.UNKNOWN && it.title.isNotBlank() }
+            .filter {
+                (it.language == HomeContentLang.MALAYALAM ||
+                    it.language == HomeContentLang.TAMIL ||
+                    it.language == HomeContentLang.HINDI) &&
+                    it.title.isNotBlank()
+            }
             .distinctBy { dedupeKey(it) }
 
         if (eligible.isEmpty()) return MalayalamHomeFeed()
@@ -174,10 +197,13 @@ object MalayalamHomeFeedCoordinator {
         val taAll = eligible.filter { it.language == HomeContentLang.TAMIL }
         val hiAll = eligible.filter { it.language == HomeContentLang.HINDI }
 
-        // Hero: Malayalam movies & series first; Tamil/Hindi only if Malayalam hero content < 3
+        // Hero: Latest Malayalam Movies first (with backdrop & newest year), then other Malayalam content;
+        // Tamil/Hindi only if Malayalam hero content < 3.
         val mlHeroCandidates = mlAll.sortedWith(
-            compareByDescending<HomeCatalogItem> { it.backdropUrl != null }
-                .thenByDescending { it.isLatest || it.isPopular }
+            compareByDescending<HomeCatalogItem> { it.mediaKind == HomeMediaKind.MOVIE && it.isLatest }
+                .thenByDescending { it.backdropUrl != null }
+                .thenByDescending { it.year.orEmpty() }
+                .thenByDescending { it.isLatest }
                 .thenByDescending { it.popularityScore },
         )
         val secondaryHeroCandidates = (taAll + hiAll).sortedWith(
@@ -314,7 +340,10 @@ object MalayalamHomeFeedCoordinator {
      * Fetches Malayalam, Tamil, and Hindi movies/series from [TmdbDiscoveryService] (when configured)
      * using original_language metadata and bounded concurrency.
      */
-    suspend fun fetchTmdbDiscovery(context: Context): List<HomeCatalogItem> = withContext(Dispatchers.IO) {
+    suspend fun fetchTmdbDiscovery(
+        context: Context,
+        forceRefresh: Boolean = false,
+    ): List<HomeCatalogItem> = withContext(Dispatchers.IO) {
         if (Build.FINGERPRINT == "robolectric" || !TmdbDiscoveryService.isConfigured(context)) {
             return@withContext emptyList()
         }
@@ -340,46 +369,229 @@ object MalayalamHomeFeedCoordinator {
                             language = langCode,
                             sortBy = sortBy,
                             page = 1,
+                            forceRefresh = forceRefresh,
                             includeAdult = includeAdult,
                         )
                     }.getOrNull() as? TmdbDiscoveryService.TmdbResult.Ok ?: return@async emptyList()
 
                     val items = res.data["items"]?.jsonArray.orEmpty()
                     items.mapNotNull { el ->
-                        val obj = el.jsonObject
-                        val title = (obj["name"] ?: obj["title"])?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                        val origLang = normalizeLanguage(obj["originalLanguage"]?.jsonPrimitive?.contentOrNull)
-                        if (origLang == HomeContentLang.UNKNOWN) return@mapNotNull null
-                        val mt = if (obj["mediaType"]?.jsonPrimitive?.contentOrNull == "tv") HomeMediaKind.SERIES else HomeMediaKind.MOVIE
-                        val tmdbId = obj["tmdbId"]?.jsonPrimitive?.contentOrNull ?: title
-                        val score = (obj["score"] ?: obj["rating"])?.jsonPrimitive?.doubleOrNull
-                        val rawBackdrop = obj["backdropUrl"]?.jsonPrimitive?.contentOrNull
-                        val hdBackdrop = rawBackdrop?.replace("/t/p/w780", "/t/p/w1280")
-                        val genres = obj["genreIds"]?.jsonArray.orEmpty()
-                            .mapNotNull { g -> tmdbGenreName(g.jsonPrimitive.contentOrNull?.toIntOrNull()) }
-                            .take(2)
-                        HomeCatalogItem(
-                            id = "tmdb_${mt.name.lowercase()}_$tmdbId",
-                            title = title,
-                            language = origLang,
-                            mediaKind = mt,
-                            posterUrl = obj["posterUrl"]?.jsonPrimitive?.contentOrNull,
-                            backdropUrl = hdBackdrop,
-                            overview = obj["overview"]?.jsonPrimitive?.contentOrNull,
-                            year = obj["year"]?.jsonPrimitive?.contentOrNull,
-                            rating = score
-                                ?.takeIf { it > 0.0 }
-                                ?.let { String.format(java.util.Locale.US, "★ %.1f", it) },
-                            genres = genres,
-                            sourceName = "TMDB",
-                            isLatest = isLatest,
-                            isPopular = !isLatest,
-                            popularityScore = score ?: 0.0,
-                        )
+                        parseTmdbObject(el.jsonObject, isLatest = isLatest, sourceLabel = "TMDB")
                     }
                 }
             }.awaitAll().flatten()
         }
+    }
+
+    /**
+     * Hybrid TMDB + Trakt discovery coordinator.
+     * - TMDB remains the primary metadata, poster, backdrop, and regional discovery source.
+     * - Trakt (when enabled and configured) adds Trending, Popular, and Anticipated signals resolved via TMDB.
+     * - Deduplicates by stable TMDB ID across sections so no duplicate posters appear.
+     */
+    suspend fun fetchHybridDiscovery(
+        context: Context,
+        forceRefresh: Boolean = false,
+    ): HybridDiscoveryResult = withContext(Dispatchers.IO) {
+        if (Build.FINGERPRINT == "robolectric" || !TmdbDiscoveryService.isConfigured(context)) {
+            return@withContext HybridDiscoveryResult()
+        }
+        val includeAdult = TmdbDiscoveryService.isAdultAllowed(context)
+        val traktActive = TraktDiscoveryService.isDiscoveryActive(context)
+
+        coroutineScope {
+            val regionalJob = async { fetchTmdbDiscovery(context, forceRefresh) }
+
+            val tmdbTrendingMoviesJob = async { fetchTmdbSectionItems(context, "trending_movies", forceRefresh, includeAdult) }
+            val tmdbTrendingTvJob = async { fetchTmdbSectionItems(context, "trending_tv", forceRefresh, includeAdult) }
+            val tmdbLatestEnJob = async { fetchTmdbSectionItems(context, "latest_en", forceRefresh, includeAdult, isLatest = true) }
+            val tmdbUpcomingJob = async { fetchTmdbSectionItems(context, "upcoming", forceRefresh, includeAdult, isLatest = true, sourceLabel = "TMDB · Upcoming") }
+            val tmdbPopularMoviesJob = async { fetchTmdbSectionItems(context, "popular_movies", forceRefresh, includeAdult) }
+            val tmdbPopularTvJob = async { fetchTmdbSectionItems(context, "popular_tv", forceRefresh, includeAdult) }
+
+            val traktTrendingMoviesJob = async {
+                if (!traktActive) emptyList()
+                else TraktDiscoveryService.resolveSectionToTmdb(context, TraktDiscoveryService.Section.TRENDING_MOVIES, forceRefresh = forceRefresh, includeAdult = includeAdult)
+                    .map { it.toHomeCatalogItem("Trakt · Trending") }
+            }
+            val traktPopularMoviesJob = async {
+                if (!traktActive) emptyList()
+                else TraktDiscoveryService.resolveSectionToTmdb(context, TraktDiscoveryService.Section.POPULAR_MOVIES, forceRefresh = forceRefresh, includeAdult = includeAdult)
+                    .map { it.toHomeCatalogItem("Trakt · Popular") }
+            }
+            val traktAnticipatedJob = async {
+                if (!traktActive) emptyList()
+                else TraktDiscoveryService.resolveSectionToTmdb(context, TraktDiscoveryService.Section.ANTICIPATED_MOVIES, forceRefresh = forceRefresh, includeAdult = includeAdult)
+                    .map { it.toHomeCatalogItem("Trakt · Anticipated", isLatest = true) }
+            }
+            val traktTrendingTvJob = async {
+                if (!traktActive) emptyList()
+                else TraktDiscoveryService.resolveSectionToTmdb(context, TraktDiscoveryService.Section.TRENDING_SHOWS, forceRefresh = forceRefresh, includeAdult = includeAdult)
+                    .map { it.toHomeCatalogItem("Trakt · Trending") }
+            }
+            val traktPopularTvJob = async {
+                if (!traktActive) emptyList()
+                else TraktDiscoveryService.resolveSectionToTmdb(context, TraktDiscoveryService.Section.POPULAR_SHOWS, forceRefresh = forceRefresh, includeAdult = includeAdult)
+                    .map { it.toHomeCatalogItem("Trakt · Popular") }
+            }
+
+            val regional = regionalJob.await()
+            val trendingMovies = mergeHybridItems(
+                primary = traktTrendingMoviesJob.await(),
+                secondary = tmdbTrendingMoviesJob.await(),
+            )
+            val trendingMovieIds = trendingMovies.map { it.id }.toSet()
+
+            val popularMovies = mergeHybridItems(
+                primary = traktPopularMoviesJob.await(),
+                secondary = tmdbPopularMoviesJob.await(),
+                excludeIds = trendingMovieIds,
+            )
+
+            val upcomingMovies = tmdbUpcomingJob.await().distinctBy { it.id }.take(18)
+            val anticipatedMovies = traktAnticipatedJob.await()
+                .filterNot { it.id in trendingMovieIds }
+                .distinctBy { it.id }
+                .take(18)
+
+            val trendingSeries = mergeHybridItems(
+                primary = traktTrendingTvJob.await(),
+                secondary = tmdbTrendingTvJob.await(),
+            )
+            val trendingSeriesIds = trendingSeries.map { it.id }.toSet()
+
+            val popularSeries = mergeHybridItems(
+                primary = traktPopularTvJob.await(),
+                secondary = tmdbPopularTvJob.await(),
+                excludeIds = trendingSeriesIds,
+            )
+
+            val latestEnglish = tmdbLatestEnJob.await().distinctBy { it.id }.take(18)
+
+            HybridDiscoveryResult(
+                regionalItems = regional,
+                shelves = HybridDiscoveryShelves(
+                    trendingMovies = trendingMovies,
+                    trendingSeries = trendingSeries,
+                    latestEnglishMovies = latestEnglish,
+                    upcomingMovies = upcomingMovies,
+                    popularMovies = popularMovies,
+                    anticipatedMovies = anticipatedMovies,
+                    popularSeries = popularSeries,
+                ),
+            )
+        }
+    }
+
+    internal fun mergeHybridItems(
+        primary: List<HomeCatalogItem>,
+        secondary: List<HomeCatalogItem>,
+        excludeIds: Set<String> = emptySet(),
+        limit: Int = 18,
+    ): List<HomeCatalogItem> {
+        val seen = HashSet<String>(excludeIds)
+        val out = ArrayList<HomeCatalogItem>(limit)
+        for (item in primary + secondary) {
+            if (item.posterUrl.isNullOrBlank()) continue
+            if (seen.add(item.id)) {
+                out += item
+                if (out.size >= limit) break
+            }
+        }
+        return out
+    }
+
+    private suspend fun fetchTmdbSectionItems(
+        context: Context,
+        sectionKey: String,
+        forceRefresh: Boolean,
+        includeAdult: Boolean,
+        isLatest: Boolean = false,
+        sourceLabel: String = "TMDB",
+    ): List<HomeCatalogItem> {
+        val res = runCatching {
+            TmdbDiscoveryService.getSection(
+                context = context,
+                key = sectionKey,
+                page = 1,
+                forceRefresh = forceRefresh,
+                includeAdult = includeAdult,
+            )
+        }.getOrNull() as? TmdbDiscoveryService.TmdbResult.Ok ?: return emptyList()
+
+        return res.data["items"]?.jsonArray.orEmpty().mapNotNull { el ->
+            parseTmdbObject(el.jsonObject, isLatest = isLatest, sourceLabel = sourceLabel, allowAnyLanguage = true)
+        }
+    }
+
+    private fun parseTmdbObject(
+        obj: kotlinx.serialization.json.JsonObject,
+        isLatest: Boolean,
+        sourceLabel: String,
+        allowAnyLanguage: Boolean = false,
+    ): HomeCatalogItem? {
+        val title = (obj["name"] ?: obj["title"])?.jsonPrimitive?.contentOrNull ?: return null
+        val langRaw = obj["originalLanguage"]?.jsonPrimitive?.contentOrNull
+        val origLang = when (val norm = normalizeLanguage(langRaw)) {
+            HomeContentLang.UNKNOWN -> if (allowAnyLanguage && langRaw.equals("en", true)) HomeContentLang.ENGLISH else HomeContentLang.UNKNOWN
+            else -> norm
+        }
+        if (!allowAnyLanguage && origLang == HomeContentLang.UNKNOWN) return null
+        val posterUrl = obj["posterUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        val mt = if (obj["mediaType"]?.jsonPrimitive?.contentOrNull == "tv") HomeMediaKind.SERIES else HomeMediaKind.MOVIE
+        val tmdbId = obj["tmdbId"]?.jsonPrimitive?.contentOrNull ?: title
+        val score = (obj["score"] ?: obj["rating"])?.jsonPrimitive?.doubleOrNull
+        val rawBackdrop = obj["backdropUrl"]?.jsonPrimitive?.contentOrNull
+        val hdBackdrop = rawBackdrop?.replace("/t/p/w780", "/t/p/w1280")
+        val genres = obj["genreIds"]?.jsonArray.orEmpty()
+            .mapNotNull { g -> tmdbGenreName(g.jsonPrimitive.contentOrNull?.toIntOrNull()) }
+            .take(2)
+        return HomeCatalogItem(
+            id = "tmdb_${mt.name.lowercase()}_$tmdbId",
+            title = title,
+            language = origLang,
+            mediaKind = mt,
+            posterUrl = posterUrl,
+            backdropUrl = hdBackdrop,
+            overview = obj["overview"]?.jsonPrimitive?.contentOrNull,
+            year = obj["year"]?.jsonPrimitive?.contentOrNull,
+            rating = score?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "★ %.1f", it) },
+            genres = genres,
+            sourceName = sourceLabel,
+            isLatest = isLatest,
+            isPopular = !isLatest,
+            popularityScore = score ?: 0.0,
+        )
+    }
+
+    private fun TraktDiscoveryService.ResolvedDiscoveryItem.toHomeCatalogItem(
+        sourceLabel: String,
+        isLatest: Boolean = false,
+    ): HomeCatalogItem {
+        val mt = if (mediaType == "tv") HomeMediaKind.SERIES else HomeMediaKind.MOVIE
+        val lang = when (originalLanguage.lowercase()) {
+            "ml" -> HomeContentLang.MALAYALAM
+            "ta" -> HomeContentLang.TAMIL
+            "hi" -> HomeContentLang.HINDI
+            "en" -> HomeContentLang.ENGLISH
+            else -> HomeContentLang.UNKNOWN
+        }
+        return HomeCatalogItem(
+            id = "tmdb_${mt.name.lowercase()}_$tmdbId",
+            title = title,
+            language = lang,
+            mediaKind = mt,
+            posterUrl = posterUrl,
+            backdropUrl = backdropUrl?.replace("/t/p/w780", "/t/p/w1280"),
+            overview = overview,
+            year = year,
+            rating = rating?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "★ %.1f", it) },
+            genres = genres.take(2),
+            sourceName = sourceLabel,
+            isLatest = isLatest,
+            isPopular = !isLatest,
+            popularityScore = popularityScore,
+        )
     }
 
     /**

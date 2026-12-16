@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -106,8 +107,10 @@ fun HomeHeroSection(
     val loop = n > 1
     val virtualCount = if (loop) n * HERO_LOOP_LAPS else n
     val pager = rememberPagerState(initialPage = if (loop) (HERO_LOOP_LAPS / 2) * n else 0) { virtualCount }
+    var isVisible by remember { mutableStateOf(true) }
     var held by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
+    var lastInteractionMs by remember { mutableLongStateOf(0L) }
     val autoAdvanceAllowed = remember { Build.FINGERPRINT != "robolectric" }
 
     val context = LocalContext.current
@@ -123,17 +126,41 @@ fun HomeHeroSection(
         }
     }
 
-    LaunchedEffect(n, held, focused, reduced, started) {
-        if (!autoAdvanceAllowed || !started || reduced || held || focused || n < 2) return@LaunchedEffect
+    LaunchedEffect(pager.isScrollInProgress) {
+        if (pager.isScrollInProgress) {
+            lastInteractionMs = System.currentTimeMillis()
+        }
+    }
+
+    LaunchedEffect(n, isVisible, held, focused, reduced, started) {
+        if (!autoAdvanceAllowed || !started || reduced || !isVisible || held || focused || n < 2) return@LaunchedEffect
         while (true) {
             delay(HomeMotion.CarouselAutoAdvanceDelayMs)
-            if (!pager.isScrollInProgress && HeatGuard.allowDecorativeMotion()) {
+            val elapsed = System.currentTimeMillis() - lastInteractionMs
+            if (elapsed < HomeMotion.CarouselInteractionCooldownMs) {
+                delay(HomeMotion.CarouselInteractionCooldownMs - elapsed)
+            }
+            if (ParallaxCarouselDefaults.shouldAutoScroll(
+                    isVisible = isVisible,
+                    isStarted = started,
+                    reducedMotion = reduced,
+                    isHeld = held,
+                    isFocused = focused,
+                    isScrolling = pager.isScrollInProgress,
+                    itemCount = n,
+                    heatAllowed = HeatGuard.allowDecorativeMotion(),
+                )
+            ) {
                 pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(virtualCount - 1))
             }
         }
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .trackCarouselViewportVisibility { isVisible = it },
+    ) {
         HorizontalPager(
             state = pager,
             contentPadding = PaddingValues(end = if (!fullBleed && n > 1 && spec.sizeClass == HomeWindowSizeClass.COMPACT) 24.dp else 0.dp),
@@ -143,13 +170,20 @@ fun HomeHeroSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(tag)
-                .onFocusChanged { if (focused != it.hasFocus) focused = it.hasFocus }
+                .onFocusChanged {
+                    if (focused != it.hasFocus) {
+                        focused = it.hasFocus
+                        if (it.hasFocus) lastInteractionMs = System.currentTimeMillis()
+                    }
+                }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         held = true
+                        lastInteractionMs = System.currentTimeMillis()
                         waitForUpOrCancellation()
                         held = false
+                        lastInteractionMs = System.currentTimeMillis()
                     }
                 },
         ) { page ->
@@ -160,11 +194,17 @@ fun HomeHeroSection(
             Box(
                 modifier = Modifier.graphicsLayer {
                     if (!reduced && !fullBleed) {
-                        val scale = 1f - 0.04f * offset
-                        scaleX = scale
-                        scaleY = scale
+                        scaleX = ParallaxCarouselDefaults.computeCardScale(offset, CarouselProfile.HERO, reducedMotion = false)
+                        scaleY = scaleX
+                        rotationY = ParallaxCarouselDefaults.computeCardRotationY(signedOffset, CarouselProfile.HERO, reducedMotion = false)
+                        cameraDistance = 12f * density
                         alpha = 1f - 0.25f * offset
                     } else if (!reduced) {
+                        val scale = 1f - 0.06f * offset
+                        scaleX = scale
+                        scaleY = scale
+                        rotationY = ParallaxCarouselDefaults.computeCardRotationY(signedOffset, CarouselProfile.HERO, reducedMotion = false)
+                        cameraDistance = 12f * density
                         alpha = 1f - 0.18f * offset
                     }
                 },
@@ -188,37 +228,16 @@ fun HomeHeroSection(
         }
 
         if (n > 1) {
-            Row(
+            CarouselPillIndicator(
+                totalCount = n,
+                activeIndex = pager.currentPage % n,
+                maxDots = 12,
+                activeColor = if (fullBleed) Color(0xFFFFD54F) else p.accentBright,
+                inactiveColor = Color.White.copy(alpha = 0.34f),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
                     .padding(bottom = if (fullBleed) 10.dp else 6.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                val active = pager.currentPage % n
-                repeat(n.coerceAtMost(12)) { index ->
-                    val selected = index == active
-                    val width by animateDpAsState(
-                        targetValue = if (selected) 20.dp else 6.dp,
-                        animationSpec = HomeMotion.indicatorMove(reduced),
-                        label = "heroDotW",
-                    )
-                    val color by animateColorAsState(
-                        targetValue = if (selected) {
-                            if (fullBleed) Color(0xFFE50914) else p.accentBright
-                        } else Color.White.copy(alpha = 0.36f),
-                        label = "heroDotC",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 3.dp)
-                            .height(5.dp)
-                            .width(width)
-                            .clip(CircleShape)
-                            .background(color),
-                    )
-                }
-            }
+            )
         }
     }
 }

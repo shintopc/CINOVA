@@ -244,6 +244,7 @@ data class InstallerProfile(
     val ecosystems: Set<SourceEcosystem> = emptySet(),
     val adultContentPolicy: AdultContentPolicy = AdultContentPolicy.SAFE_ONLY,
     val safetyPolicy: SafetyPolicy = adultContentPolicy.safetyPolicy,
+    val nsfwStrictMode: Boolean = false,
     val includeLimitedCompatibility: Boolean = true,
     val includeUnverifiedReposInReview: Boolean = true,
     val autoSelectRepositories: Boolean = true,

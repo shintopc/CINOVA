@@ -82,4 +82,16 @@ class DeveloperModeTest {
         )
         assertTrue(DeveloperMode.isEnabled(context))
     }
+
+    @Test
+    fun nsfwOnlyProfileModeToggleDefaultsOffAndPersists() {
+        assertFalse(DeveloperMode.isNsfwOnlyProfileModeAllowed(context))
+        DeveloperMode.setNsfwOnlyProfileModeAllowed(context, true)
+        assertTrue(DeveloperMode.isNsfwOnlyProfileModeAllowed(context))
+        assertTrue(DeveloperMode.allowNsfwOnlyProfileMode.value)
+
+        DeveloperMode.setNsfwOnlyProfileModeAllowed(context, false)
+        assertFalse(DeveloperMode.isNsfwOnlyProfileModeAllowed(context))
+        assertFalse(DeveloperMode.allowNsfwOnlyProfileMode.value)
+    }
 }

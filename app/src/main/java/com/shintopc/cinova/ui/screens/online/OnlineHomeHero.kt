@@ -369,11 +369,27 @@ internal fun PosterShelf(
     itemSpacing: androidx.compose.ui.unit.Dp = 10.dp,
 ) {
     if (items.isEmpty()) return
+    val spec = remember(cardWidth, itemSpacing) {
+        com.shintopc.cinova.ui.screens.home.v2.HomeLayoutSpec.from(400.dp, 800.dp, isTv = false).copy(
+            posterWidth = cardWidth,
+            shelfItemSpacing = itemSpacing,
+        )
+    }
     Column(Modifier.testTag("online_row")) {
         SectionHeader(title, subtitle = subtitle) { if (onSeeAll != null) SeeAllButton(onSeeAll) }
         com.shintopc.cinova.ui.feed.FeedSlot("shelf:$title|${subtitle.orEmpty()}") {
-            LazyRow(contentPadding = PaddingValues(horizontal = edgePadding), horizontalArrangement = Arrangement.spacedBy(itemSpacing)) {
-                itemsIndexed(items, key = { i, it -> "${i}_${it.key}" }) { _, it -> PosterCard(it, onClick = { onClick(it) }, horizontal = horizontal, width = cardWidth) }
+            com.shintopc.cinova.ui.screens.home.v2.ParallaxCarouselRow(
+                items = items,
+                keyOf = { it.key },
+                profile = com.shintopc.cinova.ui.screens.home.v2.CarouselProfile.STANDARD,
+                spec = spec,
+                itemWidth = cardWidth,
+                contentPadding = PaddingValues(horizontal = edgePadding),
+                autoScrollEnabled = true,
+                showIndicator = items.size > 1,
+                testTag = "online_poster_carousel",
+            ) { it, _, _ ->
+                PosterCard(it, onClick = { onClick(it) }, horizontal = horizontal, width = cardWidth)
             }
         }
     }

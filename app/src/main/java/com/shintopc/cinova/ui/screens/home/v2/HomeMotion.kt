@@ -5,7 +5,9 @@
 package com.shintopc.cinova.ui.screens.home.v2
 
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
 import com.shintopc.cinova.ui.components.YuMotion
@@ -17,8 +19,13 @@ import com.shintopc.cinova.ui.theme.Yume
  */
 @Immutable
 object HomeMotion {
-    const val CarouselAutoAdvanceDelayMs: Long = 8_000L
+    const val CarouselAutoAdvanceDelayMs: Long = 6_000L
+    const val CompactCarouselAutoAdvanceDelayMs: Long = 7_000L
+    const val CarouselInteractionCooldownMs: Long = 5_000L
     const val TvHeroDebounceMs: Long = 160L
+
+    fun <T> carouselSpring(reduced: Boolean): FiniteAnimationSpec<T> =
+        if (reduced) snap() else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
 
     fun <T> heroCrossfade(reduced: Boolean): FiniteAnimationSpec<T> =
         if (reduced) snap() else tween(durationMillis = YuMotion.MEDIUM, easing = YuMotion.Emphasized)

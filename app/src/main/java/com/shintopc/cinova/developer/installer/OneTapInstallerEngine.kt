@@ -523,12 +523,15 @@ object OneTapInstallerEngine {
                     categoryFilters = profile.categories,
                     approvedRepoUrls = setOf(SmartInstallerEngine.normalizeUrl(repoItem.url)),
                 )
+                val strictMode = NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(context, profile)
                 val selectedItems = discovered.filter { it.identity in autoSelect.finalSelectedIdentities }
                 val review = SmartInstallerEngine.buildReviewSummary(
                     selectedItems = selectedItems,
-                    approvedUnknownIdentities = approvedUnknown,
+                    approvedUnknownIdentities = if (strictMode) emptySet() else approvedUnknown,
                     policy = profile.safetyPolicy,
                     includeLimitedCompatibility = profile.includeLimitedCompatibility,
+                    nsfwStrictMode = strictMode,
+                    resolveDependency = { depId -> discovered.firstOrNull { it.rawId == depId || it.identity == depId } },
                 )
 
                 val existingFailedIds = if (onlyFailed) {

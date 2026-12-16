@@ -28,6 +28,7 @@ fun HomePosterShelf(
     slotKey: String,
     onItemClick: (OnlineItem) -> Unit,
     modifier: Modifier = Modifier,
+    profile: CarouselProfile = CarouselProfile.STANDARD,
     horizontal: Boolean = false,
     showSource: Boolean = true,
     keyPrefix: String = "",
@@ -35,27 +36,29 @@ fun HomePosterShelf(
     testTag: String = "home_poster_shelf",
 ) {
     if (items.isEmpty()) return
-    val cardWidth = if (horizontal) spec.landscapeCardWidth else spec.posterWidth
-    LazyRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(testTag),
+    val cardWidth = when {
+        horizontal -> spec.landscapeCardWidth
+        profile == CarouselProfile.COMPACT -> spec.posterWidth * 0.88f
+        else -> spec.posterWidth
+    }
+    ParallaxCarouselRow(
+        items = items,
+        keyOf = { item -> if (keyPrefix.isEmpty()) item.key else "${keyPrefix}_${item.key}" },
+        profile = profile,
+        spec = spec,
+        itemWidth = cardWidth,
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(spec.shelfItemSpacing),
-    ) {
-        items(
-            items = items,
-            key = { item -> if (keyPrefix.isEmpty()) item.key else "${keyPrefix}_${item.key}" },
-        ) { item ->
-            FeedSlot(slotKey) {
-                PosterCard(
-                    item = item,
-                    onClick = { onItemClick(item) },
-                    width = cardWidth,
-                    horizontal = horizontal,
-                    showSource = showSource,
-                )
-            }
+        modifier = modifier,
+        testTag = testTag,
+    ) { item, _, _ ->
+        FeedSlot(slotKey) {
+            PosterCard(
+                item = item,
+                onClick = { onItemClick(item) },
+                width = cardWidth,
+                horizontal = horizontal,
+                showSource = showSource,
+            )
         }
     }
 }

@@ -218,6 +218,13 @@ object EcosystemRegistry {
                 ?: error("This is a ${parsed.ecosystem.label} repository. CINOVA recognises it, but can't run ${parsed.ecosystem.label} plugins in this version yet. Nothing was added.")
             require(FeatureFlags.on(context, adapter.flag)) { "${parsed.ecosystem.label} sources are switched off in this version" }
             require(parsed.plugins.isNotEmpty()) { "That repository has no ${parsed.ecosystem.label} plugins" }
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateRepositoryAddition(
+                context = context,
+                url = url,
+                name = parsed.name,
+                trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                sourceLabel = "${parsed.ecosystem.label} repository",
+            ).getOrThrow()
             change(context) { s ->
                 otherState = otherState.copy(repos = otherState.repos.filterNot { it.url == url })
                 s.copy(repos = s.repos.filterNot { it.url == url } + Repo(url, parsed.ecosystem, parsed.name, System.currentTimeMillis()))
@@ -302,6 +309,17 @@ object EcosystemRegistry {
 
     suspend fun install(context: Context, repo: Repo, entry: PluginEntry): Result<Installed> = withContext(Dispatchers.IO) {
         runCatching {
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+                context = context,
+                input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                    name = entry.name,
+                    repoName = repo.name,
+                    repoUrl = repo.url,
+                    trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                ),
+                sourceUrl = repo.url,
+                sourceLabel = "${repo.ecosystem.label} plugin",
+            ).getOrThrow()
             val adapter = adapters[repo.ecosystem] ?: error("CINOVA can't run ${repo.ecosystem.label} plugins in this version")
             val base = Installed(repo.url, repo.ecosystem, RepoFormats.safeId(entry.id), entry.name, entry.version, entry.lang, emptyMap())
             val dir = dirOf(context, base)

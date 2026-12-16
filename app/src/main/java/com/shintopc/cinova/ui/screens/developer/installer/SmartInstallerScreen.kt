@@ -34,7 +34,9 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -72,6 +74,7 @@ import com.shintopc.cinova.developer.installer.InstallItemStatus
 import com.shintopc.cinova.developer.installer.InstallerCatalogs
 import com.shintopc.cinova.developer.installer.InstallerMode
 import com.shintopc.cinova.developer.installer.ManagedInstalledExtension
+import com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine
 import com.shintopc.cinova.developer.installer.OneTapInstallerEngine
 import com.shintopc.cinova.developer.installer.OneTapRunPhase
 import com.shintopc.cinova.developer.installer.RepoEligibilityCategory
@@ -312,15 +315,28 @@ fun SmartInstallerWorkspace(
         }
     }
 
+    val nsfwStrictMode = remember(activeInstallerProfile, currentProfileId) {
+        NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(context, activeInstallerProfile)
+    }
+    val blockedItemsReport by NsfwStrictPolicyEngine.blockedItems.collectAsState()
+    var showBlockedReportDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(nsfwStrictMode, activeInstallerProfile.id) {
+        if (nsfwStrictMode) {
+            NsfwStrictPolicyEngine.enforceStrictModeOnInstalled(context)
+        }
+    }
+
     val selectedExtensionItems = remember(selectedIdentities, extensionsByIdentity) {
         selectedIdentities.mapNotNull { extensionsByIdentity[it] }
     }
-    val reviewSummary = remember(selectedExtensionItems, approvedUnknownIdentities, activeInstallerProfile) {
+    val reviewSummary = remember(selectedExtensionItems, approvedUnknownIdentities, activeInstallerProfile, nsfwStrictMode) {
         SmartInstallerEngine.buildReviewSummary(
             selectedItems = selectedExtensionItems,
-            approvedUnknownIdentities = approvedUnknownIdentities,
+            approvedUnknownIdentities = if (nsfwStrictMode) emptySet() else approvedUnknownIdentities,
             policy = activeInstallerProfile.safetyPolicy,
             includeLimitedCompatibility = activeInstallerProfile.includeLimitedCompatibility,
+            nsfwStrictMode = nsfwStrictMode,
         )
     }
     val availableUpdatesCount = remember(builtInExts, csState.installed) {
@@ -400,6 +416,45 @@ fun SmartInstallerWorkspace(
                 }
                 AppMessages.success(context, "Refreshing metadata for ${item.repoName}")
                 inspectingItem = null
+            },
+        )
+    }
+
+    if (showBlockedReportDialog) {
+        AlertDialog(
+            onDismissRequest = { showBlockedReportDialog = false },
+            title = { Text("NSFW Strict Mode — Blocked Items", fontWeight = FontWeight.Bold) },
+            text = {
+                if (blockedItemsReport.isEmpty()) {
+                    Text("No blocked repositories or extensions detected.", color = TextSecondary, fontSize = 13.sp)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(300.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(blockedItemsReport, key = { "${it.kind}:${it.identity}" }) { b ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(BrandCoral.copy(alpha = 0.08f))
+                                    .border(1.dp, BrandCoral.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text("${b.name} (${b.kind})", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Status: ${b.status} · ${b.classification.label}", color = BrandCoral, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Reason: ${b.reason}", color = TextSecondary, fontSize = 11.sp)
+                                Text("Source: ${b.source}", color = TextTertiary, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBlockedReportDialog = false }) {
+                    Text("Close")
+                }
             },
         )
     }
@@ -528,6 +583,43 @@ fun SmartInstallerWorkspace(
                     leadingIcon = { Icon(Icons.Default.Dashboard, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     modifier = Modifier.testTag("smart_mode_dashboard"),
                 )
+            }
+
+            if (nsfwStrictMode) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(BrandCoral.copy(alpha = 0.14f))
+                        .border(1.dp, BrandCoral.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(10.dp)
+                        .testTag("nsfw_strict_mode_banner"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Security, contentDescription = null, tint = BrandCoral, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = NsfwStrictPolicyEngine.STRICT_MODE_BANNER_TITLE,
+                            color = BrandCoral,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { showBlockedReportDialog = true },
+                            modifier = Modifier.testTag("nsfw_blocked_report_btn"),
+                        ) {
+                            Text("Blocked (${blockedItemsReport.size})", color = BrandGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        text = NsfwStrictPolicyEngine.STRICT_MODE_BANNER_SUBTITLE,
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
             }
 
             if (mode == InstallerMode.WIZARD && showManualWizard) {
@@ -1545,13 +1637,18 @@ private fun Step5FinalReview(
                 }
             }
             if (review.requiresReview.isNotEmpty()) {
+                val strictActive = NsfwStrictPolicyEngine.isNsfwStrictModeEnabled()
                 item("rev_unk") { Text("UNKNOWN — Manual Review Required (${review.requiresReview.size})", color = BrandGold, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 items(review.requiresReview, key = { "r_unk_${it.identity}" }) { item ->
                     ReviewLineCard(
                         item = item,
-                        actionLabel = if (item.identity in approvedUnknownIdentities) "Revoke" else "Approve",
-                        actionColor = BrandGold,
-                        onAction = { onToggleUnknownApprove(item.identity, item.identity !in approvedUnknownIdentities) },
+                        actionLabel = if (strictActive) "Blocked" else if (item.identity in approvedUnknownIdentities) "Revoke" else "Approve",
+                        actionColor = if (strictActive) BrandCoral else BrandGold,
+                        onAction = {
+                            if (!strictActive) {
+                                onToggleUnknownApprove(item.identity, item.identity !in approvedUnknownIdentities)
+                            }
+                        },
                         onRemove = { onRemoveFromSelection(item.identity) },
                         onInspect = { onInspect(item) },
                     )

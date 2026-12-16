@@ -64,6 +64,7 @@ object SmartInstallerProfilesStore {
 
         val loadedHistory = SafeJsonFile.read(historyFile(context, profileId)) { decodeHistory(it) }.value.orEmpty()
         _history.value = loadedHistory
+        NsfwStrictPolicyEngine.syncFromActiveProfile(activeProfile())
         next
     }
 
@@ -79,6 +80,7 @@ object SmartInstallerProfilesStore {
         updateState(context, appProfileId) { s ->
             if (s.profiles.any { it.id == installerProfileId }) s.copy(activeProfileId = installerProfileId) else s
         }
+        NsfwStrictPolicyEngine.syncFromActiveProfile(activeProfile())
     }
 
     fun setDefaultProfile(context: Context, installerProfileId: String, appProfileId: String = Profiles.currentId(context)) {
@@ -98,7 +100,7 @@ object SmartInstallerProfilesStore {
     ): InstallerProfile = synchronized(lock) {
         val cleanName = profile.name.trim().ifBlank { "Custom Profile" }
         val targetId = profile.id.ifBlank { "custom_${UUID.randomUUID().toString().take(8)}" }
-        val normalized = profile.copy(
+        val baseNormalized = profile.copy(
             id = targetId,
             name = cleanName,
             description = profile.description.trim(),
@@ -111,6 +113,7 @@ object SmartInstallerProfilesStore {
             safetyPolicy = profile.adultContentPolicy.safetyPolicy,
             version = InstallerProfile.CURRENT_VERSION,
         )
+        val normalized = NsfwStrictPolicyEngine.validateImportedProfile(baseNormalized)
         updateState(context, appProfileId) { s ->
             val exists = s.profiles.any { it.id == normalized.id }
             val updatedList = if (exists) {
@@ -120,6 +123,7 @@ object SmartInstallerProfilesStore {
             }
             s.copy(profiles = updatedList, activeProfileId = normalized.id)
         }
+        NsfwStrictPolicyEngine.syncFromActiveProfile(normalized)
         normalized
     }
 
@@ -222,6 +226,7 @@ object SmartInstallerProfilesStore {
                             put("ecosystems", JSONArray(p.ecosystems.map { it.name }.sorted()))
                             put("adultContentPolicy", p.adultContentPolicy.name)
                             put("safetyPolicy", p.safetyPolicy.name)
+                            put("nsfwStrictMode", p.nsfwStrictMode)
                             put("includeLimitedCompatibility", p.includeLimitedCompatibility)
                             put("includeUnverifiedReposInReview", p.includeUnverifiedReposInReview)
                             put("autoSelectRepositories", p.autoSelectRepositories)
@@ -270,30 +275,34 @@ object SmartInstallerProfilesStore {
                 InstallerProfile.INTERNATIONAL_SAFE_ID -> "globe"
                 else -> "shield"
             }
-            InstallerProfile(
-                id = id,
-                name = name,
-                description = p.optString("description").ifBlank { defaultDesc },
-                iconKey = p.optString("iconKey").ifBlank { defaultIcon },
-                isBuiltIn = builtIn,
-                isDefault = id == defaultId,
-                countryCode = countryCode,
-                preferredLanguages = langs,
-                regionalPriority = regionalPriority,
-                customPriorityCountries = p.optJSONArray("customPriorityCountries").toStringList().toSet(),
-                customPriorityRegions = p.optJSONArray("customPriorityRegions").toStringList().toSet(),
-                prioritizeIndianRegional = legacyIndia,
-                categories = cats,
-                ecosystems = ecos,
-                adultContentPolicy = adultPolicy,
-                safetyPolicy = adultPolicy.safetyPolicy,
-                includeLimitedCompatibility = p.optBoolean("includeLimitedCompatibility", true),
-                includeUnverifiedReposInReview = p.optBoolean("includeUnverifiedReposInReview", true),
-                autoSelectRepositories = p.optBoolean("autoSelectRepositories", true),
-                autoDiscoverExtensions = p.optBoolean("autoDiscoverExtensions", true),
-                autoSelectExtensions = p.optBoolean("autoSelectExtensions", true),
-                requireReviewBeforeInstall = p.optBoolean("requireReviewBeforeInstall", true),
-                version = p.optInt("version", InstallerProfile.CURRENT_VERSION),
+            val nsfwStrict = p.optBoolean("nsfwStrictMode", false)
+            NsfwStrictPolicyEngine.validateImportedProfile(
+                InstallerProfile(
+                    id = id,
+                    name = name,
+                    description = p.optString("description").ifBlank { defaultDesc },
+                    iconKey = p.optString("iconKey").ifBlank { defaultIcon },
+                    isBuiltIn = builtIn,
+                    isDefault = id == defaultId,
+                    countryCode = countryCode,
+                    preferredLanguages = langs,
+                    regionalPriority = regionalPriority,
+                    customPriorityCountries = p.optJSONArray("customPriorityCountries").toStringList().toSet(),
+                    customPriorityRegions = p.optJSONArray("customPriorityRegions").toStringList().toSet(),
+                    prioritizeIndianRegional = legacyIndia,
+                    categories = cats,
+                    ecosystems = ecos,
+                    adultContentPolicy = adultPolicy,
+                    safetyPolicy = adultPolicy.safetyPolicy,
+                    nsfwStrictMode = nsfwStrict,
+                    includeLimitedCompatibility = p.optBoolean("includeLimitedCompatibility", true),
+                    includeUnverifiedReposInReview = p.optBoolean("includeUnverifiedReposInReview", true),
+                    autoSelectRepositories = p.optBoolean("autoSelectRepositories", true),
+                    autoDiscoverExtensions = p.optBoolean("autoDiscoverExtensions", true),
+                    autoSelectExtensions = p.optBoolean("autoSelectExtensions", true),
+                    requireReviewBeforeInstall = p.optBoolean("requireReviewBeforeInstall", true),
+                    version = p.optInt("version", InstallerProfile.CURRENT_VERSION),
+                ),
             )
         }
         val merged = buildList {
@@ -364,5 +373,8 @@ object SmartInstallerProfilesStore {
     internal fun resetForTests() = synchronized(lock) {
         _state.value = State()
         _history.value = emptyList()
+        NsfwStrictPolicyEngine.syncFromActiveProfile(_state.value.profiles.first())
+        NsfwStrictPolicyEngine.clearBlockedReport()
+        NsfwStrictPolicyEngine.invalidateCache()
     }
 }

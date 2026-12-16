@@ -166,6 +166,7 @@ import com.shintopc.cinova.ui.screens.extras.SetupGuide
 import com.shintopc.cinova.ui.screens.extras.tourTarget
 import com.shintopc.cinova.ui.screens.extras.rememberSetupStatus
 import com.shintopc.cinova.ui.screens.home.v2.HeroOverlayHeader
+import com.shintopc.cinova.ui.screens.home.v2.CarouselProfile
 import com.shintopc.cinova.ui.screens.home.v2.HomeCatalogItem
 import com.shintopc.cinova.ui.screens.home.v2.HomeCatalogShelf
 import com.shintopc.cinova.ui.screens.home.v2.HomeContinueItem
@@ -177,6 +178,7 @@ import com.shintopc.cinova.ui.screens.home.v2.HomeHeroSection
 import com.shintopc.cinova.ui.screens.home.v2.HomeHeroSkeleton
 import com.shintopc.cinova.ui.screens.home.v2.HomeLayoutSpec
 import com.shintopc.cinova.ui.screens.home.v2.HomeSectionHeader
+import com.shintopc.cinova.ui.screens.home.v2.HybridDiscoveryShelves
 import com.shintopc.cinova.ui.screens.home.v2.MalayalamHomeFeedCoordinator
 import com.shintopc.cinova.ui.screens.home.v2.RegionalReleaseItem
 import com.shintopc.cinova.ui.screens.home.v2.RegionalReleases
@@ -369,21 +371,30 @@ fun HomeScreen(
     val allowRegionalMovies = currentProfile?.allowMovies ?: true
 
     var tmdbDiscovery by remember { mutableStateOf<List<HomeCatalogItem>>(emptyList()) }
+    var hybridShelves by remember { mutableStateOf(HybridDiscoveryShelves()) }
     var regionalDiscovery by remember { mutableStateOf<List<RegionalReleaseItem>>(emptyList()) }
     var discoveryLoading by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var refreshNonce by remember { mutableStateOf(0) }
+    val traktEnabled by com.shintopc.cinova.online.OnlineSettings.traktDiscoveryEnabled.collectAsState()
 
-    LaunchedEffect(contentMode, isOnline, allowRegionalMovies, currentProfileId) {
+    LaunchedEffect(contentMode, isOnline, allowRegionalMovies, currentProfileId, traktEnabled, refreshNonce) {
         if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY || !isOnline || !allowRegionalMovies) {
             tmdbDiscovery = emptyList()
+            hybridShelves = HybridDiscoveryShelves()
             regionalDiscovery = emptyList()
             discoveryLoading = false
+            isRefreshing = false
             return@LaunchedEffect
         }
+        val force = refreshNonce > 0
         discoveryLoading = true
-        val tmdb = MalayalamHomeFeedCoordinator.fetchTmdbDiscovery(context)
-        tmdbDiscovery = tmdb
-        regionalDiscovery = if (tmdb.isEmpty()) RegionalReleases.fetchDiscovery(context) else emptyList()
+        val hybrid = MalayalamHomeFeedCoordinator.fetchHybridDiscovery(context, forceRefresh = force)
+        tmdbDiscovery = hybrid.regionalItems
+        hybridShelves = hybrid.shelves
+        regionalDiscovery = if (hybrid.regionalItems.isEmpty()) RegionalReleases.fetchDiscovery(context) else emptyList()
         discoveryLoading = false
+        isRefreshing = false
     }
 
     val extensionCatalog = remember(channels, feed.providers) {
@@ -448,11 +459,22 @@ fun HomeScreen(
         }
     }
 
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).testTag("home_screen_root")) {
         val spec = remember(maxWidth, maxHeight, tvLayout) {
             HomeLayoutSpec.from(maxWidth = maxWidth, maxHeight = maxHeight, isTv = tvLayout)
         }
         val listState = com.shintopc.cinova.ui.components.ScrollMemory.list("home")
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                isRefreshing = true
+                com.shintopc.cinova.web.TmdbDiscoveryService.clearCache()
+                com.shintopc.cinova.web.TraktDiscoveryService.clearCache()
+                refreshNonce++
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().background(Color.Black).testTag("home_list"),
@@ -658,6 +680,7 @@ fun HomeScreen(
                         HomeCatalogShelf(
                             items = malayalamFeed.latestMalayalamSeries,
                             spec = spec,
+                            profile = CarouselProfile.COMPACT,
                             onItemClick = ::openCatalogItem,
                             testTag = "shelf_latest_malayalam_series",
                         )
@@ -674,6 +697,7 @@ fun HomeScreen(
                         HomeCatalogShelf(
                             items = malayalamFeed.tamilMovies,
                             spec = spec,
+                            profile = CarouselProfile.COMPACT,
                             onItemClick = ::openCatalogItem,
                             testTag = "shelf_tamil_movies",
                         )
@@ -690,6 +714,7 @@ fun HomeScreen(
                         HomeCatalogShelf(
                             items = malayalamFeed.hindiMovies,
                             spec = spec,
+                            profile = CarouselProfile.COMPACT,
                             onItemClick = ::openCatalogItem,
                             testTag = "shelf_hindi_movies",
                         )
@@ -706,6 +731,7 @@ fun HomeScreen(
                         HomeCatalogShelf(
                             items = malayalamFeed.tamilSeries,
                             spec = spec,
+                            profile = CarouselProfile.COMPACT,
                             onItemClick = ::openCatalogItem,
                             testTag = "shelf_tamil_series",
                         )
@@ -722,9 +748,43 @@ fun HomeScreen(
                         HomeCatalogShelf(
                             items = malayalamFeed.hindiSeries,
                             spec = spec,
+                            profile = CarouselProfile.COMPACT,
                             onItemClick = ::openCatalogItem,
                             testTag = "shelf_hindi_series",
                         )
+                    }
+                }
+            }
+
+            // ---- K. Hybrid TMDB + Trakt Discovery Shelves ----------------------------------------
+            val extraDiscoveryShelves = listOf(
+                Triple("trending_movies", "TRENDING" to "Trending Movies", hybridShelves.trendingMovies),
+                Triple("trending_series", "TRENDING" to "Trending TV Series", hybridShelves.trendingSeries),
+                Triple("latest_english", "NEW RELEASES" to "Latest English Movies", hybridShelves.latestEnglishMovies),
+                Triple("upcoming_movies", "COMING SOON" to "Upcoming Movies", hybridShelves.upcomingMovies),
+                Triple("popular_movies", "POPULAR" to "Popular Movies", hybridShelves.popularMovies),
+                Triple("anticipated_movies", "ANTICIPATED" to "Anticipated Movies", hybridShelves.anticipatedMovies),
+                Triple("popular_series", "POPULAR" to "Popular TV Series", hybridShelves.popularSeries),
+            )
+            extraDiscoveryShelves.forEach { (key, headerPair, shelfItems) ->
+                if (key !in hidden && shelfItems.isNotEmpty()) {
+                    item(key = "hybrid_${key}_sec", contentType = "shelf") {
+                        Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                            HomeSectionHeader(
+                                kana = "発見",
+                                overline = headerPair.first,
+                                title = headerPair.second,
+                                topSpacing = 4.dp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            HomeCatalogShelf(
+                                items = shelfItems,
+                                spec = spec,
+                                profile = if (key == "latest_english") CarouselProfile.COMPACT else CarouselProfile.STANDARD,
+                                onItemClick = ::openCatalogItem,
+                                testTag = "shelf_$key",
+                            )
+                        }
                     }
                 }
             }
@@ -754,6 +814,7 @@ fun HomeScreen(
                     )
                 }
             }
+        }
         }
     }
 }

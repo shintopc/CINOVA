@@ -92,6 +92,9 @@ object PendingRestore {
         var prefs = 0; var files = 0; var failed = 0
         // PR-1 (ADR-041): a restored (older) profile list can never remove a lock set on this phone.
         val profilesBefore = runCatching { com.shintopc.cinova.profiles.Profiles.lockSnapshot(context) }.getOrNull()
+        val strictBefore = runCatching {
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.isNsfwStrictModeEnabled(context)
+        }.getOrDefault(false)
         File(d, Backup.PREFS_JSON).takeIf { it.isFile }?.let { f ->
             val all = runCatching { JSONObject(f.readText()) }.getOrNull() ?: JSONObject()
             all.keys().forEach { name ->
@@ -124,6 +127,19 @@ object PendingRestore {
             }
         }
         profilesBefore?.let { b -> runCatching { com.shintopc.cinova.profiles.Profiles.keepLocksAfterRestore(context, b) } }
+        if (strictBefore) {
+            runCatching {
+                com.shintopc.cinova.developer.installer.SmartInstallerProfilesStore.loadForProfile(context)
+                val active = com.shintopc.cinova.developer.installer.SmartInstallerProfilesStore.activeProfile()
+                if (!active.nsfwStrictMode) {
+                    val enforced = com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateImportedProfile(
+                        active,
+                        enforceStrictIfActive = true,
+                    )
+                    com.shintopc.cinova.developer.installer.SmartInstallerProfilesStore.saveCustomProfile(context, enforced)
+                }
+            }
+        }
         if (plan.redownload) BackupMeta.setPendingDownloads(context, plan.tachiyomi)
         return Report(prefs, files, failed)
     }

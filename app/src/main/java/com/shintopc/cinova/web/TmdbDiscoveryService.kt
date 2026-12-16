@@ -148,6 +148,7 @@ object TmdbDiscoveryService {
         sortBy: String = "popularity.desc",
         page: Int = 1,
         includeAdult: Boolean = false,
+        forceRefresh: Boolean = false,
     ): TmdbResult {
         val mt = if (mediaType == "tv") "tv" else "movie"
         val normalizedSort = when (sortBy) {
@@ -177,7 +178,7 @@ object TmdbDiscoveryService {
             }
         }
         val cacheKey = "disc:$mt:g$genreId:l$language:y$year:r$minRating:s$normalizedSort:p$page:a$includeAdult"
-        return fetchCached(context, cacheKey, "/discover/$mt", params, FRESH_TTL_MS, false) { raw ->
+        return fetchCached(context, cacheKey, "/discover/$mt", params, FRESH_TTL_MS, forceRefresh) { raw ->
             normalizePageResponse(raw, mt, "discover", "Discover")
         }
     }

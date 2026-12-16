@@ -214,6 +214,14 @@ object TachiyomiExtensions {
             val count = index.entries.size
             require(count > 0) { "That link has no extensions" }
             val repo = Repo(base, kind, index.meta.name.ifBlank { host }, index.meta.fingerprint)
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateRepositoryAddition(
+                context = context,
+                url = base,
+                name = repo.name,
+                adultOnly = index.entries.isNotEmpty() && index.entries.all { it.nsfw > 0 },
+                trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                sourceLabel = "${kind.label} repository",
+            ).getOrThrow()
             mutex.withLock {
                 // N5-1: build on the saved file, not on memory that start-up may not have filled yet.
                 val repos = (readRepos(context).filterNot { it.url == base } + repo)
@@ -318,6 +326,19 @@ object TachiyomiExtensions {
 
     suspend fun install(context: Context, item: Available): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+                context = context,
+                input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                    name = item.entry.name,
+                    nativeNsfw = item.entry.nsfw > 0,
+                    categories = listOf(if (item.repo.kind == Kind.ANIME) "Anime" else "Manga"),
+                    repoName = item.repo.name,
+                    repoUrl = item.repo.url,
+                    trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                ),
+                sourceUrl = item.apkUrl,
+                sourceLabel = "${item.repo.kind.label} extension",
+            ).getOrThrow()
             val tmp = File(context.cacheDir, "tachiyomi-${item.entry.pkg}.apk")
             NetworkClient.get(context).newCall(Request.Builder().url(item.apkUrl).build()).execute().use { r ->
                 if (!r.isSuccessful) error("Download failed (HTTP ${r.code})")
@@ -342,6 +363,19 @@ object TachiyomiExtensions {
         val info = pm.getPackageArchiveInfo(apk.absolutePath, FLAGS) ?: error("Not a valid APK")
         val detected = kindOf(info) ?: error("This APK isn't an Aniyomi or Mihon extension")
         require(detected == kind) { "This is a ${detected.label} extension, not ${kind.label}" }
+        val appLabel = info.applicationInfo?.let { pm.getApplicationLabel(it).toString() }.orEmpty().ifBlank { info.packageName }
+        val isNsfwMeta = info.applicationInfo?.metaData?.getInt("tachiyomi.extension.nsfw", 0) == 1
+        com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+            context = context,
+            input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = appLabel,
+                nativeNsfw = isNsfwMeta,
+                categories = listOf(if (kind == Kind.ANIME) "Anime" else "Manga"),
+                trust = if (repoFingerprint != null) com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY else com.shintopc.cinova.sources.directory.TrustClassification.UNVERIFIED,
+            ),
+            sourceUrl = info.packageName,
+            sourceLabel = "${kind.label} APK install",
+        ).getOrThrow()
         val target = File(extDir(context, kind), info.packageName + ".ext")
         val old = if (target.isFile) pm.getPackageArchiveInfo(target.absolutePath, FLAGS) else null
         if (old != null) {

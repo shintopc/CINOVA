@@ -407,10 +407,11 @@ object Profiles {
     }
 
     /** A per-profile SharedPreferences name (unchanged for the default profile). */
-    fun prefsName(context: Context, name: String): String {
-        val id = currentId(context)
-        return if (id == DEFAULT) name else "$name@p$id"
-    }
+    fun prefsName(context: Context, name: String): String = prefsNameForProfile(currentId(context), name)
+
+    /** SharedPreferences name for [profileId] (unchanged for the default profile). */
+    fun prefsNameForProfile(profileId: String, name: String): String =
+        if (profileId == DEFAULT) name else "$name@p$profileId"
 
     /** Preference files that are kept per profile (removed with the profile). */
     val SCOPED_PREFS = listOf("yt_history", "online_settings", "private_vault", "pinned_extensions", "pinned_playlists", "upcoming")

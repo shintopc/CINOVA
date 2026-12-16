@@ -397,7 +397,6 @@ private fun CategoryPage(
                         GroupLabel("Who's watching")
                         SettingsCard { com.shintopc.cinova.ui.screens.profiles.ProfilesSettings(context as? android.app.Activity) }
                     }
-                    item("adult") { GroupLabel("18+ content (this profile)"); OnlineSettingsCard(OnlinePart.ADULT) }
                 }
                 Category.VIDEO_QUALITY -> {
                     item("q") { QualityAndAudioCard() }

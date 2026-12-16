@@ -142,6 +142,19 @@ object StremioAddons {
         runCatching {
             if (!started) start(context)
             val addon = fetchManifest(context, normalize(raw))
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+                context = context,
+                input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                    name = addon.name,
+                    description = addon.description,
+                    tvTypesOrTypes = addon.types,
+                    repoName = addon.name,
+                    repoUrl = addon.manifestUrl,
+                    trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                ),
+                sourceUrl = addon.manifestUrl,
+                sourceLabel = "Stremio addon",
+            ).getOrThrow()
             changeUrls(context) { it - addon.manifestUrl + addon.manifestUrl }
             SCOPE.claim(context, SCOPE.STREMIO, addon.manifestUrl)
             _addons.update { cur -> cur.filterNot { it.manifestUrl == addon.manifestUrl } + addon }

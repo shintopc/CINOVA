@@ -33,6 +33,7 @@ object DeveloperMode {
     private const val PREFS = "_developer_mode"
     private const val GUARD_PREFS = "_developer_guard"
     private const val KEY_ACTIVE = "active"
+    private const val KEY_ALLOW_NSFW_ONLY_PROFILE_MODE = "allow_nsfw_only_profile_mode"
     private const val KEY_LOCAL_HASH = "pin_hash"
     private const val KEY_LOCAL_SALT = "pin_salt"
     private const val KEY_FAILS = "fails"
@@ -53,6 +54,9 @@ object DeveloperMode {
     private val _enabled = MutableStateFlow(false)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
+    private val _allowNsfwOnlyProfileMode = MutableStateFlow(false)
+    val allowNsfwOnlyProfileMode: StateFlow<Boolean> = _allowNsfwOnlyProfileMode.asStateFlow()
+
     @Volatile
     private var initialized = false
 
@@ -67,13 +71,26 @@ object DeveloperMode {
     @Synchronized
     fun init(context: Context) {
         if (initialized) return
-        _enabled.value = prefs(context).getBoolean(KEY_ACTIVE, false)
+        val p = prefs(context)
+        _enabled.value = p.getBoolean(KEY_ACTIVE, false)
+        _allowNsfwOnlyProfileMode.value = p.getBoolean(KEY_ALLOW_NSFW_ONLY_PROFILE_MODE, false)
         initialized = true
     }
 
     fun isEnabled(context: Context): Boolean {
         init(context)
         return _enabled.value
+    }
+
+    fun isNsfwOnlyProfileModeAllowed(context: Context): Boolean {
+        init(context)
+        return _allowNsfwOnlyProfileMode.value
+    }
+
+    fun setNsfwOnlyProfileModeAllowed(context: Context, allowed: Boolean) {
+        init(context)
+        _allowNsfwOnlyProfileMode.value = allowed
+        prefs(context).edit().putBoolean(KEY_ALLOW_NSFW_ONLY_PROFILE_MODE, allowed).apply()
     }
 
     fun hasBuildConfiguredPin(): Boolean =
@@ -199,6 +216,7 @@ object DeveloperMode {
     internal fun resetForTests(context: Context) {
         initialized = false
         _enabled.value = false
+        _allowNsfwOnlyProfileMode.value = false
         prefs(context).edit().clear().commit()
         guardPrefs(context).edit().clear().commit()
     }

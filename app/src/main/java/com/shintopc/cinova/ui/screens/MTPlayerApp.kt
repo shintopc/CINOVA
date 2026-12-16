@@ -617,6 +617,7 @@ fun MTPlayerApp(
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.HEALTH -> navigateSub(Screen.SourceHealth.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.WATCH_TOGETHER -> navigateSub(Screen.WatchTogether.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.SETTINGS -> navigateSub(Screen.Settings.route)
+            com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TORRENT_HUB -> navigateSub(Screen.TorrentHub.route)
             // OL-10: the newer pages.
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.PROFILES -> {
                 com.shintopc.cinova.ui.screens.settings.SettingsLaunch.request(com.shintopc.cinova.ui.screens.settings.SettingsCatalog.Category.PROFILES)
@@ -1144,6 +1145,11 @@ fun MTPlayerApp(
                     }
                     page(subPad, Screen.SourceHealth.route) {
                         OpaquePage { com.shintopc.cinova.ui.screens.sources.SourceHealthScreen(onBack = popSub) }
+                    }
+                    page(subPad, Screen.TorrentHub.route) {
+                        OpaquePage {
+                            com.shintopc.cinova.torrenthub.ui.TorrentHubScreen(onBack = popSub)
+                        }
                     }
                     page(subPad, Screen.AddSource.route) {
                         OpaquePage {

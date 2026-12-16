@@ -92,6 +92,7 @@ object NavPrefs {
         HEALTH("health", "Source health", "Which sources work right now", nav("health", "Health", Icons.Filled.MonitorHeart, Icons.Outlined.MonitorHeart)),
         WATCH_TOGETHER("watch_together", "Watch together", "Watch in sync with friends", nav("watch_together", "Together", Icons.Filled.Groups, Icons.Outlined.Groups)),
         SETTINGS("settings", "Settings", "Every option in one place", nav("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)),
+        TORRENT_HUB("torrent_hub", "Torrent Hub", "Search and stream torrents", nav("torrent_hub", "Torrents", Icons.Filled.Hub, Icons.Outlined.Hub)),
         // OL-10 (owner): the newer pages can be pinned too (shown only with NAV_MORE_DESTINATIONS).
         PROFILES("profiles", "Profiles", "Who's watching, PIN, 18+ per person", nav("profiles", "Profiles", Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle), newer = true),
         STATS("stats", "Your statistics", "Streaks, totals and the activity map", nav("stats", "Stats", Icons.Filled.Insights, Icons.Outlined.Insights), newer = true),

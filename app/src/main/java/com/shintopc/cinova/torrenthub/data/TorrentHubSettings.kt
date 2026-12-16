@@ -69,11 +69,16 @@ class TorrentHubSettings(context: Context) {
     fun setProviderEnabled(id: SearchProviderId, enabled: Boolean) {
         val current = _enabledProviderIds.value.orEmpty().toMutableSet()
         if (enabled) current.add(id) else current.remove(id)
+        setProvidersEnabled(current)
+    }
+
+    fun setProvidersEnabled(ids: Set<SearchProviderId>) {
+        val copy = ids.toSet()
         prefs.edit()
-            .putStringSet(KEY_ENABLED_PROVIDERS, current)
+            .putStringSet(KEY_ENABLED_PROVIDERS, copy)
             .putBoolean(KEY_ENABLED_PROVIDERS_INITIALIZED, true)
             .apply()
-        _enabledProviderIds.value = current
+        _enabledProviderIds.value = copy
     }
 
     private fun readEnabledProviders(): Set<SearchProviderId>? {

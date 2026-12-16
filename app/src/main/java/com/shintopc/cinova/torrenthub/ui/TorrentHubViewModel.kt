@@ -322,6 +322,27 @@ class TorrentHubViewModel(application: Application) : AndroidViewModel(applicati
     fun setMaxResults(limit: Int) = settings.setMaxResults(limit)
     fun setProviderEnabled(id: String, enabled: Boolean) = settings.setProviderEnabled(id, enabled)
 
+    fun enableAllProviders() {
+        val safe = safeMode.value
+        val allowedIds = registry.getAllProviders()
+            .filter { !safe || it.safety == com.shintopc.cinova.torrenthub.model.SearchProviderSafety.Safe }
+            .map { it.id }
+            .toSet()
+        settings.setProvidersEnabled(allowedIds)
+        showMessage(
+            if (safe) {
+                "Enabled all ${allowedIds.size} Safe Mode providers"
+            } else {
+                "Enabled all ${allowedIds.size} providers"
+            },
+        )
+    }
+
+    fun disableAllProviders() {
+        settings.setProvidersEnabled(emptySet())
+        showMessage("All providers disabled")
+    }
+
     fun saveTorznabConfig(name: String, url: String, apiKey: String, existingId: String? = null) {
         val trimmedName = name.trim()
         val trimmedUrl = url.trim()

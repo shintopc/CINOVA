@@ -431,6 +431,8 @@ fun ProviderSettingsPane(
     onToggleSafeMode: (Boolean) -> Unit,
     onToggleSaveHistory: (Boolean) -> Unit,
     onToggleProvider: (String, Boolean) -> Unit,
+    onEnableAllProviders: () -> Unit,
+    onDisableAllProviders: () -> Unit,
     onCheckAvailability: () -> Unit,
     onSaveTorznab: (name: String, url: String, apiKey: String, existingId: String?) -> Unit,
     onDeleteTorznab: (String) -> Unit,
@@ -500,6 +502,21 @@ fun ProviderSettingsPane(
                         Spacer(Modifier.width(4.dp))
                         Text("Torznab")
                     }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onEnableAllProviders,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text("Enable All")
+                }
+                OutlinedButton(
+                    onClick = onDisableAllProviders,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text("Disable All")
                 }
             }
         }

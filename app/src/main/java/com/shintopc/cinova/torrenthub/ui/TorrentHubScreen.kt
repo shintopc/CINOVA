@@ -232,6 +232,8 @@ fun TorrentHubScreen(
                         onToggleSafeMode = viewModel::setSafeMode,
                         onToggleSaveHistory = viewModel::setSaveSearchHistory,
                         onToggleProvider = viewModel::setProviderEnabled,
+                        onEnableAllProviders = viewModel::enableAllProviders,
+                        onDisableAllProviders = viewModel::disableAllProviders,
                         onCheckAvailability = viewModel::checkProvidersAvailability,
                         onSaveTorznab = viewModel::saveTorznabConfig,
                         onDeleteTorznab = viewModel::deleteTorznabConfig,

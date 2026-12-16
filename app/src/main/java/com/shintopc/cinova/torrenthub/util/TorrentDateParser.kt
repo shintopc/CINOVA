@@ -9,7 +9,9 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.Year
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
@@ -85,5 +87,44 @@ object TorrentDateParser {
     fun formatDisplay(instant: Instant?): String? {
         instant ?: return null
         return DisplayDateFormatter.format(instant.atZone(DefaultTimeZone))
+    }
+
+    private val russianMonthMap = mapOf(
+        "Янв" to "Jan",
+        "Фев" to "Feb",
+        "Мар" to "Mar",
+        "Апр" to "Apr",
+        "Май" to "May",
+        "Июн" to "Jun",
+        "Июл" to "Jul",
+        "Авг" to "Aug",
+        "Сен" to "Sep",
+        "Окт" to "Oct",
+        "Ноя" to "Nov",
+        "Дек" to "Dec",
+    )
+
+    fun tryParseTime(time: String): Instant? = runCatching {
+        val timeFormatter = DateTimeFormatterBuilder()
+            .parseCaseInsensitive()
+            .appendPattern("h:m a")
+            .toFormatter(Locale.ENGLISH)
+        val localTime = LocalTime.parse(time.trim(), timeFormatter)
+        LocalDate.now(DefaultTimeZone).atTime(localTime).toInstant(DefaultTimeZone)
+    }.getOrNull()
+
+    fun getTodayDate(): Instant =
+        LocalDate.now(DefaultTimeZone).atStartOfDay(DefaultTimeZone).toInstant()
+
+    fun getYesterdayDate(): Instant =
+        LocalDate.now(DefaultTimeZone).minusDays(1L).atStartOfDay(DefaultTimeZone).toInstant()
+
+    fun getCurrentYear(): Int = Year.now(DefaultTimeZone).value
+
+    fun convertRussianMonthToEnglish(date: String): String {
+        val parts = date.trim().split(' ', limit = 3)
+        if (parts.size < 3) return date
+        val englishMonth = russianMonthMap[parts[1]] ?: parts[1]
+        return "${parts[0]} $englishMonth ${parts[2]}"
     }
 }

@@ -74,10 +74,10 @@ class TorrentHubHttpClient(private val context: Context? = null) {
 
     suspend fun postJson(
         url: String,
-        body: JsonElement,
+        payload: JsonElement? = null,
         headers: Map<String, String> = emptyMap(),
     ): JsonElement? = withContext(Dispatchers.IO) {
-        val reqBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val reqBody = (payload?.toString() ?: "").toRequestBody("application/json; charset=utf-8".toMediaType())
         val builder = Request.Builder()
             .url(url)
             .post(reqBody)
@@ -94,11 +94,11 @@ class TorrentHubHttpClient(private val context: Context? = null) {
 
     suspend fun submitForm(
         url: String,
-        formParams: Map<String, String>,
+        formData: Map<String, String>,
         headers: Map<String, String> = emptyMap(),
     ): String = withContext(Dispatchers.IO) {
         val formBody = FormBody.Builder().apply {
-            formParams.forEach { (k, v) -> add(k, v) }
+            formData.forEach { (k, v) -> add(k, v) }
         }.build()
         val builder = Request.Builder()
             .url(url)
@@ -109,6 +109,16 @@ class TorrentHubHttpClient(private val context: Context? = null) {
         client().newCall(builder.build()).execute().use { resp ->
             if (!resp.isSuccessful) throw HttpStatusException(resp.code, url)
             resp.body.string()
+        }
+    }
+
+    suspend fun getRedirectLocation(url: String): String? = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .build()
+        NetworkClient.noRedirects(context).newCall(req).execute().use { resp ->
+            resp.header("Location")
         }
     }
 

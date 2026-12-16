@@ -15,6 +15,7 @@ interface SearchProvider {
     val id: SearchProviderId
     val name: String
     val url: String
+    val cloudflareSolverUrl: String? get() = null
     val supportedCategories: Set<TorrentCategory> get() = emptySet()
     val safety: SearchProviderSafety
     val isCloudflareProtected: Boolean get() = false

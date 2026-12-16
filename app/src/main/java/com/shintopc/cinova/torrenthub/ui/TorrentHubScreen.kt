@@ -74,6 +74,11 @@ import com.shintopc.cinova.ui.theme.PageTitleStyle
 import com.shintopc.cinova.ui.theme.SectionTitleStyle
 import com.shintopc.cinova.ui.theme.pageBackground
 
+object TorrentHubSearchPending {
+    @Volatile var query: String? = null
+    fun take(): String? = query?.takeIf { it.isNotBlank() }.also { query = null }
+}
+
 @Composable
 fun TorrentHubScreen(
     onBack: () -> Unit,
@@ -93,6 +98,12 @@ fun TorrentHubScreen(
     val visibleCategories by viewModel.visibleCategories.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        TorrentHubSearchPending.take()?.let { pendingQuery ->
+            viewModel.startSearch(pendingQuery)
+        }
+    }
 
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage ?: return@LaunchedEffect

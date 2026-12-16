@@ -7,6 +7,8 @@ package com.shintopc.cinova.ui.screens.online
 
 import com.shintopc.cinova.ui.components.Suggestion.Kind as SuggestionKind
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,11 +56,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,7 +98,12 @@ private object OnlineSearchMemory {
 
 /** Searches every enabled extension at once; results appear per source as they arrive. */
 @Composable
-fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, onOpenExtensions: () -> Unit) {
+fun OnlineSearchScreen(
+    onBack: () -> Unit,
+    onOpenTitle: (OnlineItem) -> Unit,
+    onOpenExtensions: () -> Unit,
+    onSearchTorrents: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val engine by ExtensionManager.state.collectAsState()
@@ -205,6 +214,34 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
             ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus).testTag("online_search_input"),
         )
+        val activeTorrentQuery = submitted.ifBlank { text }.trim()
+        if (onSearchTorrents != null && activeTorrentQuery.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SpotifyGreen.copy(alpha = 0.14f))
+                    .clickable {
+                        keyboard?.hide()
+                        onSearchTorrents(activeTorrentQuery)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                    .testTag("online_search_torrents_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(16.dp))
+                Text(
+                    text = "Search \"$activeTorrentQuery\" in Torrents",
+                    color = SpotifyGreen,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         val searching = results.values.count { it is ProviderResult.Searching }

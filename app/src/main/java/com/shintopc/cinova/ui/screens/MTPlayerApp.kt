@@ -1066,6 +1066,10 @@ fun MTPlayerApp(
                             onBack = popSub,
                             onOpenTitle = openOnline,
                             onOpenExtensions = { navigateSub(Screen.Extensions.route) },
+                            onSearchTorrents = { q ->
+                                com.shintopc.cinova.torrenthub.ui.TorrentHubSearchPending.query = q
+                                navigateSub(Screen.TorrentHub.route)
+                            },
                         )
                         }
                     }

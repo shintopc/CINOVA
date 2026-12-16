@@ -31,8 +31,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +55,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -611,22 +615,79 @@ private fun TorrentHubSearchPane(
         )
 
         if (state.totalProviders > 0) {
-            Text(
-                text = "Providers: ${state.completedProviders}/${state.totalProviders} · Results: ${results.size}" +
-                    if (state.duplicatesRemoved > 0) " (${state.duplicatesRemoved} duplicates hidden)" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
+            var showErrorsDialog by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Providers: ${state.completedProviders}/${state.totalProviders} · Results: ${results.size}" +
+                        if (state.duplicatesRemoved > 0) " (${state.duplicatesRemoved} dups hidden)" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.searchErrors.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFFFF8A80).copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, Color(0xFFFF8A80).copy(alpha = 0.45f)),
+                        modifier = Modifier.clickable { showErrorsDialog = true },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = Color(0xFFFF8A80),
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "${state.searchErrors.size} failed",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFF8A80),
+                            )
+                        }
+                    }
+                }
+            }
 
-        if (state.searchErrors.isNotEmpty()) {
-            Text(
-                text = "Provider errors: ${state.searchErrors.joinToString { "${it.providerName} (${it.message})" }}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFFF8A80),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            if (showErrorsDialog && state.searchErrors.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { showErrorsDialog = false },
+                    title = { Text("Provider Errors (${state.searchErrors.size})") },
+                    text = {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(state.searchErrors) { err ->
+                                Column {
+                                    Text(
+                                        text = err.providerName,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.textPrimary,
+                                    )
+                                    Text(
+                                        text = err.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFFF8A80),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showErrorsDialog = false }) { Text("Close") }
+                    },
+                )
+            }
         }
 
         LazyColumn(

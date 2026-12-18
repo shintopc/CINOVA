@@ -37,7 +37,7 @@ class AutoSelectionEngineTest {
         val (summary, selectedUrls) = AutoSelectionEngine.autoSelectRepositories(
             repos = listOf(jpRepo, adultRepo, unverifiedRepo, incompatRepo, unavailRepo, addedRepo, indiaRepo),
             selectedEcosystems = emptySet(),
-            profile = InstallerProfile.indiaSafe(),
+            profile = InstallerProfile.indiaSafe().copy(nsfwStrictMode = false),
         )
 
         assertEquals(listOf(indiaRepo), summary.autoSelected.map { it.repo })
@@ -128,7 +128,7 @@ class AutoSelectionEngineTest {
 
         val result = AutoSelectionEngine.autoSelectExtensions(
             extensions = listOf(safeMl, safeJa, unknown, age18, nsfw, installedSame, installedUpdate, unverifiedItem, safeMl),
-            profile = InstallerProfile.indiaSafe(),
+            profile = InstallerProfile.indiaSafe().copy(nsfwStrictMode = false),
             manualSelectedIdentities = setOf(safeJa.identity),
             manualDeselectedIdentities = setOf(installedUpdate.identity),
         )

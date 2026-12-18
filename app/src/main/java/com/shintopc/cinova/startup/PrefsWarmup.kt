@@ -39,6 +39,7 @@ object PrefsWarmup {
         "browser_check",          // BrowserCheck cached UA
         // R16 third StrictMode pass (device run 43683520404, api36), still read on main at start:
         "yu_nav",                 // NavPrefs
+        "yu_nav_style",           // NavBarStylePrefs
         "setup_guide",            // SetupGuide.shouldAutoShow
         "home_layout",            // HomeLayout.load
         "yt_topics",              // YtTopics.load

@@ -75,9 +75,14 @@ class SmartInstallerTest {
     @Test
     fun indiaSafeProfileDefaultsAndLanguageNormalization() {
         val indiaSafe = InstallerProfile.indiaSafe()
+        assertEquals("IN", indiaSafe.countryCode)
+        assertEquals(RegionalPriority.INDIA, indiaSafe.regionalPriority)
         assertEquals(listOf("ml", "en", "ta", "hi"), indiaSafe.preferredLanguages)
         assertTrue(indiaSafe.prioritizeIndianRegional)
+        assertEquals(SourceEcosystem.entries.toSet(), indiaSafe.ecosystems)
+        assertEquals(setOf("movies"), indiaSafe.categories)
         assertEquals(SafetyPolicy.STRICT_SAFE, indiaSafe.safetyPolicy)
+        assertTrue(indiaSafe.nsfwStrictMode)
 
         assertEquals("ml", SafetyClassifier.normalizeLanguage("Malayalam"))
         assertEquals("en", SafetyClassifier.normalizeLanguage("en-US"))

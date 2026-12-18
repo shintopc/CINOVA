@@ -384,7 +384,17 @@ private fun CategoryPage(
         ) {
             item("hero") { CategoryHero(look.icon, look.tint.legibleOnTheme(), c.title, c.summary, c.kana()) }
             when (c) {
-                Category.APPEARANCE -> item("c") { AppearanceSettingsCard() }
+                Category.APPEARANCE -> {
+                    item("c") { AppearanceSettingsCard() }
+                    item("nav_bar") {
+                        GroupLabel("Navigation Bar")
+                        SettingsCard {
+                            SettingsActionRow("Navigation Bar", "Style, rotating golden border, animations & live preview", "appearance_nav_bar") {
+                                onOpenCategory(Category.NAVIGATION)
+                            }
+                        }
+                    }
+                }
                 Category.PLAYER -> {
                     item("c") { VideoPlayerSettingsCard() }
                     // PC-1 (owner list 11): the player's buttons are set where the player is (was under Video quality).

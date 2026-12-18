@@ -30,8 +30,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.NetworkCell
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +56,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shintopc.cinova.player.AudioQuality
 import com.shintopc.cinova.ui.components.AppMessages
+import com.shintopc.cinova.ui.components.MTBottomBar
+import com.shintopc.cinova.ui.navigation.NavAccentColor
+import com.shintopc.cinova.ui.navigation.NavAnimSpeed
+import com.shintopc.cinova.ui.navigation.NavBarStyle
+import com.shintopc.cinova.ui.navigation.NavBarStylePrefs
+import com.shintopc.cinova.ui.navigation.NavGlowIntensity
 import com.shintopc.cinova.ui.navigation.NavPrefs
 import com.shintopc.cinova.ui.navigation.bottomNavItems
 import com.shintopc.cinova.ui.navigation.Screen
@@ -71,19 +81,174 @@ import com.shintopc.cinova.ui.theme.TextTertiary
 @Composable
 fun NavigationBarSettingsCard() {
     val context = LocalContext.current
-    remember(context) { NavPrefs.init(context); 0 }
+    remember(context) {
+        NavPrefs.init(context)
+        NavBarStylePrefs.init(context)
+        0
+    }
     val cfg by NavPrefs.config.collectAsState()
+    val styleCfg by NavBarStylePrefs.config.collectAsState()
     val items = NavPrefs.barItems(cfg)
+    var previewRoute by remember(items) { mutableStateOf(items.firstOrNull()?.route ?: Screen.Home.route) }
+    var confirmReset by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Preview
+        // Live interactive preview using the actual MTBottomBar component
         SettingsCard {
-            Text("Preview", color = TextTertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Live Preview (tap tabs to test)", color = TextTertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
-            NavPreview(items.map { it.label to it.selectedIcon })
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF07070A))
+                    .padding(horizontal = 6.dp, vertical = 10.dp)
+                    .testTag("nav_settings_preview"),
+            ) {
+                MTBottomBar(
+                    currentRoute = previewRoute,
+                    onNavigateToRoute = { previewRoute = it },
+                    items = items,
+                    styleConfig = styleCfg,
+                    isPreview = true,
+                )
+            }
             Spacer(Modifier.height(8.dp))
-            Text("${items.size} of ${NavPrefs.MAX_ITEMS} · each with a short label; up to seven fit a thumb",
-                color = TextTertiary, fontSize = 12.sp, modifier = Modifier.testTag("nav_settings_count"))
+            Text(
+                "${items.size} of ${NavPrefs.MAX_ITEMS} · each with a short label; up to seven fit a thumb",
+                color = TextTertiary, fontSize = 12.sp, modifier = Modifier.testTag("nav_settings_count"),
+            )
+        }
+
+        GroupLabel("Navigation Bar Style")
+        SettingsCard {
+            SettingsToggleRow(
+                title = "Enable Custom Navigation",
+                subtitle = "Glassmorphism, rotating golden border and tab animations",
+                checked = styleCfg.customEnabled,
+                onCheckedChange = { on -> NavBarStylePrefs.update(context) { it.copy(customEnabled = on) } },
+                testTag = "nav_style_custom_toggle",
+            )
+            if (styleCfg.customEnabled) {
+                SettingsDivider()
+                Spacer(Modifier.height(8.dp))
+                Text("Style Preset", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavBarStyle.entries.forEach { preset ->
+                        SelectChip(
+                            label = preset.label,
+                            selected = styleCfg.style == preset,
+                            tag = "nav_style_preset_${preset.name.lowercase()}",
+                        ) { NavBarStylePrefs.update(context) { it.copy(style = preset) } }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(styleCfg.style.subtitle, color = TextTertiary, fontSize = 12.sp)
+            }
+        }
+
+        if (styleCfg.customEnabled) {
+            GroupLabel("Animation & Effects")
+            SettingsCard {
+                SettingsToggleRow(
+                    title = "Rotating Edge Glow",
+                    subtitle = "Continuous golden light travelling along the outer border",
+                    checked = styleCfg.rotatingEdgeGlow,
+                    onCheckedChange = { on -> NavBarStylePrefs.update(context) { it.copy(rotatingEdgeGlow = on) } },
+                    testTag = "nav_fx_rotating_border",
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    title = "Click Ripple Effect",
+                    subtitle = "Circular ripple wave when tapping a tab",
+                    checked = styleCfg.clickRipple,
+                    onCheckedChange = { on -> NavBarStylePrefs.update(context) { it.copy(clickRipple = on) } },
+                    testTag = "nav_fx_ripple",
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    title = "Icon Bounce",
+                    subtitle = "Subtle scale bounce when a tab is selected",
+                    checked = styleCfg.iconBounce,
+                    onCheckedChange = { on -> NavBarStylePrefs.update(context) { it.copy(iconBounce = on) } },
+                    testTag = "nav_fx_bounce",
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    title = "Active Tab Pulse Glow",
+                    subtitle = "Smooth breathing glow around the active highlight",
+                    checked = styleCfg.activePulseGlow,
+                    onCheckedChange = { on -> NavBarStylePrefs.update(context) { it.copy(activePulseGlow = on) } },
+                    testTag = "nav_fx_pulse",
+                )
+            }
+
+            GroupLabel("Colors, Glow & Speed")
+            SettingsCard {
+                Text("Active Accent Color (Outer border stays Golden)", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavAccentColor.entries.forEach { ac ->
+                        SelectChip(
+                            label = ac.label,
+                            selected = styleCfg.accentColor == ac,
+                            tag = "nav_accent_${ac.name.lowercase()}",
+                            leading = {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(ac.primary))
+                            },
+                        ) { NavBarStylePrefs.update(context) { it.copy(accentColor = ac) } }
+                    }
+                }
+                SettingsDivider()
+                Spacer(Modifier.height(8.dp))
+                Text("Glow Intensity", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavGlowIntensity.entries.forEach { gi ->
+                        SelectChip(
+                            label = gi.label,
+                            selected = styleCfg.glowIntensity == gi,
+                            tag = "nav_glow_${gi.name.lowercase()}",
+                        ) { NavBarStylePrefs.update(context) { it.copy(glowIntensity = gi) } }
+                    }
+                }
+                SettingsDivider()
+                Spacer(Modifier.height(8.dp))
+                Text("Animation Speed", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavAnimSpeed.entries.forEach { sp ->
+                        SelectChip(
+                            label = sp.label,
+                            selected = styleCfg.animationSpeed == sp,
+                            tag = "nav_speed_${sp.name.lowercase()}",
+                        ) { NavBarStylePrefs.update(context) { it.copy(animationSpeed = sp) } }
+                    }
+                }
+            }
+
+            GroupLabel("Navigation Bar Appearance")
+            SettingsCard {
+                NavSliderRow(
+                    title = "Corner radius",
+                    valueLabel = "${styleCfg.cornerRadiusDp.toInt()} dp",
+                    value = styleCfg.cornerRadiusDp,
+                    range = 16f..34f,
+                ) { v -> NavBarStylePrefs.update(context) { it.copy(cornerRadiusDp = v) } }
+                SettingsDivider()
+                NavSliderRow(
+                    title = "Glow strength",
+                    valueLabel = "${(styleCfg.glowStrength * 100).toInt()}%",
+                    value = styleCfg.glowStrength,
+                    range = 0.2f..1.0f,
+                ) { v -> NavBarStylePrefs.update(context) { it.copy(glowStrength = v) } }
+                SettingsDivider()
+                NavSliderRow(
+                    title = "Background opacity",
+                    valueLabel = "${(styleCfg.bgTransparency * 100).toInt()}%",
+                    value = styleCfg.bgTransparency,
+                    range = 0.25f..0.90f,
+                ) { v -> NavBarStylePrefs.update(context) { it.copy(bgTransparency = v) } }
+            }
         }
 
         GroupLabel("Tabs")
@@ -146,10 +311,54 @@ fun NavigationBarSettingsCard() {
             }
         }
         SettingsCard {
-            SettingsActionRow("Reset to default", "Home, Videos, Live and Torrents", "nav_settings_reset") {
-                NavPrefs.reset(context); AppMessages.success(context, "Navigation bar reset")
+            SettingsActionRow("Reset to default", "Glass Glow, Home, Videos, Live and Torrents", "nav_settings_reset") {
+                confirmReset = true
             }
         }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset Navigation Bar?") },
+            text = { Text("Restore Glass Glow, default animations, Red accent, Gold border, and default tabs (Home, Videos, Live, Torrents).") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        NavPrefs.reset(context)
+                        NavBarStylePrefs.reset(context)
+                        confirmReset = false
+                        AppMessages.success(context, "Navigation bar reset to defaults")
+                    },
+                ) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun NavSliderRow(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    val p = LocalMtPalette.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(valueLabel, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent),
+        )
     }
 }
 

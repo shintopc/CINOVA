@@ -603,7 +603,16 @@ fun MTPlayerApp(
     val onBarNavigate: (String) -> Unit = { route ->
         val shortcut = com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.of(route.removePrefix(com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX))
         when (if (route.startsWith(com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX)) shortcut else null) {
-            null -> navigateTop(route)
+            null -> {
+                if (route == Screen.Videos.route &&
+                    videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.LIVE &&
+                    com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE in navConfig.shortcuts
+                ) {
+                    openVideos(com.shintopc.cinova.ui.screens.online.VideoSource.ONLINE)
+                } else {
+                    navigateTop(route)
+                }
+            }
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE -> openVideos(com.shintopc.cinova.ui.screens.online.VideoSource.LIVE)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.DOWNLOADS -> navigateSub(Screen.Downloads.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.EXTENSIONS -> navigateSub(Screen.Extensions.route)
@@ -675,7 +684,13 @@ fun MTPlayerApp(
                     }
                 }
     }
-    val tabBottomBar: @Composable () -> Unit = { renderBottomBar(tabRoute) }
+    val liveBarRoute = com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX + com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE.id
+    val activeTabBarRoute = if (
+        tabRoute == Screen.Videos.route &&
+        videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.LIVE &&
+        com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE in navConfig.shortcuts
+    ) liveBarRoute else tabRoute
+    val tabBottomBar: @Composable () -> Unit = { renderBottomBar(activeTabBarRoute) }
     Box(modifier = Modifier.fillMaxSize().pageBackground()) {
         // GATE-1-RENDER: first-use GPU programs compile in idle frames, drawn under every page.
         com.shintopc.cinova.ui.components.ShaderPrewarmHost(remember { com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SHADER_PREWARM) })
@@ -1050,7 +1065,7 @@ fun MTPlayerApp(
                             }
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railPad).onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabBottomH) tabBottomH = h } }) { tabBottomBar() }
                             if (tvLayout) com.shintopc.cinova.ui.tv.TvNavRail(
-                                currentRoute = tabRoute,
+                                currentRoute = activeTabBarRoute,
                                 selectedFocus = railFocus,
                                 items = barItems,
                                 onNavigate = onBarNavigate,

@@ -6,6 +6,7 @@
 package com.shintopc.cinova.ui.screens.stream
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -70,7 +72,6 @@ import com.shintopc.cinova.ui.theme.TextTertiary
 /** A labelled header button with a 48 dp target; [active] marks a filter in use. */
 @Composable
 internal fun LiveHeaderButton(text: String, icon: ImageVector, tag: String, onClick: () -> Unit, active: Boolean = false, description: String = text) {
-    val pal = LocalMtPalette.current
     Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
@@ -79,14 +80,16 @@ internal fun LiveHeaderButton(text: String, icon: ImageVector, tag: String, onCl
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (active) pal.accent.copy(alpha = 0.16f) else GlassFill)
+            Modifier.clip(RoundedCornerShape(50))
+                .background(if (active) LiveTvTheme.goldChipTint else LiveTvTheme.cardSurface)
+                .border(1.dp, if (active) LiveTvTheme.gold else LiveTvTheme.goldBorderSubtle, RoundedCornerShape(50))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, tint = if (active) pal.accent else TextPrimary, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = if (active) LiveTvTheme.gold else TextPrimary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text, color = if (active) pal.accent else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                text, color = if (active) LiveTvTheme.gold else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp),
             )
         }
@@ -96,19 +99,28 @@ internal fun LiveHeaderButton(text: String, icon: ImageVector, tag: String, onCl
 /** A small chip with a 48 dp target (pinned playlists and categories). */
 @Composable
 private fun LiveChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    val pal = LocalMtPalette.current
+    val shape = RoundedCornerShape(50)
     Box(
-        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
+        Modifier.heightIn(min = 48.dp).clip(shape)
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label + if (selected) ", selected" else "" }
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
+        val pillModifier = if (selected) {
+            Modifier.widthIn(max = 200.dp).clip(shape).background(LiveTvTheme.goldGradient)
+        } else {
+            Modifier.widthIn(max = 200.dp).clip(shape).background(LiveTvTheme.cardSurface)
+                .border(1.dp, LiveTvTheme.goldBorderSubtle, shape)
+        }
         Text(
-            label, color = if (selected) pal.background else TextSecondary, fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 200.dp).clip(RoundedCornerShape(50))
-                .background(if (selected) TextPrimary else TextPrimary.copy(alpha = 0.08f)).padding(horizontal = 14.dp, vertical = 7.dp),
+            label,
+            color = if (selected) LiveTvTheme.onGold else TextSecondary,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = pillModifier.padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
 }
@@ -151,6 +163,8 @@ internal fun LazyListScope.liveFeedItems(
                 Modifier.fillMaxWidth().padding(top = 10.dp).semantics(mergeDescendants = true) { heading() }.testTag("live_cat_h_${r.name}"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(LiveTvTheme.goldGradient))
+                Spacer(Modifier.width(8.dp))
                 Text(r.name, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp))
                 Text("${r.count}", color = TextTertiary, fontSize = 12.sp, maxLines = 1)
@@ -224,7 +238,6 @@ internal fun PlaylistsSectionLabel(text: String, tag: String) {
 internal fun LiveIconButton(
     icon: ImageVector, description: String, tag: String, onClick: () -> Unit, active: Boolean = false, label: String? = null,
 ) {
-    val pal = LocalMtPalette.current
     Row(
         Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(50))
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
@@ -233,14 +246,16 @@ internal fun LiveIconButton(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (active) pal.accent.copy(alpha = 0.16f) else GlassFill)
+            Modifier.clip(RoundedCornerShape(50))
+                .background(if (active) LiveTvTheme.goldChipTint else LiveTvTheme.cardSurface)
+                .border(1.dp, if (active) LiveTvTheme.gold else LiveTvTheme.goldBorderSubtle, RoundedCornerShape(50))
                 .padding(horizontal = if (label != null) 12.dp else 9.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, tint = if (active) pal.accent else TextPrimary, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = if (active) LiveTvTheme.gold else TextPrimary, modifier = Modifier.size(18.dp))
             if (label != null) {
                 Spacer(Modifier.width(6.dp))
-                Text(label, color = if (active) pal.accent else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
+                Text(label, color = if (active) LiveTvTheme.gold else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
             }
         }
     }
@@ -269,8 +284,12 @@ internal fun LiveSearchBox(query: String, onQuery: (String) -> Unit, matches: In
 /** No channel matched: say what was searched and offer the ways out (never a blank page). */
 @Composable
 internal fun LiveSearchEmpty(query: String, scoped: String?, onClear: () -> Unit, onWiden: (() -> Unit)?) {
-    val pal = LocalMtPalette.current
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(GlassFill).padding(16.dp).testTag("live_search_empty")) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(LiveTvTheme.cardSurface)
+            .border(1.dp, LiveTvTheme.goldBorder, RoundedCornerShape(16.dp))
+            .padding(16.dp).testTag("live_search_empty"),
+    ) {
         Text("No channel called \"${query.trim()}\"", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             if (scoped != null) "Only $scoped is searched now. Search every channel, or check the spelling." else "Check the spelling, or try fewer words (for example \"sports\").",
@@ -278,11 +297,11 @@ internal fun LiveSearchEmpty(query: String, scoped: String?, onClear: () -> Unit
         )
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onWiden != null) Text(
-                "Search every channel", color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                "Search every channel", color = LiveTvTheme.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onWiden).padding(horizontal = 8.dp, vertical = 14.dp).testTag("live_search_widen"),
             )
             Text(
-                "Clear search", color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                "Clear search", color = LiveTvTheme.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onClear).padding(horizontal = 8.dp, vertical = 14.dp).testTag("live_search_clear"),
             )
         }

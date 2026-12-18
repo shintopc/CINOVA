@@ -33,9 +33,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,8 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.shintopc.cinova.stream.StreamRequest
-import com.shintopc.cinova.ui.theme.GlassFill
-import com.shintopc.cinova.ui.theme.LocalMtPalette
+import com.shintopc.cinova.ui.theme.BrandAmber
+import com.shintopc.cinova.ui.theme.BrandGold
+import com.shintopc.cinova.ui.theme.MtPalette
+import com.shintopc.cinova.ui.theme.SparkCyan
 import com.shintopc.cinova.ui.theme.TextPrimary
 import com.shintopc.cinova.ui.theme.TextSecondary
 import com.shintopc.cinova.ui.theme.TextTertiary
@@ -90,7 +97,51 @@ internal fun liveHue(name: String): Color {
     return Color(hues[(name.hashCode() and 0x7fffffff) % hues.size])
 }
 
-/** One channel: logo on a glass tile (logos are fitted, never cropped), a live dot and the name. */
+/** Scoped pure Gold & Black theme tokens for Live TV (soft gold top glow, gold borders, high-contrast text). */
+internal object LiveTvTheme {
+    val bgTop = Color(0xFF261C0A)
+    val bgMid = Color(0xFF0C0A07)
+    val bgBottom = Color(0xFF050507)
+    val cardSurface = Color(0xFF14110C)
+    val gold = BrandGold
+    val amber = BrandAmber
+    val goldBright = SparkCyan
+    val goldBorder = BrandGold.copy(alpha = 0.24f)
+    val goldBorderSubtle = BrandGold.copy(alpha = 0.14f)
+    val goldChipTint = BrandGold.copy(alpha = 0.18f)
+    val textPrimary = Color(0xFFFAF5EA)
+    val textSecondary = Color(0xFFD6CEBE)
+    val textMuted = Color(0xFFB5AC99)
+    val onGold = Color(0xFF120D05)
+    val backdropBrush = Brush.verticalGradient(listOf(bgTop, bgMid, bgBottom))
+    val goldGradient = Brush.horizontalGradient(listOf(gold, amber))
+
+    fun palette(base: MtPalette): MtPalette = base.copy(
+        isDark = true,
+        accent = gold,
+        accentBright = goldBright,
+        accent2 = amber,
+        onAccent = onGold,
+        background = bgBottom,
+        surface = Color(0xFF120F0A),
+        surfaceContainer = Color(0xFF0E0C08),
+        surfaceContainerHigh = Color(0xFF1B160E),
+        surfaceVariant = Color(0xFF261F14),
+        outline = Color(0xFF5C4823),
+        outlineVariant = Color(0xFF362A14),
+        textPrimary = textPrimary,
+        textSecondary = textSecondary,
+        textTertiary = textMuted,
+        bgTop = bgTop,
+        bgMid = bgMid,
+        bgBottom = bgBottom,
+        glass = cardSurface,
+        chipSelected = gold,
+        onChipSelected = onGold,
+    )
+}
+
+/** One channel: logo on a dark gold-bordered tile (logos are fitted, never cropped), a gold live dot and the name. */
 @Composable
 internal fun LiveChannelTile(
     ch: StreamRequest,
@@ -100,29 +151,41 @@ internal fun LiveChannelTile(
     isFavorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val borderColor = if (focused) LiveTvTheme.goldBright else LiveTvTheme.goldBorder
+    val borderWidth = if (focused) 1.5.dp else 1.dp
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Play ${ch.displayTitle}", onClick = onClick)
+        modifier.clip(RoundedCornerShape(16.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClickLabel = "Play ${ch.displayTitle}", onClick = onClick)
             .padding(bottom = 6.dp).testTag(tag).feedCard("live", ch.url),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(RoundedCornerShape(16.dp)).background(GlassFill)
-                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp)),
+            Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(RoundedCornerShape(16.dp))
+                .background(LiveTvTheme.cardSurface)
+                .border(borderWidth, borderColor, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                ch.displayTitle.trim().take(2).uppercase(), color = TextTertiary, fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1,
+                ch.displayTitle.trim().take(2).uppercase(),
+                color = LiveTvTheme.gold.copy(alpha = 0.78f),
+                fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1,
             )
             if (!ch.logoUrl.isNullOrBlank()) AsyncImage(
                 model = ch.logoUrl, contentDescription = null, contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
             )
             Row(
-                Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 5.dp, vertical = 1.dp),
+                Modifier.align(Alignment.TopStart).padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xCC0D0A05))
+                    .border(0.5.dp, LiveTvTheme.goldBorderSubtle, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFFFF4D5E)))
+                Box(Modifier.size(5.dp).clip(CircleShape).background(LiveTvTheme.gold))
                 Spacer(Modifier.width(3.dp))
-                Text("LIVE", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, lineHeight = 10.sp)
+                Text("LIVE", color = LiveTvTheme.textPrimary, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, lineHeight = 10.sp)
             }
             if (onToggleFavorite != null) {
                 Box(
@@ -131,7 +194,8 @@ internal fun LiveChannelTile(
                         .padding(6.dp)
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.50f))
+                        .background(Color(0xCC0D0A05))
+                        .border(0.5.dp, LiveTvTheme.goldBorderSubtle, CircleShape)
                         .clickable(
                             role = Role.Button,
                             onClickLabel = if (isFavorite) "Remove ${ch.displayTitle} from favourites" else "Add ${ch.displayTitle} to favourites",
@@ -143,7 +207,7 @@ internal fun LiveChannelTile(
                     Icon(
                         imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                         contentDescription = if (isFavorite) "Remove from favourites" else "Add to favourites",
-                        tint = if (isFavorite) Color(0xFFFFC845) else Color.White.copy(alpha = 0.8f),
+                        tint = if (isFavorite) LiveTvTheme.gold else LiveTvTheme.textPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -161,15 +225,16 @@ internal fun LiveChannelTile(
  */
 @Composable
 internal fun LiveRecentRow(recent: List<StreamRequest>, onPlay: (StreamRequest) -> Unit, onClear: () -> Unit) {
-    val pal = LocalMtPalette.current
     Column(Modifier.fillMaxWidth().testTag("live_recent_row")) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(LiveTvTheme.goldGradient))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text("Recently played", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1)
                 Text("${recent.size.coerceAtMost(MAX_RECENT_ROW)} channels", color = TextTertiary, fontSize = 11.sp, maxLines = 1)
             }
             Text(
-                "Clear", color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                "Clear", color = LiveTvTheme.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Clear recently played", onClick = onClear)
                     .padding(horizontal = 8.dp, vertical = 6.dp).testTag("live_recent_clear"),
             )
@@ -188,21 +253,27 @@ internal const val MAX_RECENT_ROW = 20
 @Composable
 internal fun LiveTileSkeleton(modifier: Modifier) {
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(RoundedCornerShape(16.dp)).background(GlassFill))
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(RoundedCornerShape(16.dp))
+                .background(LiveTvTheme.cardSurface)
+                .border(1.dp, LiveTvTheme.goldBorderSubtle, RoundedCornerShape(16.dp)),
+        )
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth(0.7f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(GlassFill))
+        Box(Modifier.fillMaxWidth(0.7f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(LiveTvTheme.cardSurface))
     }
 }
 
 @Composable
 internal fun LiveProblem(message: String, actionLabel: String = "Retry", onRetry: () -> Unit) {
-    val pal = LocalMtPalette.current
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(GlassFill).padding(horizontal = 14.dp, vertical = 10.dp).testTag("live_problem"),
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(LiveTvTheme.cardSurface)
+            .border(1.dp, LiveTvTheme.goldBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp).testTag("live_problem"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(message, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(actionLabel, color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onRetry).padding(horizontal = 12.dp, vertical = 10.dp))
+        Text(actionLabel, color = LiveTvTheme.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onRetry).padding(horizontal = 12.dp, vertical = 10.dp))
     }
 }
 

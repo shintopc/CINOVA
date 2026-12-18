@@ -32,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -747,10 +748,12 @@ fun StreamScreen(
                 item(key = "bottom_space") { Spacer(Modifier.height(96.dp)) }
             }
         }
-    } else
+    } else androidx.compose.runtime.CompositionLocalProvider(
+        com.shintopc.cinova.ui.theme.LocalMtPalette provides LiveTvTheme.palette(com.shintopc.cinova.ui.theme.LocalMtPalette.current),
+    ) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().testTag("stream_screen"),
+        modifier = Modifier.fillMaxSize().background(LiveTvTheme.backdropBrush).testTag("stream_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -805,6 +808,14 @@ fun StreamScreen(
         if (activePlaylists.isNotEmpty()) {
             item(key = "live_languages") {
                 val malayalamOn = liveLanguage.equals("Malayalam", ignoreCase = true)
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = LiveTvTheme.cardSurface,
+                    labelColor = LiveTvTheme.textSecondary,
+                    iconColor = LiveTvTheme.gold,
+                    selectedContainerColor = LiveTvTheme.gold,
+                    selectedLabelColor = LiveTvTheme.onGold,
+                    selectedLeadingIconColor = LiveTvTheme.onGold,
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -814,9 +825,12 @@ fun StreamScreen(
                         selected = liveLanguage == null,
                         onClick = { liveLanguage = null },
                         label = { Text("All languages", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SpotifyGreen,
-                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black,
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = liveLanguage == null,
+                            borderColor = LiveTvTheme.goldBorderSubtle,
+                            selectedBorderColor = LiveTvTheme.gold,
                         ),
                         modifier = Modifier.testTag("live_lang_all"),
                     )
@@ -824,9 +838,12 @@ fun StreamScreen(
                         selected = malayalamOn,
                         onClick = { liveLanguage = if (malayalamOn) null else "Malayalam" },
                         label = { Text("Malayalam", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SpotifyGreen,
-                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black,
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = malayalamOn,
+                            borderColor = LiveTvTheme.goldBorderSubtle,
+                            selectedBorderColor = LiveTvTheme.gold,
                         ),
                         modifier = Modifier.testTag("live_lang_malayalam"),
                     )
@@ -835,10 +852,12 @@ fun StreamScreen(
                         onClick = { liveFavoritesOnly = !liveFavoritesOnly },
                         leadingIcon = { Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         label = { Text("Favourites (${favoriteUrls.size})", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = com.shintopc.cinova.ui.theme.BrandGold,
-                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black,
-                            selectedLeadingIconColor = androidx.compose.ui.graphics.Color.Black,
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = liveFavoritesOnly,
+                            borderColor = LiveTvTheme.goldBorderSubtle,
+                            selectedBorderColor = LiveTvTheme.gold,
                         ),
                         modifier = Modifier.testTag("live_filter_favorites"),
                     )
@@ -898,7 +917,12 @@ fun StreamScreen(
                 }
             }
         } else item(key = "live_none") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(GlassFill).padding(18.dp).testTag("live_none")) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(LiveTvTheme.cardSurface)
+                    .border(1.dp, LiveTvTheme.goldBorder, RoundedCornerShape(20.dp))
+                    .padding(18.dp).testTag("live_none"),
+            ) {
                 Text(if (playlists.isEmpty()) "No playlists yet" else "All playlists are off", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
                     if (playlists.isEmpty()) "Get channels from the market, add a playlist URL or play a link." else "Turn a playlist on in Tools → Playlists to see its channels here.",
@@ -915,35 +939,42 @@ fun StreamScreen(
         item(key = "bottom_space") { Spacer(Modifier.height(96.dp)) }
     }
     }
+    }
 
-    if (toolsOpen) LiveToolsSheet(tools) { toolsOpen = false }
-    if (countryOpen) LiveCountrySheet(
-        liveCountries, countryKey, countryRecent, feed.size,
-        onPick = { c ->
-            if (countriesByCategory) liveGroup = c?.key else liveCountry = c?.key
-            if (c != null) com.shintopc.cinova.ui.feed.FeedScope.main.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveCountryRecent.add(app, c.key) } }
-            countryOpen = false
-        },
-        onDismiss = { countryOpen = false },
-    )
-    if (filterOpen) com.shintopc.cinova.ui.screens.online.SourceFilterSheet(
-        names = activePlaylists.map { it.id },
-        selected = liveSel,
-        status = { id ->
-            val l = loads[id]
-            when {
-                l == null || (l.loading && l.channels.isEmpty()) -> com.shintopc.cinova.ui.screens.online.SourceStatus.Loading
-                l.channels.isEmpty() && l.error != null -> com.shintopc.cinova.ui.screens.online.SourceStatus.Failed
-                else -> com.shintopc.cinova.ui.screens.online.SourceStatus.Ready(l.channels.size)
-            }
-        },
-        onPick = { liveSel = it; filterOpen = false },
-        onDismiss = { filterOpen = false },
-        pins = pinIds,
-        onTogglePin = { id -> if (!PinnedPlaylists.toggle(app, id)) toast("You can pin up to ${PinnedPlaylists.MAX} playlists") },
-        texts = com.shintopc.cinova.ui.screens.online.SourceFilterTexts.Playlists,
-        label = { id -> playlists.firstOrNull { it.id == id }?.name ?: id },
-    )
+    if (toolsOpen || countryOpen || filterOpen) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.shintopc.cinova.ui.theme.LocalMtPalette provides LiveTvTheme.palette(com.shintopc.cinova.ui.theme.LocalMtPalette.current),
+        ) {
+            if (toolsOpen) LiveToolsSheet(tools) { toolsOpen = false }
+            if (countryOpen) LiveCountrySheet(
+                liveCountries, countryKey, countryRecent, feed.size,
+                onPick = { c ->
+                    if (countriesByCategory) liveGroup = c?.key else liveCountry = c?.key
+                    if (c != null) com.shintopc.cinova.ui.feed.FeedScope.main.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveCountryRecent.add(app, c.key) } }
+                    countryOpen = false
+                },
+                onDismiss = { countryOpen = false },
+            )
+            if (filterOpen) com.shintopc.cinova.ui.screens.online.SourceFilterSheet(
+                names = activePlaylists.map { it.id },
+                selected = liveSel,
+                status = { id ->
+                    val l = loads[id]
+                    when {
+                        l == null || (l.loading && l.channels.isEmpty()) -> com.shintopc.cinova.ui.screens.online.SourceStatus.Loading
+                        l.channels.isEmpty() && l.error != null -> com.shintopc.cinova.ui.screens.online.SourceStatus.Failed
+                        else -> com.shintopc.cinova.ui.screens.online.SourceStatus.Ready(l.channels.size)
+                    }
+                },
+                onPick = { liveSel = it; filterOpen = false },
+                onDismiss = { filterOpen = false },
+                pins = pinIds,
+                onTogglePin = { id -> if (!PinnedPlaylists.toggle(app, id)) toast("You can pin up to ${PinnedPlaylists.MAX} playlists") },
+                texts = com.shintopc.cinova.ui.screens.online.SourceFilterTexts.Playlists,
+                label = { id -> playlists.firstOrNull { it.id == id }?.name ?: id },
+            )
+        }
+    }
 
     if (addingRemote || creatingLocal) {
         val remote = addingRemote

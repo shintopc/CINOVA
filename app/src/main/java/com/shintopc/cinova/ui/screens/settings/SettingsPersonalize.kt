@@ -146,7 +146,7 @@ fun NavigationBarSettingsCard() {
             }
         }
         SettingsCard {
-            SettingsActionRow("Reset to default", "Home, Music, Videos and Library", "nav_settings_reset") {
+            SettingsActionRow("Reset to default", "Home, Videos, Live and Torrents", "nav_settings_reset") {
                 NavPrefs.reset(context); AppMessages.success(context, "Navigation bar reset")
             }
         }

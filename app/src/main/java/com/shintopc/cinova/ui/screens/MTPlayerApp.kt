@@ -617,7 +617,11 @@ fun MTPlayerApp(
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.HEALTH -> navigateSub(Screen.SourceHealth.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.WATCH_TOGETHER -> navigateSub(Screen.WatchTogether.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.SETTINGS -> navigateSub(Screen.Settings.route)
-            com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TORRENT_HUB -> navigateSub(Screen.TorrentHub.route)
+            com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TORRENT_HUB -> {
+                if (navController.currentDestination?.route != Screen.TorrentHub.route) {
+                    navigateSub(Screen.TorrentHub.route)
+                }
+            }
             // OL-10: the newer pages.
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.PROFILES -> {
                 com.shintopc.cinova.ui.screens.settings.SettingsLaunch.request(com.shintopc.cinova.ui.screens.settings.SettingsCatalog.Category.PROFILES)
@@ -628,7 +632,7 @@ fun MTPlayerApp(
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TRACKING -> navigateSub(Screen.Tracking.route)
         }
     }
-    val tabBottomBar: @Composable () -> Unit = {
+    val renderBottomBar: @Composable (String) -> Unit = { activeRoute ->
                 run {
                     // One floating dock: the mini player joins the nav bar while music is playing.
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
@@ -662,15 +666,16 @@ fun MTPlayerApp(
                         )
 
                         if (!tvLayout) MTBottomBar(
-                            currentRoute = tabRoute,
+                            currentRoute = activeRoute,
                             items = barItems,
-                            onNavigateToRoute = onBarNavigate,
+                            onNavigateToRoute = { route -> if (route != activeRoute) onBarNavigate(route) },
                             joinedWithMiniPlayer = dockJoined,
                         )
                     }
                     }
                 }
     }
+    val tabBottomBar: @Composable () -> Unit = { renderBottomBar(tabRoute) }
     Box(modifier = Modifier.fillMaxSize().pageBackground()) {
         // GATE-1-RENDER: first-use GPU programs compile in idle frames, drawn under every page.
         com.shintopc.cinova.ui.components.ShaderPrewarmHost(remember { com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SHADER_PREWARM) })
@@ -1152,7 +1157,28 @@ fun MTPlayerApp(
                     }
                     page(subPad, Screen.TorrentHub.route) {
                         OpaquePage {
-                            com.shintopc.cinova.torrenthub.ui.TorrentHubScreen(onBack = popSub)
+                            val torrentRoute = com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX + com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TORRENT_HUB.id
+                            val railPad = if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp
+                            Box(Modifier.fillMaxSize()) {
+                                com.shintopc.cinova.torrenthub.ui.TorrentHubScreen(
+                                    onBack = popSub,
+                                    modifier = Modifier.padding(start = railPad, bottom = tabBottomH),
+                                )
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railPad)
+                                        .onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabBottomH) tabBottomH = h } },
+                                ) {
+                                    renderBottomBar(torrentRoute)
+                                }
+                                if (tvLayout) com.shintopc.cinova.ui.tv.TvNavRail(
+                                    currentRoute = torrentRoute,
+                                    selectedFocus = railFocus,
+                                    items = barItems,
+                                    onNavigate = onBarNavigate,
+                                    onSettings = { navigateSub(Screen.Settings.route) },
+                                    modifier = Modifier.align(Alignment.CenterStart),
+                                )
+                            }
                         }
                     }
                     page(subPad, Screen.AddSource.route) {

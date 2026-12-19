@@ -16,7 +16,7 @@ data class RepositoryRecord(
     val url: String,
     val name: String,
     val ecosystem: CinovaEcosystem,
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val addedAtMs: Long = System.currentTimeMillis(),
 ) {
     val key: String get() = sha256(url).take(12)
@@ -29,7 +29,7 @@ data class InstalledPluginRecord(
     val name: String,
     val version: String,
     val language: String? = null,
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val status: CinovaSourceStatus = CinovaSourceStatus.READY,
     val sha256Hashes: Map<String, String> = emptyMap(),
     val permissions: List<String> = listOf("network:public"),
@@ -93,7 +93,7 @@ class ScriptRepositoryManager(
                         url = url,
                         name = o.optString("name").ifBlank { url },
                         ecosystem = eco,
-                        enabled = o.optBoolean("enabled", true),
+                        enabled = o.optBoolean("enabled", false),
                         addedAtMs = o.optLong("addedAtMs", 0L),
                     )
                 }
@@ -120,7 +120,7 @@ class ScriptRepositoryManager(
                         name = o.optString("name").ifBlank { id },
                         version = o.optString("version").ifBlank { "1.0.0" },
                         language = o.optString("language").takeIf { it.isNotBlank() },
-                        enabled = o.optBoolean("enabled", true),
+                        enabled = o.optBoolean("enabled", false),
                         status = status,
                         sha256Hashes = hashes,
                         permissions = perms,

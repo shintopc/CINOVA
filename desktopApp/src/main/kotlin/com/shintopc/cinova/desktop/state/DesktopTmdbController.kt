@@ -23,6 +23,7 @@ class DesktopTmdbController(
     private val clientProvider: () -> TmdbDesktopClient = {
         TmdbDesktopClient(DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider())
     },
+    private val isEnabledProvider: () -> Boolean = { true },
 ) {
     companion object {
         private const val STORE = "tmdb_config"
@@ -116,8 +117,25 @@ class DesktopTmdbController(
         errorMessage = null
     }
 
+    fun clearFeeds() {
+        isLoaded = false
+        trendingMovies = emptyList()
+        trendingSeries = emptyList()
+        popularMovies = emptyList()
+        popularSeries = emptyList()
+        latestMovies = emptyList()
+        upcomingMovies = emptyList()
+        topRatedMovies = emptyList()
+        topRatedSeries = emptyList()
+        errorMessage = null
+    }
+
     fun loadHomeFeeds(force: Boolean = false) {
         refreshKeyStatus()
+        if (!isEnabledProvider()) {
+            clearFeeds()
+            return
+        }
         val key = currentApiKey()
         if (key.isEmpty()) return
         if (isLoaded && !force) return

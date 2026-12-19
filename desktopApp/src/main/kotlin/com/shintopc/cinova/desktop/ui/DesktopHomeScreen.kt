@@ -239,7 +239,34 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
             }
         }
 
-        if (!tmdb.hasApiKey) {
+        if (!state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.TMDB)) {
+            item("tmdb_disabled") {
+                GlassPanel(modifier = Modifier.fillMaxWidth(), elevated = true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "External Ecosystems Disabled by Default",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = CinovaColors.TextPrimary,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "TMDB Discovery and external ecosystems start disabled. Open Settings → About CINOVA, click Version 7 times to unlock Developer Options, and enable the ecosystems you want.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CinovaColors.TextSecondary,
+                            )
+                        }
+                        GlassButton(onClick = { state.navigate(DesktopRoute.SETTINGS) }, primary = true) {
+                            Text("Open Settings", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        } else if (!tmdb.hasApiKey) {
             item("tmdb_setup") {
                 GlassPanel(modifier = Modifier.fillMaxWidth(), elevated = true) {
                     Row(

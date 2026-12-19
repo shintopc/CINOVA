@@ -35,6 +35,8 @@ fun main() = application {
     val appState = remember {
         DesktopAppState().apply {
             uiPrefs.load()
+            ecosystemAccess.load()
+            ecosystemAccess.applyAllToOrchestrator(orchestrator)
             profiles.refresh()
             library.refresh()
             if (uiPrefs.defaultRoute != DesktopRoute.HOME) navigate(uiPrefs.defaultRoute)

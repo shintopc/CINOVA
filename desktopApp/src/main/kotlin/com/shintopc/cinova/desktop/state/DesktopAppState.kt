@@ -74,7 +74,22 @@ class DesktopAppState(
     val addons = DesktopAddonsController(onAddonsChanged = ::syncStremioSources)
     val smb = DesktopSmbController()
     val uiPrefs = DesktopUiPreferences()
-    val tmdb = DesktopTmdbController()
+    val ecosystemAccess: EcosystemAccessController = EcosystemAccessController(
+        onEcosystemChanged = { id, enabled ->
+            id.cinovaEcosystem?.let { eco ->
+                orchestrator.setEcosystemEnabled(eco, enabled)
+            }
+            if (!enabled) {
+                orchestrator.clearCache()
+                if (id == EcosystemId.TMDB) tmdb.clearFeeds()
+            } else if (id == EcosystemId.TMDB) {
+                tmdb.loadHomeFeeds(force = true)
+            }
+        },
+    )
+    val tmdb: DesktopTmdbController = DesktopTmdbController(
+        isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.TMDB) },
+    )
     val library = DesktopLibraryController()
     val downloads: CinovaDownloadManager? by lazy {
         if (!DesktopStorage.isInitialized()) return@lazy null
@@ -96,6 +111,7 @@ class DesktopAppState(
     private var previousRoute: DesktopRoute = DesktopRoute.HOME
 
     init {
+        ecosystemAccess.applyAllToOrchestrator(orchestrator)
         playback.onProgressTick = { meta, pos, dur, force ->
             library.recordProgress(meta, pos, dur, force)
         }

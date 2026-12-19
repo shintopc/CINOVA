@@ -55,6 +55,7 @@ import java.net.URI
 
 @Composable
 fun DesktopTorrentsScreen(state: DesktopAppState) {
+    val torrentEnabled = state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.TORRENT)
     val engine = state.torrentEngine
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -69,6 +70,13 @@ fun DesktopTorrentsScreen(state: DesktopAppState) {
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (!torrentEnabled) {
+            Text(
+                text = "Torrent Providers are disabled. Enable them in Settings → Developer Options → Ecosystem & Extension Control.",
+                color = CinovaColors.OrangeSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -102,7 +110,7 @@ fun DesktopTorrentsScreen(state: DesktopAppState) {
                         searching = false
                     }
                 },
-                enabled = query.isNotBlank(),
+                enabled = torrentEnabled && query.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CinovaColors.OrangePrimary,
                     contentColor = Color(0xFF0C0D10),

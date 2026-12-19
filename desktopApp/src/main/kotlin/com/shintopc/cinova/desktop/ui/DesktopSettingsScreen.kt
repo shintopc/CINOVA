@@ -52,6 +52,7 @@ import com.shintopc.cinova.desktop.navigation.DesktopRoute
 import com.shintopc.cinova.desktop.player.MpvConfiguration
 import com.shintopc.cinova.desktop.security.WindowsDpapiSecretBox
 import com.shintopc.cinova.desktop.state.DesktopAppState
+import com.shintopc.cinova.desktop.state.EcosystemId
 import com.shintopc.cinova.desktop.storage.DesktopStorage
 import com.shintopc.cinova.desktop.storage.WindowsAppPaths
 import com.shintopc.cinova.desktop.theme.CinovaColors
@@ -95,7 +96,13 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                     color = CinovaColors.TextTertiary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
-                SettingsCategory.entries.forEach { cat ->
+                val visibleCategories = SettingsCategory.entries.filter {
+                    it != SettingsCategory.DEVELOPER || state.ecosystemAccess.developerOptionsUnlocked
+                }
+                if (selectedCategory == SettingsCategory.DEVELOPER && !state.ecosystemAccess.developerOptionsUnlocked) {
+                    selectedCategory = SettingsCategory.GENERAL
+                }
+                visibleCategories.forEach { cat ->
                     val active = cat == selectedCategory
                     Row(
                         modifier = Modifier
@@ -370,6 +377,72 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                 }
 
                 SettingsCategory.DEVELOPER -> {
+                    item("dev_mode_header") {
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Developer Options", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                    Text(
+                                        "Enabled: ${state.ecosystemAccess.enabledCount()} · Disabled: ${state.ecosystemAccess.disabledCount()} (all ecosystems default to DISABLED)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CinovaColors.TextSecondary,
+                                    )
+                                }
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = {
+                                        state.ecosystemAccess.disableDeveloperOptions()
+                                        selectedCategory = SettingsCategory.ABOUT
+                                    },
+                                ) { Text("Disable Developer Options") }
+                            }
+                        }
+                    }
+                    item("ecosystem_access_control") {
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Ecosystem & Extension Control", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                Text(
+                                    "No external ecosystem exposes content until explicitly enabled here. Disabling keeps credentials, configs, and downloaded media intact.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CinovaColors.TextSecondary,
+                                )
+                                EcosystemId.entries.forEach { ecoId ->
+                                    val enabled = state.ecosystemAccess.isEnabled(ecoId)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(CinovaColors.SurfaceElevated)
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = ecoId.displayName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = CinovaColors.TextPrimary,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = "${if (enabled) "ENABLED" else "DISABLED"} · ${ecoId.description}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (enabled) CinovaColors.OrangeSecondary else CinovaColors.TextTertiary,
+                                            )
+                                        }
+                                        Switch(
+                                            checked = enabled,
+                                            onCheckedChange = { state.ecosystemAccess.setEnabled(ecoId, it) },
+                                            colors = SwitchDefaults.colors(checkedThumbColor = CinovaColors.OrangePrimary),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item("js_runtime") {
                         val diag = state.jsRuntime.diagnostics()
                         SettingsCard(
@@ -533,11 +606,31 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
 
                 SettingsCategory.ABOUT -> {
                     item("about") {
-                        SettingsCard(
-                            title = "CINOVA Windows Desktop",
-                            detail = "Version 1.0.0 · Built with Kotlin, Compose Multiplatform Desktop, Shared Core & libmpv.\n" +
-                                "Licensed under GNU GPL v3.0 · Developed by Shinto PC.",
-                        )
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("CINOVA Windows Desktop", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                Text(
+                                    text = "Version 1.0.0 (build 2026.12)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CinovaColors.OrangeSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            val unlocked = state.ecosystemAccess.registerVersionTap()
+                                            if (unlocked) selectedCategory = SettingsCategory.DEVELOPER
+                                        }
+                                        .padding(vertical = 2.dp),
+                                )
+                                Text(
+                                    text = "Built with Kotlin, Compose Multiplatform Desktop, Shared Core & libmpv.\nLicensed under GNU GPL v3.0 · Developed by Shinto PC.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CinovaColors.TextSecondary,
+                                )
+                                state.ecosystemAccess.unlockMessage?.let { msg ->
+                                    Text(msg, style = MaterialTheme.typography.labelSmall, color = CinovaColors.OrangeSecondary)
+                                }
+                            }
+                        }
                     }
                 }
             }

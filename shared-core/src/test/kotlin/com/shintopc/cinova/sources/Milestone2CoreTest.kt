@@ -58,6 +58,14 @@ class Milestone2CoreTest {
         mgr.registerPlugin(badRec.copy(sha256Hashes = mapOf("scraper.js" to "0000")))
 
         val orch = CinovaSourceOrchestrator()
+        // Milestone 2.9: newly installed plugins must remain disabled by default.
+        val initialReport = InstalledPluginLoader(mgr, fakeRuntime).syncInto(orch)
+        assertEquals(0, initialReport.loadedIds.size)
+        assertEquals(0, orch.activeSources().size)
+
+        // Explicitly enable both to verify SHA-256 pass/fail behavior.
+        mgr.setPluginEnabled(goodRec.key, true)
+        mgr.setPluginEnabled(badRec.key, true)
         val report = InstalledPluginLoader(mgr, fakeRuntime).syncInto(orch)
         assertEquals(1, report.loadedIds.size)
         assertEquals(1, report.failed.size)

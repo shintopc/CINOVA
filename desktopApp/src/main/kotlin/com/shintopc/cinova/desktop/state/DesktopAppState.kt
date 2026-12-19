@@ -69,6 +69,13 @@ class DesktopAppState(
     val smb = DesktopSmbController()
     val uiPrefs = DesktopUiPreferences()
     val tmdb = DesktopTmdbController()
+    val library = DesktopLibraryController()
+
+    init {
+        playback.onProgressTick = { meta, pos, dur, force ->
+            library.recordProgress(meta, pos, dur, force)
+        }
+    }
 
     val torrentEngine: TorrentSearchEngine by lazy {
         val http = DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider()

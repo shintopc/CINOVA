@@ -18,6 +18,12 @@ data class PlaybackMetadata(
     val logoUrl: String? = null,
     val isLive: Boolean = false,
     val contentType: String = "Video",
+    val mediaApi: String? = null,
+    val mediaId: String? = null,
+    val episodeData: String? = null,
+    val episodeLabel: String? = null,
+    val isEpisode: Boolean = false,
+    val resumePositionMs: Long = 0L,
 )
 
 /** Shared state and controls for all desktop video sources; native details stay behind DesktopMediaPlayer. */
@@ -44,6 +50,18 @@ class DesktopPlaybackController {
 
     private var player: DesktopMediaPlayer? = null
     private var reconnectInProgress = false
+    private var resumeSeekApplied = false
+
+    /** Optional hook invoked periodically during playback and forced on pause/stop/ended/detach. */
+    var onProgressTick: ((metadata: PlaybackMetadata, positionMs: Long, durationMs: Long, force: Boolean) -> Unit)? = null
+
+    private fun emitProgress(force: Boolean) {
+        val meta = metadata ?: return
+        if (meta.isLive) return
+        val pos = snapshot.positionMs ?: return
+        val dur = snapshot.durationMs ?: 0L
+        if (pos > 0L) onProgressTick?.invoke(meta, pos, dur, force)
+    }
 
     fun attach(candidate: DesktopMediaPlayer) {
         if (player === candidate) return
@@ -57,8 +75,21 @@ class DesktopPlaybackController {
                 is PlaybackEvent.StateChanged -> {
                     state = event.state
                     if (event.state != PlaybackState.LOADING && event.state != PlaybackState.BUFFERING) reconnectInProgress = false
+                    if (event.state == PlaybackState.PLAYING && !resumeSeekApplied) {
+                        val target = metadata?.resumePositionMs ?: 0L
+                        if (target > 0L && metadata?.isLive == false && snapshot.seekable) {
+                            resumeSeekApplied = true
+                            candidate.seek(target)
+                        }
+                    }
+                    if (event.state in setOf(PlaybackState.PAUSED, PlaybackState.STOPPED, PlaybackState.ENDED)) {
+                        emitProgress(force = true)
+                    }
                 }
-                is PlaybackEvent.SnapshotChanged -> snapshot = event.snapshot
+                is PlaybackEvent.SnapshotChanged -> {
+                    snapshot = event.snapshot
+                    emitProgress(force = false)
+                }
                 is PlaybackEvent.Error -> { error = event.error; state = PlaybackState.ERROR; reconnectInProgress = false }
                 else -> Unit
             }
@@ -80,6 +111,7 @@ class DesktopPlaybackController {
         error = null
         subtitleDelayMs = 0L
         audioDelayMs = 0L
+        resumeSeekApplied = false
         if (changed) snapshot = PlaybackSnapshot()
         if (changed || state in setOf(PlaybackState.IDLE, PlaybackState.STOPPED, PlaybackState.ENDED, PlaybackState.ERROR)) {
             player?.let { engine ->
@@ -137,6 +169,7 @@ class DesktopPlaybackController {
 
     fun detach(candidate: DesktopMediaPlayer) {
         if (player !== candidate) return
+        emitProgress(force = true)
         player = null
         isAttached = false
         reconnectInProgress = false

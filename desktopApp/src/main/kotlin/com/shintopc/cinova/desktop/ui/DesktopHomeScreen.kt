@@ -81,6 +81,12 @@ fun DesktopContentHost(
         if (!fullscreen) state.selectedItem?.let { item ->
             SelectedItemBanner(
                 item = item,
+                inWatchlist = state.library.isInWatchlist(item),
+                onToggleWatchlist = { state.library.toggleWatchlist(item) },
+                onFindStreams = {
+                    state.updateSearch(item.title)
+                    state.navigate(DesktopRoute.SEARCH)
+                },
                 onOpenPlayer = { state.navigate(DesktopRoute.PLAYER) },
                 onClose = { state.selectItem(null) },
             )
@@ -124,6 +130,7 @@ fun DesktopContentHost(
                 DesktopRoute.ADDONS -> DesktopAddonsScreen(state)
                 DesktopRoute.SMB -> DesktopHomeServersScreen(state)
                 DesktopRoute.TORRENTS -> DesktopTorrentsScreen(state)
+                DesktopRoute.WATCHLIST -> DesktopWatchlistScreen(state)
             }
         }
     }
@@ -184,9 +191,12 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
     val spacing = if (state.uiPrefs.compactDensity) 18.dp else 24.dp
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        state.library.refresh()
         state.tmdb.loadHomeFeeds()
     }
 
+    val continueCards = with(state.library) { state.library.continueWatching.map { it.toDesktopCard() } }
+    val watchlistCards = with(state.library) { state.library.watchlist.map { it.toDesktopCard() } }
     val tmdb = state.tmdb
     val trendingMoviesCards = with(tmdb) { tmdb.trendingMovies.map { it.toDesktopCard() } }
     val trendingSeriesCards = with(tmdb) { tmdb.trendingSeries.map { it.toDesktopCard() } }
@@ -312,6 +322,16 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
             }
         }
 
+        if (continueCards.isNotEmpty()) {
+            item("continue_watching") {
+                ContentCarousel("Continue Watching", "Pick up where you left off", continueCards, state::selectItem, wideCards = true, animationsEnabled = animEnabled)
+            }
+        }
+        if (watchlistCards.isNotEmpty()) {
+            item("my_watchlist") {
+                ContentCarousel("My Watchlist", "Saved movies & series", watchlistCards, state::selectItem, animationsEnabled = animEnabled)
+            }
+        }
         if (trendingMoviesCards.isNotEmpty()) {
             item("trending_movies") {
                 ContentCarousel("Trending Movies", "Live from TMDB", trendingMoviesCards, state::selectItem, animationsEnabled = animEnabled)
@@ -406,6 +426,9 @@ private fun DesktopCatalogScreen(
 @Composable
 private fun SelectedItemBanner(
     item: DesktopMediaItem,
+    inWatchlist: Boolean,
+    onToggleWatchlist: () -> Unit,
+    onFindStreams: () -> Unit,
     onOpenPlayer: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -417,11 +440,11 @@ private fun SelectedItemBanner(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Selected: ${item.title} (${item.year})",
+                    text = "Selected: ${item.title}" + (if (item.year > 0) " (${item.year})" else ""),
                     style = MaterialTheme.typography.titleSmall,
                     color = CinovaColors.TextPrimary,
                 )
@@ -431,8 +454,18 @@ private fun SelectedItemBanner(
                     color = CinovaColors.TextSecondary,
                 )
             }
-            GlassButton(onClick = onOpenPlayer, primary = true) {
-                Text("Open Player", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
+            GlassButton(onClick = onToggleWatchlist) {
+                Text(
+                    text = if (inWatchlist) "In Watchlist" else "+ Watchlist",
+                    color = CinovaColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            GlassButton(onClick = onFindStreams, primary = true) {
+                Text("Find Streams", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
+            }
+            GlassButton(onClick = onOpenPlayer) {
+                Text("Player", color = CinovaColors.TextPrimary)
             }
             IconButton(onClick = onClose) {
                 Icon(Icons.Default.Close, contentDescription = "Close preview", tint = CinovaColors.TextSecondary)

@@ -14,6 +14,7 @@ import com.shintopc.cinova.sources.model.CinovaMedia
 import com.shintopc.cinova.sources.model.CinovaMediaType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -31,6 +32,7 @@ class DesktopTmdbController(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var loadJob: Job? = null
 
     var hasApiKey by mutableStateOf(false)
         private set
@@ -118,6 +120,9 @@ class DesktopTmdbController(
     }
 
     fun clearFeeds() {
+        loadJob?.cancel()
+        loadJob = null
+        isLoading = false
         isLoaded = false
         trendingMovies = emptyList()
         trendingSeries = emptyList()
@@ -138,8 +143,9 @@ class DesktopTmdbController(
         }
         val key = currentApiKey()
         if (key.isEmpty()) return
-        if (isLoaded && !force) return
-        scope.launch {
+        if (!force && (isLoaded || loadJob?.isActive == true)) return
+        loadJob?.cancel()
+        loadJob = scope.launch {
             isLoading = true
             errorMessage = null
             val client = clientProvider()
@@ -152,14 +158,28 @@ class DesktopTmdbController(
             val trm = async { client.topRatedMovies(key) }
             val trs = async { client.topRatedSeries(key) }
 
-            tm.await().onSuccess { trendingMovies = it }.onFailure { errorMessage = it.message }
-            ts.await().onSuccess { trendingSeries = it }
-            pm.await().onSuccess { popularMovies = it }
-            ps.await().onSuccess { popularSeries = it }
-            lm.await().onSuccess { latestMovies = it }
-            um.await().onSuccess { upcomingMovies = it }
-            trm.await().onSuccess { topRatedMovies = it }
-            trs.await().onSuccess { topRatedSeries = it }
+            val tmRes = tm.await()
+            val tsRes = ts.await()
+            val pmRes = pm.await()
+            val psRes = ps.await()
+            val lmRes = lm.await()
+            val umRes = um.await()
+            val trmRes = trm.await()
+            val trsRes = trs.await()
+
+            if (!isEnabledProvider()) {
+                isLoading = false
+                return@launch
+            }
+
+            tmRes.onSuccess { trendingMovies = it }.onFailure { errorMessage = it.message }
+            tsRes.onSuccess { trendingSeries = it }
+            pmRes.onSuccess { popularMovies = it }
+            psRes.onSuccess { popularSeries = it }
+            lmRes.onSuccess { latestMovies = it }
+            umRes.onSuccess { upcomingMovies = it }
+            trmRes.onSuccess { topRatedMovies = it }
+            trsRes.onSuccess { topRatedSeries = it }
             isLoaded = true
             isLoading = false
         }

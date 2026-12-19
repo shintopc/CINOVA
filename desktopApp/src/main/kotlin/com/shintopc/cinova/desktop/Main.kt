@@ -46,7 +46,10 @@ fun main() = application {
     var restorePlacement by remember { mutableStateOf(WindowPlacement.Floating) }
 
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = {
+            appState.shutdown()
+            exitApplication()
+        },
         title = "CINOVA",
         state = windowState,
         resizable = true,

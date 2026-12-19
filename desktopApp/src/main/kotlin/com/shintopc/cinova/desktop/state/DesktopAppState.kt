@@ -87,7 +87,14 @@ class DesktopAppState(
         isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.IPTV) },
     )
     val playback = DesktopPlaybackController()
-    val profiles = DesktopProfilesController()
+    val library = DesktopLibraryController()
+    val profiles = DesktopProfilesController(
+        onProfileSwitched = {
+            if (DesktopStorage.isInitialized()) DesktopStorage.reloadProfileStores()
+            library.refresh()
+            mediaDetails.dismissNextEpisodePrompt()
+        },
+    )
     val extractor = JvmExtractorEngine()
     val jsRuntime = GraalJsRuntimeEngine(extractorEngine = extractor, logger = DesktopStorage.logger)
     val orchestrator = CinovaSourceOrchestrator()
@@ -108,7 +115,6 @@ class DesktopAppState(
     val tmdb: DesktopTmdbController = DesktopTmdbController(
         isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.TMDB) },
     )
-    val library = DesktopLibraryController()
     val downloads: CinovaDownloadManager? by lazy {
         if (!DesktopStorage.isInitialized()) return@lazy null
         val root = java.io.File(DesktopStorage.paths.dataDir, "downloads")
@@ -294,6 +300,12 @@ class DesktopAppState(
         mediaDetails.cancelAllJobs()
         val dest = if (previousRoute == DesktopRoute.DETAILS) DesktopRoute.HOME else previousRoute
         currentRoute = dest
+    }
+
+    fun shutdown() {
+        mediaDetails.cancelAllJobs()
+        tmdb.clearFeeds()
+        runCatching { jsRuntime.shutdown() }
     }
 
     fun updateSearch(query: String) {

@@ -10,6 +10,8 @@ dependencies {
   compileOnly(libs.org.json)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.okhttp)
+  implementation(libs.smbj)
+  implementation(libs.nanohttpd)
 
   testImplementation(libs.junit)
   testImplementation(libs.org.json)

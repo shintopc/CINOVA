@@ -1,0 +1,115 @@
+package com.shintopc.cinova.desktop.state
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.shintopc.cinova.desktop.storage.DesktopStorage
+import com.shintopc.cinova.sources.smb.SmbEntry
+import com.shintopc.cinova.sources.smb.SmbShareClient
+import com.shintopc.cinova.sources.smb.SmbShareConfig
+import com.shintopc.cinova.sources.smb.SmbShareStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+@Stable
+class DesktopSmbController(
+    private val storeProvider: () -> SmbShareStore? = {
+        if (DesktopStorage.isInitialized()) SmbShareStore(DesktopStorage.paths, DesktopStorage.logger) else null
+    },
+    private val client: SmbShareClient = SmbShareClient(),
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    var shares by mutableStateOf<List<SmbShareConfig>>(emptyList())
+        private set
+    var selectedShare by mutableStateOf<SmbShareConfig?>(null)
+        private set
+    var currentPath by mutableStateOf("")
+        private set
+    var entries by mutableStateOf<List<SmbEntry>>(emptyList())
+        private set
+    var isLoading by mutableStateOf(false)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+    var statusMessage by mutableStateOf<String?>(null)
+        private set
+
+    fun loadInitial() {
+        shares = storeProvider()?.listShares().orEmpty()
+        if (selectedShare == null && shares.isNotEmpty()) {
+            openShare(shares.first())
+        }
+    }
+
+    fun addShare(name: String, url: String, username: String, password: String): Boolean {
+        val store = storeProvider() ?: return false
+        return runCatching {
+            val created = store.addShare(name, url, username, password)
+            shares = store.listShares()
+            errorMessage = null
+            statusMessage = "Added SMB share \"${created.name}\"."
+            openShare(created)
+            true
+        }.getOrElse { err ->
+            errorMessage = err.message ?: "Invalid SMB share URL."
+            false
+        }
+    }
+
+    fun removeShare(id: String) {
+        client.unregister(id)
+        shares = storeProvider()?.removeShare(id).orEmpty()
+        if (selectedShare?.id == id) {
+            selectedShare = shares.firstOrNull()
+            currentPath = ""
+            entries = emptyList()
+            selectedShare?.let(::openShare)
+        }
+    }
+
+    fun openShare(share: SmbShareConfig) {
+        selectedShare = share
+        browsePath(share, "")
+    }
+
+    fun openDirectory(entry: SmbEntry) {
+        val share = selectedShare ?: return
+        if (!entry.isDirectory) return
+        browsePath(share, entry.path)
+    }
+
+    fun navigateUp() {
+        val share = selectedShare ?: return
+        if (currentPath.isBlank()) return
+        val parent = currentPath.substringBeforeLast('/', "")
+        browsePath(share, parent)
+    }
+
+    fun refresh() {
+        val share = selectedShare ?: return
+        browsePath(share, currentPath)
+    }
+
+    fun streamUrlFor(entry: SmbEntry): String? {
+        val share = selectedShare ?: return null
+        return client.streamUrl(share, entry.path)
+    }
+
+    private fun browsePath(share: SmbShareConfig, path: String) {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            client.list(share, path).onSuccess { list ->
+                currentPath = path
+                entries = list
+            }.onFailure { err ->
+                errorMessage = err.message ?: "Failed to connect to ${share.url}."
+            }
+            isLoading = false
+        }
+    }
+}

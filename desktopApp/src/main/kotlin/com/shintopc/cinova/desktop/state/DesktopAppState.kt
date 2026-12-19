@@ -38,6 +38,7 @@ class DesktopAppState(
     val playback = DesktopPlaybackController()
     val profiles = DesktopProfilesController()
     val addons = DesktopAddonsController()
+    val smb = DesktopSmbController()
 
     val featured = DesktopMediaItem(
         id = "feat_1",

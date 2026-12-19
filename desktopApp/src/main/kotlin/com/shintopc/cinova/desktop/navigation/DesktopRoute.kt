@@ -2,6 +2,7 @@ package com.shintopc.cinova.desktop.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -27,4 +28,5 @@ enum class DesktopRoute(
     PLAYER("Player", "Play local video files & stream URLs via libmpv", Icons.Default.PlayCircle, "Ctrl+7"),
     PROFILES("Profiles", "Local profiles, content mode & PIN lock", Icons.Default.Person, "Ctrl+8"),
     ADDONS("Addons & Cast", "Stremio HTTP addons & DLNA Smart TV casting", Icons.Default.Extension, "Ctrl+9"),
+    SMB("SMB Shares", "Browse & stream network folders (smb://)", Icons.Default.FolderShared, "Ctrl+0"),
 }

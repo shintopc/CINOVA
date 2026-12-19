@@ -1,5 +1,11 @@
 package com.shintopc.cinova.desktop.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,12 +24,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,22 +36,25 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shintopc.cinova.desktop.components.CinematicHero
+import com.shintopc.cinova.desktop.components.ContentCarousel
+import com.shintopc.cinova.desktop.components.GlassButton
+import com.shintopc.cinova.desktop.components.GlassCard
+import com.shintopc.cinova.desktop.components.GlassPanel
 import com.shintopc.cinova.desktop.navigation.DesktopRoute
-import com.shintopc.cinova.desktop.player.MpvConfiguration
 import com.shintopc.cinova.desktop.state.DesktopAppState
 import com.shintopc.cinova.desktop.state.DesktopMediaItem
-import com.shintopc.cinova.desktop.storage.DesktopStorage
-import com.shintopc.cinova.desktop.storage.WindowsAppPaths
 import com.shintopc.cinova.desktop.theme.CinovaColors
-import java.io.File
+import com.shintopc.cinova.desktop.theme.CinovaMotion
+import java.time.LocalTime
 
 @Composable
 fun DesktopContentHost(
@@ -54,43 +62,68 @@ fun DesktopContentHost(
     modifier: Modifier = Modifier,
     fullscreen: Boolean = false,
 ) {
+    val compact = state.uiPrefs.compactDensity
+    val animEnabled = state.uiPrefs.animationsEnabled
+    val hPad = if (fullscreen) 0.dp else if (compact) 20.dp else 28.dp
+    val vPad = if (fullscreen) 0.dp else if (compact) 14.dp else 20.dp
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(CinovaColors.Background)
-            .padding(horizontal = if (fullscreen) 0.dp else 28.dp, vertical = if (fullscreen) 0.dp else 22.dp),
+            .padding(horizontal = hPad, vertical = vPad),
     ) {
         if (!fullscreen) {
             DesktopHeader(state)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
         }
 
         if (!fullscreen) state.selectedItem?.let { item ->
-            SelectedItemBanner(item = item, onClose = { state.selectItem(null) })
-            Spacer(Modifier.height(16.dp))
+            SelectedItemBanner(
+                item = item,
+                onOpenPlayer = { state.navigate(DesktopRoute.PLAYER) },
+                onClose = { state.selectItem(null) },
+            )
+            Spacer(Modifier.height(14.dp))
         }
 
-        when (state.currentRoute) {
-            DesktopRoute.HOME -> DesktopHomeScreen(state)
-            DesktopRoute.LIVE_TV -> DesktopLiveTvScreen(state)
-            DesktopRoute.MOVIES -> DesktopCatalogScreen(
-                title = "Trending Movies",
-                subtitle = "Curated sample films for desktop layout verification",
-                items = state.trendingMovies,
-                onItemClick = state::selectItem,
-            )
-            DesktopRoute.SERIES -> DesktopCatalogScreen(
-                title = "Popular Series",
-                subtitle = "Continuing episodes & shows",
-                items = state.popularSeries,
-                onItemClick = state::selectItem,
-            )
-            DesktopRoute.SEARCH -> DesktopSearchScreen(state)
-            DesktopRoute.SETTINGS -> DesktopSettingsScreen()
-            DesktopRoute.PLAYER -> DesktopPlayerScreen(state)
-            DesktopRoute.PROFILES -> DesktopProfilesScreen(state)
-            DesktopRoute.ADDONS -> DesktopAddonsScreen(state)
-            DesktopRoute.SMB -> DesktopSmbScreen(state)
+        AnimatedContent(
+            targetState = state.currentRoute,
+            transitionSpec = {
+                if (animEnabled) {
+                    fadeIn(tween(CinovaMotion.PageDurationMs, easing = CinovaMotion.StandardEasing)) togetherWith
+                        fadeOut(tween(140))
+                } else {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                }
+            },
+            label = "routeTransition",
+            modifier = Modifier.weight(1f),
+        ) { route ->
+            when (route) {
+                DesktopRoute.HOME -> DesktopHomeScreen(state)
+                DesktopRoute.LIVE_TV -> DesktopLiveTvScreen(state)
+                DesktopRoute.MOVIES -> DesktopCatalogScreen(
+                    title = "Trending Movies",
+                    subtitle = "Curated films & 4K releases",
+                    items = state.trendingMovies,
+                    animationsEnabled = animEnabled,
+                    onItemClick = state::selectItem,
+                )
+                DesktopRoute.SERIES -> DesktopCatalogScreen(
+                    title = "Popular Series",
+                    subtitle = "Continuing episodes & shows",
+                    items = state.popularSeries,
+                    animationsEnabled = animEnabled,
+                    onItemClick = state::selectItem,
+                )
+                DesktopRoute.SEARCH -> DesktopSearchScreen(state)
+                DesktopRoute.SETTINGS -> DesktopSettingsScreen(state)
+                DesktopRoute.PLAYER -> DesktopPlayerScreen(state)
+                DesktopRoute.PROFILES -> DesktopProfilesScreen(state)
+                DesktopRoute.ADDONS -> DesktopAddonsScreen(state)
+                DesktopRoute.SMB -> DesktopSmbScreen(state)
+            }
         }
     }
 }
@@ -113,13 +146,10 @@ private fun DesktopHeader(state: DesktopAppState) {
                 color = CinovaColors.TextSecondary,
             )
         }
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(CinovaColors.SurfaceElevated)
-                .border(1.dp, CinovaColors.OrangePrimary.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                .clickable { state.navigate(DesktopRoute.SEARCH) }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+        GlassCard(
+            onClick = { state.navigate(DesktopRoute.SEARCH) },
+            shape = RoundedCornerShape(10.dp),
+            accentHighlight = true,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -141,20 +171,31 @@ private fun DesktopHeader(state: DesktopAppState) {
 
 @Composable
 private fun DesktopHomeScreen(state: DesktopAppState) {
+    val greeting = remember {
+        val hour = LocalTime.now().hour
+        when {
+            hour < 12 -> "Good Morning, CINOVA"
+            hour < 17 -> "Good Afternoon, CINOVA"
+            else -> "Good Evening, CINOVA"
+        }
+    }
+    val animEnabled = state.uiPrefs.animationsEnabled
+    val spacing = if (state.uiPrefs.compactDensity) 18.dp else 24.dp
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         item("welcome") {
             Column {
                 Text(
-                    text = "Welcome back to CINOVA",
+                    text = greeting,
                     style = MaterialTheme.typography.headlineSmall,
                     color = CinovaColors.TextPrimary,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Native Windows 11 x64 Compose Desktop UI — Stage 2 foundation",
+                    text = "Welcome back to CINOVA",
                     style = MaterialTheme.typography.bodyMedium,
                     color = CinovaColors.TextSecondary,
                 )
@@ -162,36 +203,77 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
         }
 
         item("featured") {
-            FeaturedHeroCard(
+            CinematicHero(
                 item = state.featured,
-                onClick = { state.selectItem(state.featured) },
+                onWatchNow = { state.navigate(DesktopRoute.PLAYER) },
+                onMoreDetails = { state.selectItem(state.featured) },
+                animationsEnabled = animEnabled,
             )
         }
 
+        item("quick_launch") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                QuickLaunchCard(
+                    title = "Live TV",
+                    subtitle = "${state.liveTv.playlists.size} playlist(s)",
+                    icon = Icons.Default.LiveTv,
+                    onClick = { state.navigate(DesktopRoute.LIVE_TV) },
+                    modifier = Modifier.weight(1f),
+                )
+                QuickLaunchCard(
+                    title = "Player",
+                    subtitle = "Local & URL",
+                    icon = Icons.Default.PlayCircle,
+                    onClick = { state.navigate(DesktopRoute.PLAYER) },
+                    modifier = Modifier.weight(1f),
+                )
+                QuickLaunchCard(
+                    title = "Addons & Cast",
+                    subtitle = "Stremio · DLNA",
+                    icon = Icons.Default.Extension,
+                    onClick = { state.navigate(DesktopRoute.ADDONS) },
+                    modifier = Modifier.weight(1f),
+                )
+                QuickLaunchCard(
+                    title = "SMB Shares",
+                    subtitle = "LAN folders",
+                    icon = Icons.Default.FolderShared,
+                    onClick = { state.navigate(DesktopRoute.SMB) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
         item("continue") {
-            SectionHeader("Continue Watching", "Pick up where you left off")
-            Spacer(Modifier.height(12.dp))
-            ResponsiveContentGrid(
+            ContentCarousel(
+                title = "Continue Watching",
+                subtitle = "Pick up where you left off",
                 items = state.continueWatching,
                 wideCards = true,
+                animationsEnabled = animEnabled,
                 onItemClick = state::selectItem,
             )
         }
 
         item("trending_movies") {
-            SectionHeader("Trending Movies", "Most watched across desktop & mobile")
-            Spacer(Modifier.height(12.dp))
-            ResponsiveContentGrid(
+            ContentCarousel(
+                title = "Trending Movies",
+                subtitle = "Most watched across desktop & mobile",
                 items = state.trendingMovies,
+                animationsEnabled = animEnabled,
                 onItemClick = state::selectItem,
             )
         }
 
         item("popular_series") {
-            SectionHeader("Popular Series", "New episodes & binge picks")
-            Spacer(Modifier.height(12.dp))
-            ResponsiveContentGrid(
+            ContentCarousel(
+                title = "Popular Series",
+                subtitle = "New episodes & binge picks",
                 items = state.popularSeries,
+                animationsEnabled = animEnabled,
                 onItemClick = state::selectItem,
             )
         }
@@ -203,58 +285,30 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
 }
 
 @Composable
-private fun FeaturedHeroCard(
-    item: DesktopMediaItem,
+private fun QuickLaunchCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        CinovaColors.SurfaceElevated,
-                        item.accent.copy(alpha = 0.22f),
-                        CinovaColors.Surface,
-                    ),
-                ),
-            )
-            .border(1.dp, CinovaColors.OrangePrimary.copy(alpha = 0.4f), shape)
-            .clickable(onClick = onClick)
-            .padding(24.dp),
+    GlassCard(
+        modifier = modifier,
+        onClick = onClick,
     ) {
-        Column(Modifier.fillMaxWidth(0.72f)) {
-            Text(
-                text = "FEATURED · ${item.badge} · ★ ${item.rating}",
-                style = MaterialTheme.typography.labelMedium,
-                color = CinovaColors.OrangeSecondary,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.headlineLarge,
-                color = CinovaColors.TextPrimary,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = item.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = CinovaColors.TextSecondary,
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = onClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CinovaColors.OrangePrimary,
-                    contentColor = Color(0xFF0C0D10),
-                ),
-                shape = RoundedCornerShape(10.dp),
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CinovaColors.OrangePrimary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Preview Details", fontWeight = FontWeight.Bold)
+                Icon(icon, contentDescription = null, tint = CinovaColors.OrangeSecondary, modifier = Modifier.size(18.dp))
+            }
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = CinovaColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary, fontSize = 11.sp)
             }
         }
     }
@@ -265,6 +319,7 @@ private fun DesktopCatalogScreen(
     title: String,
     subtitle: String,
     items: List<DesktopMediaItem>,
+    animationsEnabled: Boolean,
     onItemClick: (DesktopMediaItem) -> Unit,
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -293,7 +348,7 @@ private fun DesktopSearchScreen(state: DesktopAppState) {
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = CinovaColors.OrangePrimary,
-                unfocusedBorderColor = CinovaColors.Border,
+                unfocusedBorderColor = CinovaColors.GlassBorder,
                 focusedTextColor = CinovaColors.TextPrimary,
                 unfocusedTextColor = CinovaColors.TextPrimary,
             ),
@@ -309,11 +364,13 @@ private fun DesktopSearchScreen(state: DesktopAppState) {
             }
             item("results_grid") {
                 if (matches.isEmpty()) {
-                    Text(
-                        text = "No matching sample titles.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = CinovaColors.TextSecondary,
-                    )
+                    GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "No matching titles found.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CinovaColors.TextSecondary,
+                        )
+                    }
                 } else {
                     ResponsiveContentGrid(items = matches, onItemClick = state::selectItem)
                 }
@@ -323,89 +380,39 @@ private fun DesktopSearchScreen(state: DesktopAppState) {
 }
 
 @Composable
-private fun DesktopSettingsScreen() {
-    val mpvConfig = MpvConfiguration()
-    val resolvedPaths = runCatching { DesktopStorage.paths }.getOrElse { WindowsAppPaths.resolve() }
-    val mpvPath = mpvConfig.libraryPath?.takeIf { it.isNotBlank() }
-        ?: File(resolvedPaths.dataDir, "native/win-x64/libmpv-2.dll").absolutePath
-    val mpvFound = File(mpvPath).isFile
-
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item("theme") {
-            SettingsInfoCard("Theme", "CINOVA Dark Charcoal (#0C0D10) & Orange (#FF7A00)")
-        }
-        item("window") {
-            SettingsInfoCard("Minimum Window Size", "1100 × 700 (Resizable · F / Esc for Fullscreen)")
-        }
-        item("storage") {
-            SettingsInfoCard(
-                "Data & Cache Storage",
-                "Data: ${resolvedPaths.dataDir.absolutePath}\nCache: ${resolvedPaths.cacheDir.absolutePath}",
-            )
-        }
-        item("player") {
-            SettingsInfoCard(
-                "Embedded Player (libmpv)",
-                "Status: ${if (mpvFound) "DLL found" else "DLL not found (configure -Dmpv.library.path or MPV_LIBRARY_PATH)"}\n" +
-                    "Path: $mpvPath\n" +
-                    "Video: ${mpvConfig.vo} (${mpvConfig.hwdec}) · Audio: ${mpvConfig.ao}",
-            )
-        }
-        item("shortcuts") {
-            SettingsInfoCard(
-                "Keyboard Shortcuts",
-                "Ctrl+1..0 switch tabs · Space play/pause · F fullscreen · M mute · Left/Right seek · Up/Down volume · Esc exit fullscreen/preview",
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsInfoCard(title: String, detail: String) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(CinovaColors.Surface)
-            .border(1.dp, CinovaColors.Border, shape)
-            .padding(16.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
-        Spacer(Modifier.height(4.dp))
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
-    }
-}
-
-@Composable
 private fun SelectedItemBanner(
     item: DesktopMediaItem,
+    onOpenPlayer: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(CinovaColors.SurfaceElevated)
-            .border(1.dp, CinovaColors.OrangePrimary.copy(alpha = 0.5f), shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    GlassPanel(
+        modifier = Modifier.fillMaxWidth(),
+        elevated = true,
+        borderColor = CinovaColors.OrangePrimary.copy(alpha = 0.5f),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "Selected: ${item.title} (${item.year})",
-                style = MaterialTheme.typography.titleSmall,
-                color = CinovaColors.TextPrimary,
-            )
-            Text(
-                text = "${item.category} · ${item.badge} · Playback engine arrives in Stage 4 (libmpv).",
-                style = MaterialTheme.typography.bodySmall,
-                color = CinovaColors.TextSecondary,
-            )
-        }
-        IconButton(onClick = onClose) {
-            Icon(Icons.Default.Close, contentDescription = "Close preview", tint = CinovaColors.TextSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Selected: ${item.title} (${item.year})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = CinovaColors.TextPrimary,
+                )
+                Text(
+                    text = "${item.category} · ${item.badge} · ★ ${item.rating}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CinovaColors.TextSecondary,
+                )
+            }
+            GlassButton(onClick = onOpenPlayer, primary = true) {
+                Text("Open Player", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Close preview", tint = CinovaColors.TextSecondary)
+            }
         }
     }
 }

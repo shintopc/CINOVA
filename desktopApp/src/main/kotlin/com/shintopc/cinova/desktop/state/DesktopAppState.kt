@@ -19,6 +19,7 @@ data class DesktopMediaItem(
     val accent: Color,
     val progress: Float? = null,
     val description: String = "",
+    val posterUrl: String? = null,
 )
 
 @Stable
@@ -39,6 +40,7 @@ class DesktopAppState(
     val profiles = DesktopProfilesController()
     val addons = DesktopAddonsController()
     val smb = DesktopSmbController()
+    val uiPrefs = DesktopUiPreferences()
 
     val featured = DesktopMediaItem(
         id = "feat_1",

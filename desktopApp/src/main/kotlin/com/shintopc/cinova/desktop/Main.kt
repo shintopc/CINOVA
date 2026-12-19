@@ -32,7 +32,13 @@ fun main() = application {
     DesktopStorage.init()
     DesktopNetwork.init()
     val windowState = rememberWindowState(width = 1280.dp, height = 800.dp)
-    val appState = remember { DesktopAppState() }
+    val appState = remember {
+        DesktopAppState().apply {
+            uiPrefs.load()
+            profiles.refresh()
+            if (uiPrefs.defaultRoute != DesktopRoute.HOME) navigate(uiPrefs.defaultRoute)
+        }
+    }
     var restorePlacement by remember { mutableStateOf(WindowPlacement.Floating) }
 
     Window(
@@ -91,9 +97,13 @@ fun main() = application {
         CinovaDesktopTheme {
             Row(Modifier.fillMaxSize()) {
                 if (!appState.playback.isFullscreen) DesktopSidebar(
-                        currentRoute = appState.currentRoute,
-                        onSelect = appState::navigate,
-                    )
+                    currentRoute = appState.currentRoute,
+                    onSelect = appState::navigate,
+                    collapsed = appState.uiPrefs.sidebarCollapsed,
+                    onToggleCollapsed = appState.uiPrefs::toggleSidebar,
+                    animationsEnabled = appState.uiPrefs.animationsEnabled,
+                    activeProfileName = appState.profiles.activeProfile?.name ?: "Me",
+                )
                 DesktopContentHost(
                     state = appState,
                     modifier = Modifier.weight(1f),

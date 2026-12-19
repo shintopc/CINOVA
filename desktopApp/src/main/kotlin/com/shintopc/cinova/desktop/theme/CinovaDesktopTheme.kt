@@ -1,6 +1,9 @@
 package com.shintopc.cinova.desktop.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -8,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object CinovaColors {
@@ -21,7 +25,29 @@ object CinovaColors {
     val TextPrimary = Color(0xFFF3F4F8)
     val TextSecondary = Color(0xFFA7ACB9)
     val TextTertiary = Color(0xFF6E7484)
+
+    // Lightweight translucent glass tokens (no expensive real-time blur required)
+    val GlassSurface = Color(0xCC13151B)
+    val GlassSurfaceElevated = Color(0xD91A1D25)
+    val GlassBorder = Color(0xFF2E3342)
+    val GlassHighlight = Color(0x14FFFFFF)
+    val OrangeGlow = Color(0x28FF7A00)
 }
+
+object CinovaMotion {
+    const val HoverDurationMs = 150
+    const val NavDurationMs = 220
+    const val PageDurationMs = 240
+    const val DialogDurationMs = 200
+    const val HeroDurationMs = 320
+    val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+}
+
+val CinovaShapes = Shapes(
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(18.dp),
+)
 
 private val CinovaDarkScheme = darkColorScheme(
     primary = CinovaColors.OrangePrimary,
@@ -89,6 +115,7 @@ fun CinovaDesktopTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = CinovaDarkScheme,
         typography = CinovaTypography,
+        shapes = CinovaShapes,
         content = content,
     )
 }

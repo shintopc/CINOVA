@@ -19,7 +19,10 @@ import com.shintopc.cinova.sources.repository.InstalledPluginLoader
 import com.shintopc.cinova.sources.repository.PluginLoadReport
 import com.shintopc.cinova.sources.repository.ScriptRepositoryManager
 import com.shintopc.cinova.sources.stremio.StremioCinovaSource
+import com.shintopc.cinova.sources.torrent.AnimeToshoTorrentProvider
 import com.shintopc.cinova.sources.torrent.NyaaTorrentProvider
+import com.shintopc.cinova.sources.torrent.SubsPleaseTorrentProvider
+import com.shintopc.cinova.sources.torrent.ThePirateBayTorrentProvider
 import com.shintopc.cinova.sources.torrent.TorrentSearchEngine
 import com.shintopc.cinova.sources.torrent.TorrentsCsvTorrentProvider
 import com.shintopc.cinova.sources.torrent.YtsTorrentProvider
@@ -65,6 +68,7 @@ class DesktopAppState(
     val addons = DesktopAddonsController(onAddonsChanged = ::syncStremioSources)
     val smb = DesktopSmbController()
     val uiPrefs = DesktopUiPreferences()
+    val tmdb = DesktopTmdbController()
 
     val torrentEngine: TorrentSearchEngine by lazy {
         val http = DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider()
@@ -73,6 +77,9 @@ class DesktopAppState(
                 YtsTorrentProvider(http),
                 TorrentsCsvTorrentProvider(http),
                 NyaaTorrentProvider(http),
+                ThePirateBayTorrentProvider(http),
+                AnimeToshoTorrentProvider(http),
+                SubsPleaseTorrentProvider(http),
             ),
         )
     }

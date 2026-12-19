@@ -12,7 +12,7 @@ import java.net.URLEncoder
 
 /**
  * Pure-JVM TMDB v3 discovery client. Never embeds an API key; callers must supply a user-configured
- * key or environment variable.
+ * key or environment variable. Never includes the API key in error messages.
  */
 class TmdbDesktopClient(
     private val httpClient: HttpClientProvider,
@@ -20,29 +20,55 @@ class TmdbDesktopClient(
     private val imageBase: String = "https://image.tmdb.org/t/p/w500",
     private val backdropBase: String = "https://image.tmdb.org/t/p/w1280",
 ) {
+    suspend fun validateKey(apiKey: String): Result<Unit> =
+        fetchList(apiKey, "/configuration", fallbackType = null, expectList = false).map { Unit }
+
     suspend fun trending(apiKey: String): Result<List<CinovaMedia>> =
         fetchList(apiKey, "/trending/all/week", fallbackType = null)
+
+    suspend fun trendingMovies(apiKey: String): Result<List<CinovaMedia>> =
+        fetchList(apiKey, "/trending/movie/week", fallbackType = CinovaMediaType.MOVIE)
+
+    suspend fun trendingSeries(apiKey: String): Result<List<CinovaMedia>> =
+        fetchList(apiKey, "/trending/tv/week", fallbackType = CinovaMediaType.SERIES)
+
+    suspend fun popularMovies(apiKey: String): Result<List<CinovaMedia>> =
+        fetchList(apiKey, "/movie/popular", fallbackType = CinovaMediaType.MOVIE)
 
     suspend fun latestMovies(apiKey: String): Result<List<CinovaMedia>> =
         fetchList(apiKey, "/movie/now_playing", fallbackType = CinovaMediaType.MOVIE)
 
+    suspend fun upcomingMovies(apiKey: String): Result<List<CinovaMedia>> =
+        fetchList(apiKey, "/movie/upcoming", fallbackType = CinovaMediaType.MOVIE)
+
+    suspend fun topRatedMovies(apiKey: String): Result<List<CinovaMedia>> =
+        fetchList(apiKey, "/movie/top_rated", fallbackType = CinovaMediaType.MOVIE)
+
     suspend fun popularSeries(apiKey: String): Result<List<CinovaMedia>> =
         fetchList(apiKey, "/tv/popular", fallbackType = CinovaMediaType.SERIES)
+
+    suspend fun topRatedSeries(apiKey: String): Result<List<CinovaMedia>> =
+        fetchList(apiKey, "/tv/top_rated", fallbackType = CinovaMediaType.SERIES)
 
     private suspend fun fetchList(
         apiKey: String,
         path: String,
         fallbackType: CinovaMediaType?,
+        expectList: Boolean = true,
     ): Result<List<CinovaMedia>> {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
-            return Result.failure(IllegalStateException("TMDB API key is not configured"))
+            return Result.failure(IllegalStateException("TMDB API key is not configured."))
         }
         val encoded = URLEncoder.encode(cleanKey, Charsets.UTF_8)
         val url = "${baseUrl.trimEnd('/')}$path?api_key=$encoded&language=en-US&page=1"
         return when (val res = httpClient.getText(url)) {
-            is NetworkResult.Failure -> Result.failure(IllegalStateException("TMDB request failed: ${res.error}"))
+            is NetworkResult.Failure -> {
+                val safeMsg = res.error.toString().replace(cleanKey, "***")
+                Result.failure(IllegalStateException("TMDB request failed: $safeMsg"))
+            }
             is NetworkResult.Success -> {
+                if (!expectList) return Result.success(emptyList())
                 val results = runCatching { JSONObject(res.value).optJSONArray("results") }.getOrNull()
                     ?: JSONArray()
                 Result.success(parseResults(results, fallbackType))

@@ -105,15 +105,15 @@ fun DesktopContentHost(
                 DesktopRoute.LIVE_TV -> DesktopLiveTvScreen(state)
                 DesktopRoute.MOVIES -> DesktopCatalogScreen(
                     title = "Trending Movies",
-                    subtitle = "Curated films & 4K releases",
-                    items = state.trendingMovies,
+                    subtitle = if (state.tmdb.hasApiKey) "Live from TMDB" else "Configure TMDB API key in Settings → General",
+                    items = with(state.tmdb) { (trendingMovies + popularMovies).distinctBy { it.id }.map { it.toDesktopCard() } },
                     animationsEnabled = animEnabled,
                     onItemClick = state::selectItem,
                 )
                 DesktopRoute.SERIES -> DesktopCatalogScreen(
                     title = "Popular Series",
-                    subtitle = "Continuing episodes & shows",
-                    items = state.popularSeries,
+                    subtitle = if (state.tmdb.hasApiKey) "Live from TMDB" else "Configure TMDB API key in Settings → General",
+                    items = with(state.tmdb) { (trendingSeries + popularSeries).distinctBy { it.id }.map { it.toDesktopCard() } },
                     animationsEnabled = animEnabled,
                     onItemClick = state::selectItem,
                 )
@@ -183,6 +183,21 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
     val animEnabled = state.uiPrefs.animationsEnabled
     val spacing = if (state.uiPrefs.compactDensity) 18.dp else 24.dp
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        state.tmdb.loadHomeFeeds()
+    }
+
+    val tmdb = state.tmdb
+    val trendingMoviesCards = with(tmdb) { tmdb.trendingMovies.map { it.toDesktopCard() } }
+    val trendingSeriesCards = with(tmdb) { tmdb.trendingSeries.map { it.toDesktopCard() } }
+    val popularMoviesCards = with(tmdb) { tmdb.popularMovies.map { it.toDesktopCard() } }
+    val popularSeriesCards = with(tmdb) { tmdb.popularSeries.map { it.toDesktopCard() } }
+    val latestMoviesCards = with(tmdb) { tmdb.latestMovies.map { it.toDesktopCard() } }
+    val upcomingMoviesCards = with(tmdb) { tmdb.upcomingMovies.map { it.toDesktopCard() } }
+    val topRatedMoviesCards = with(tmdb) { tmdb.topRatedMovies.map { it.toDesktopCard() } }
+    val topRatedSeriesCards = with(tmdb) { tmdb.topRatedSeries.map { it.toDesktopCard() } }
+    val heroCard = trendingMoviesCards.firstOrNull() ?: popularMoviesCards.firstOrNull()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -203,13 +218,62 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
             }
         }
 
-        item("featured") {
-            CinematicHero(
-                item = state.featured,
-                onWatchNow = { state.navigate(DesktopRoute.PLAYER) },
-                onMoreDetails = { state.selectItem(state.featured) },
-                animationsEnabled = animEnabled,
-            )
+        if (tmdb.isLoading) {
+            item("loading") {
+                androidx.compose.material3.LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = CinovaColors.OrangePrimary,
+                )
+            }
+        }
+
+        if (!tmdb.hasApiKey) {
+            item("tmdb_setup") {
+                GlassPanel(modifier = Modifier.fillMaxWidth(), elevated = true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Configure TMDB Discovery",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = CinovaColors.TextPrimary,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Add your TMDB v3 API key in Settings → General to load live Trending, Popular, Latest, Upcoming, and Top Rated movies & series.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CinovaColors.TextSecondary,
+                            )
+                        }
+                        GlassButton(onClick = { state.navigate(DesktopRoute.SETTINGS) }, primary = true) {
+                            Text("Open Settings", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        } else if (heroCard != null) {
+            item("featured") {
+                CinematicHero(
+                    item = heroCard,
+                    onWatchNow = {
+                        state.updateSearch(heroCard.title)
+                        state.navigate(DesktopRoute.SEARCH)
+                    },
+                    onMoreDetails = { state.selectItem(heroCard) },
+                    animationsEnabled = animEnabled,
+                )
+            }
+        }
+
+        tmdb.errorMessage?.let { err ->
+            item("tmdb_error") {
+                GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                    Text(err, color = androidx.compose.ui.graphics.Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
 
         item("quick_launch") {
@@ -233,14 +297,14 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
                 )
                 QuickLaunchCard(
                     title = "Addons & Cast",
-                    subtitle = "Stremio · DLNA",
+                    subtitle = "Stremio · DLNA · Repos",
                     icon = Icons.Default.Extension,
                     onClick = { state.navigate(DesktopRoute.ADDONS) },
                     modifier = Modifier.weight(1f),
                 )
                 QuickLaunchCard(
-                    title = "SMB Shares",
-                    subtitle = "LAN folders",
+                    title = "Home Servers",
+                    subtitle = "SMB · Jellyfin · Plex",
                     icon = Icons.Default.FolderShared,
                     onClick = { state.navigate(DesktopRoute.SMB) },
                     modifier = Modifier.weight(1f),
@@ -248,35 +312,45 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
             }
         }
 
-        item("continue") {
-            ContentCarousel(
-                title = "Continue Watching",
-                subtitle = "Pick up where you left off",
-                items = state.continueWatching,
-                wideCards = true,
-                animationsEnabled = animEnabled,
-                onItemClick = state::selectItem,
-            )
+        if (trendingMoviesCards.isNotEmpty()) {
+            item("trending_movies") {
+                ContentCarousel("Trending Movies", "Live from TMDB", trendingMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
         }
-
-        item("trending_movies") {
-            ContentCarousel(
-                title = "Trending Movies",
-                subtitle = "Most watched across desktop & mobile",
-                items = state.trendingMovies,
-                animationsEnabled = animEnabled,
-                onItemClick = state::selectItem,
-            )
+        if (trendingSeriesCards.isNotEmpty()) {
+            item("trending_series") {
+                ContentCarousel("Trending Series", "Live from TMDB", trendingSeriesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
         }
-
-        item("popular_series") {
-            ContentCarousel(
-                title = "Popular Series",
-                subtitle = "New episodes & binge picks",
-                items = state.popularSeries,
-                animationsEnabled = animEnabled,
-                onItemClick = state::selectItem,
-            )
+        if (latestMoviesCards.isNotEmpty()) {
+            item("latest_movies") {
+                ContentCarousel("Latest Movies", "Now playing in theaters", latestMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
+        }
+        if (upcomingMoviesCards.isNotEmpty()) {
+            item("upcoming_movies") {
+                ContentCarousel("Upcoming Movies", "Coming soon", upcomingMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
+        }
+        if (popularMoviesCards.isNotEmpty()) {
+            item("popular_movies") {
+                ContentCarousel("Popular Movies", "Audience favorites", popularMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
+        }
+        if (popularSeriesCards.isNotEmpty()) {
+            item("popular_series") {
+                ContentCarousel("Popular Series", "Live from TMDB", popularSeriesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
+        }
+        if (topRatedMoviesCards.isNotEmpty()) {
+            item("top_rated_movies") {
+                ContentCarousel("Top Rated Movies", "Highest rated", topRatedMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
+        }
+        if (topRatedSeriesCards.isNotEmpty()) {
+            item("top_rated_series") {
+                ContentCarousel("Top Rated Series", "Highest rated", topRatedSeriesCards, state::selectItem, animationsEnabled = animEnabled)
+            }
         }
 
         item("bottom_spacer") {

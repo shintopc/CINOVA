@@ -62,6 +62,7 @@ fun DesktopTorrentsScreen(state: DesktopAppState) {
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var searching by remember { mutableStateOf(false) }
+    var sortBySeeders by remember { mutableStateOf(true) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
 
     Column(
@@ -114,8 +115,22 @@ fun DesktopTorrentsScreen(state: DesktopAppState) {
             }
         }
 
-        // Provider enable/disable chips
+        // Sort & provider enable/disable chips
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item("sort_seeders") {
+                FilterChip(
+                    selected = sortBySeeders,
+                    onClick = { sortBySeeders = true },
+                    label = { Text("Sort: Seeders") },
+                )
+            }
+            item("sort_title") {
+                FilterChip(
+                    selected = !sortBySeeders,
+                    onClick = { sortBySeeders = false },
+                    label = { Text("Sort: Title") },
+                )
+            }
             items(engine.allProviders(), key = { it.id }) { p ->
                 var enabled by remember(p.id) { mutableStateOf(engine.isEnabled(p.id)) }
                 FilterChip(
@@ -148,11 +163,12 @@ fun DesktopTorrentsScreen(state: DesktopAppState) {
             )
         }
 
+        val displayed = if (sortBySeeders) results.sortedByDescending { it.seeders } else results.sortedBy { it.title.lowercase() }
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(results, key = { "${it.providerId}:${it.infoHash}:${it.title}" }) { item ->
+            items(displayed, key = { "${it.providerId}:${it.infoHash}:${it.title}" }) { item ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

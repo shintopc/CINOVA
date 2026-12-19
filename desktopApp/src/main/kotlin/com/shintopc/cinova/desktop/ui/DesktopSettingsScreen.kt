@@ -142,6 +142,44 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                             detail = "1100 × 700 (Resizable · Press F for Fullscreen, Esc to exit)",
                         )
                     }
+                    item("tmdb_config") {
+                        var apiKeyInput by remember { mutableStateOf("") }
+                        var showKey by remember { mutableStateOf(false) }
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("TMDB Discovery API Key", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                Text(
+                                    "Status: ${if (state.tmdb.hasApiKey) "Configured (encrypted with DPAPI on Windows)" else "Not configured — enter your TMDB v3 API key or set TMDB_API_KEY env var."}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (state.tmdb.hasApiKey) CinovaColors.OrangeSecondary else CinovaColors.TextSecondary,
+                                )
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = apiKeyInput,
+                                    onValueChange = { apiKeyInput = it },
+                                    label = { Text("TMDB v3 API key") },
+                                    singleLine = true,
+                                    visualTransformation = if (showKey) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.Button(
+                                        onClick = { state.tmdb.saveAndTestKey(apiKeyInput); apiKeyInput = "" },
+                                        enabled = apiKeyInput.isNotBlank() && !state.tmdb.isLoading,
+                                    ) { Text("Save & Test") }
+                                    androidx.compose.material3.OutlinedButton(onClick = { showKey = !showKey }) {
+                                        Text(if (showKey) "Hide" else "Show")
+                                    }
+                                    if (state.tmdb.hasApiKey) {
+                                        androidx.compose.material3.OutlinedButton(onClick = { state.tmdb.removeKey() }) {
+                                            Text("Remove Key")
+                                        }
+                                    }
+                                }
+                                state.tmdb.errorMessage?.let { Text(it, color = Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall) }
+                                state.tmdb.statusMessage?.let { Text(it, color = CinovaColors.OrangeSecondary, style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                    }
                     item("default_route") {
                         GlassPanel(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

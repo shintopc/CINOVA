@@ -33,8 +33,7 @@ class DesktopUiTest {
         }
 
         onNodeWithText("Welcome back to CINOVA").assertIsDisplayed()
-        onNodeWithText("Solaris Horizon").assertIsDisplayed()
-        onNodeWithText("Continue Watching").assertIsDisplayed()
+        onNodeWithText("Configure TMDB Discovery").assertIsDisplayed()
 
         onNodeWithText("Movies").performClick()
         onNodeWithText("Trending Movies").assertIsDisplayed()

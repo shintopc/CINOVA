@@ -412,6 +412,56 @@ fun AddSourceScreen(
                         }
                     }
                 }
+                if (addedSources.isNotEmpty()) {
+                    item(span = { GridItemSpan(columns) }, key = "installed_repos_hdr") {
+                        Text(
+                            "Installed repositories (${addedSources.size})",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(addedSources, key = { "installed_" + it.url }) { rec ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = GlassFill,
+                            modifier = Modifier.fillMaxWidth().testTag("add_source_installed_repo"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        rec.name,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${rec.ecosystem.label} · ${if (rec.enabled) "Enabled" else "Disabled"}",
+                                        color = TextSecondary,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = rec.enabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch {
+                                            MySourcesStore.setEnabled(context.applicationContext, rec.url, enabled)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             } else if (catalogState is SourceDirectoryCatalog.State.Error && filtered.isEmpty()) {
                 item(span = { GridItemSpan(columns) }, key = "error") {
                     Surface(

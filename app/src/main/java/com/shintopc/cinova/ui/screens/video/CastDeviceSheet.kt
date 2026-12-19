@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.shintopc.cinova.cast.CastConnectionState
 import com.shintopc.cinova.cast.CastDiscoveryState
 import com.shintopc.cinova.cast.CastMediaProxy
+import com.shintopc.cinova.cast.CastPlaybackService
 import com.shintopc.cinova.cast.CastSubtitleServer
 import com.shintopc.cinova.cast.CastSupport
 import com.shintopc.cinova.cast.DlnaCaster
@@ -560,6 +561,9 @@ fun CastDeviceDialog(
                                     val res = DlnaCaster.play(context, dev, castUrl, request.title, mime)
                                     loadingMessage = null
                                     res.onSuccess {
+                                        if (castUrl != request.url) {
+                                            CastPlaybackService.start(context, dev.name, request.title)
+                                        }
                                         request.onPauseLocal()
                                         AppMessages.success(context, "Casting to ${dev.name}")
                                         onDismiss()

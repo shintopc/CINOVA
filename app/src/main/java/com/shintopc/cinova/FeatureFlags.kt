@@ -49,8 +49,6 @@ object FeatureFlags {
         STREAM_DOWNLOAD_PROMPT("ol4_stream_download_prompt", true),
         /** OL-7: player top bar: Quality / Audio / More sit flush at the trailing edge, the title takes the rest (no gap left of the buttons). */
         PLAYER_TOPBAR_ALIGN("ol7_player_topbar_align", true),
-        /** OL-9: Home Spaces "See more" also has Telegram, Profiles, Your stats, Airing soon, Reading and Inbox. */
-        HOME_SPACES_MORE("ol9_home_spaces_more", true),
         /** OL-10: Settings -> Navigation bar can also pin Profiles, Your statistics, Airing soon, Reading and Tracking. */
         NAV_MORE_DESTINATIONS("ol10_nav_more_destinations", true),
         /** OL-11: episode download sheet also offers "This episode only" and an "Episode range" (from N to M). */
@@ -201,6 +199,8 @@ object FeatureFlags {
          * F-05-S-ON: SkyStreamProviderDeviceTest 3/3 on api36 + api33-lowram (device 44992834769).
          */
         SCRIPTS_SKYSTREAM("scripts_skystream", true),
+        SCRIPTS_HIKARI("scripts_hikari", true),
+        SCRIPTS_ZANGETSU("scripts_zangetsu", true),
         /** F-05-N-ERR: a script error is reported as "Error: message" (then the stack), not a bare stack line. */
         SCRIPT_ERROR_MESSAGE("f05_script_error_message", true),
         /** NBUG10-IME: an extension's own window (e.g. a Cloudflare check) that opens while the user types is held behind a card instead of taking the keyboard. */

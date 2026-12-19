@@ -193,6 +193,7 @@ internal fun Category.look(): CategoryLook = when (this) {
     Category.TOGETHER -> CategoryLook(Icons.Default.Groups, Rose)
     Category.BACKGROUND -> CategoryLook(Icons.Default.BatteryChargingFull, Mint)
     Category.NETWORK -> CategoryLook(Icons.Default.Dns, Sky)
+    Category.WEB_SERVER -> CategoryLook(Icons.Default.Public, BrandGold)
     Category.PRIVACY -> CategoryLook(Icons.Default.Shield, Violet)
     Category.BACKUP -> CategoryLook(Icons.Default.Restore, Teal)
     Category.UPDATES -> CategoryLook(Icons.Default.SystemUpdate, BrandAmber)
@@ -215,14 +216,16 @@ private fun rememberStatuses(): Map<Category, Status> {
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     remember(context) { NetworkSettings.init(context); 0 }
     val dns by NetworkSettings.dns.collectAsState()
+    val webState by com.shintopc.cinova.web.WebServerManager.state.collectAsState()
     val lock by Privacy.lockEnabled.collectAsState()
     val incognito by Privacy.incognito.collectAsState()
-    return remember(tick, dns, lock, incognito) {
+    return remember(tick, dns, webState, lock, incognito) {
         val battery = PermissionCenter.batteryUnrestricted(context)
         val linked = listOf(AniList.signedIn, MyAnimeList.signedIn, Kitsu.signedIn, Trakt.signedIn).count { it }
         buildMap {
             put(Category.BACKGROUND, if (battery) Status("Unrestricted", true) else Status("Optimised", false))
             put(Category.NETWORK, Status(if (dns.usesAlternative) dns.provider.label else if (dns.auto) "Auto" else "System", if (dns.auto || dns.usesAlternative) true else null))
+            if (webState.running) put(Category.WEB_SERVER, Status(":${webState.port}", true))
             if (linked > 0) put(Category.TRACKING, Status("$linked linked", true))
             listOfNotNull(if (lock) "Locked" else null, if (incognito) "Incognito" else null).takeIf { it.isNotEmpty() }
                 ?.let { put(Category.PRIVACY, Status(it.joinToString(" · "), true)) }
@@ -381,7 +384,17 @@ private fun CategoryPage(
         ) {
             item("hero") { CategoryHero(look.icon, look.tint.legibleOnTheme(), c.title, c.summary, c.kana()) }
             when (c) {
-                Category.APPEARANCE -> item("c") { AppearanceSettingsCard() }
+                Category.APPEARANCE -> {
+                    item("c") { AppearanceSettingsCard() }
+                    item("nav_bar") {
+                        GroupLabel("Navigation Bar")
+                        SettingsCard {
+                            SettingsActionRow("Navigation Bar", "Style, rotating golden border, animations & live preview", "appearance_nav_bar") {
+                                onOpenCategory(Category.NAVIGATION)
+                            }
+                        }
+                    }
+                }
                 Category.PLAYER -> {
                     item("c") { VideoPlayerSettingsCard() }
                     // PC-1 (owner list 11): the player's buttons are set where the player is (was under Video quality).
@@ -394,7 +407,6 @@ private fun CategoryPage(
                         GroupLabel("Who's watching")
                         SettingsCard { com.shintopc.cinova.ui.screens.profiles.ProfilesSettings(context as? android.app.Activity) }
                     }
-                    item("adult") { GroupLabel("18+ content (this profile)"); OnlineSettingsCard(OnlinePart.ADULT) }
                 }
                 Category.VIDEO_QUALITY -> {
                     item("q") { QualityAndAudioCard() }
@@ -414,8 +426,10 @@ private fun CategoryPage(
                     item("c") { NetworkSettingsCard() }
                     if (com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.APP_PROXY)) item("proxy") { GroupLabel("Proxy"); ProxySettingsCard() }
                 }
+                Category.WEB_SERVER -> item("c") { WebServerSettingsCard() }
                 Category.PRIVACY -> {
                     item("lock") { PrivacyLockSections() }
+                    item("popups") { GroupLabel("Extension pop-ups"); ExtensionPopupsSettingsCard() }
                     item("perm") { GroupLabel("Permissions"); PermissionsCard(onMediaGranted = onRescanClick) }
                     item("data") { GroupLabel("Clear data"); PrivacyDataCard(onClearWatchHistory = onClearWatchHistory, onClearListeningHistory = onClearListeningHistory) }
                 }

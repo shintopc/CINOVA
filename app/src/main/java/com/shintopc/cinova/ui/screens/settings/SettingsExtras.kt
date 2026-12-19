@@ -87,7 +87,6 @@ object DeveloperInfo {
     const val GITHUB = "https://www.github.com/shintopc"
     const val SOURCE = "https://www.github.com/shintopc"
     const val AVATAR_URL = "https://avatars.githubusercontent.com/u/50198933?v=4"
-    const val PHONE = "+919419927293"
 }
 
 @Composable
@@ -335,7 +334,6 @@ fun DeveloperCard(onOpenDeveloperAccess: () -> Unit = {}) {
         Spacer(Modifier.height(12.dp))
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DevLink(null, R.drawable.ic_brand_github, "GitHub", "dev_github") { open(DeveloperInfo.GITHUB) }
-            DevLink(Icons.Default.Phone, null, "Call ${DeveloperInfo.PHONE}", "dev_phone") { open("tel:${DeveloperInfo.PHONE}") }
         }
         Spacer(Modifier.height(12.dp))
         MadeByDeveloper()
@@ -350,18 +348,11 @@ fun DeveloperCard(onOpenDeveloperAccess: () -> Unit = {}) {
 }
 
 
-/** Indian flag + "made by shintopc" + phone icon and number +919419927293. */
+/** Indian flag + "made by shintopc". */
 @Composable
 fun MadeByDeveloper(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     Row(
-        modifier
-            .clickable {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${DeveloperInfo.PHONE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            }
-            .testTag("made_in_india"),
+        modifier = modifier.testTag("made_in_india"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Indian tricolor flag (Saffron, White with Ashoka Chakra, Green)
@@ -376,10 +367,6 @@ fun MadeByDeveloper(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(8.dp))
         Text("made by shintopc", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(10.dp))
-        Icon(Icons.Default.Phone, contentDescription = "Phone", tint = TextSecondary, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(DeveloperInfo.PHONE, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 

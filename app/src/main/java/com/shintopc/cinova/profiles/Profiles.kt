@@ -31,6 +31,18 @@ object Profiles {
     typealias ContentMode = ProfilesStore.ContentMode
     typealias PinCheck = ProfilesStore.PinCheck
 
+    /** Supported desired languages in Profile settings (ISO 639-1 code to display label). */
+    val DESIRED_LANGUAGES = listOf(
+        "ml" to "Malayalam",
+        "ta" to "Tamil",
+        "en" to "English",
+        "hi" to "Hindi",
+        "te" to "Telugu",
+        "kn" to "Kannada",
+        "ja" to "Japanese",
+        "ko" to "Korean",
+    )
+
     data class Profile(
         val id: String,
         val name: String,
@@ -43,11 +55,27 @@ object Profiles {
         internal val recoverySalt: String? = null,
         val photo: Long = 0L,
         val contentMode: ContentMode = ContentMode.STANDARD,
+        val allowAnime: Boolean = true,
+        val allowMovies: Boolean = true,
+        val allowSeries: Boolean = true,
+        val preferredLanguages: List<String> = emptyList(),
     ) {
         val hasPin: Boolean get() = pinHash != null
         val hasRecovery: Boolean get() = recoveryHash != null && recoveryQuestions.size == RECOVERY_QUESTIONS
         val locked: Boolean get() = pinHash != null || biometric
         val initial: String get() = name.trim().firstOrNull()?.uppercase() ?: "?"
+
+        /** Returns true if an item with [type] is enabled for this profile. */
+        fun allowsType(type: String?): Boolean {
+            if (allowAnime && allowMovies && allowSeries) return true
+            val t = type?.trim()?.lowercase().orEmpty()
+            return when {
+                t.contains("anime") || t == "ova" -> allowAnime
+                t.contains("movie") -> allowMovies
+                t.contains("series") || t.contains("drama") || t == "cartoon" || t == "tv" -> allowSeries
+                else -> true
+            }
+        }
     }
 
     private val core = ProfilesStore()
@@ -69,6 +97,10 @@ object Profiles {
         recoverySalt = recoverySalt,
         photo = photo,
         contentMode = contentMode,
+        allowAnime = allowAnime,
+        allowMovies = allowMovies,
+        allowSeries = allowSeries,
+        preferredLanguages = preferredLanguages,
     )
 
     private fun sync() {
@@ -145,6 +177,17 @@ object Profiles {
         core.lockoutLeft(provider(context), id, now)
 
     @Synchronized
+    fun setMediaTypes(context: Context, id: String, anime: Boolean, movies: Boolean, series: Boolean) {
+        if (core.setMediaTypes(provider(context), id, anime, movies, series)) sync()
+    }
+
+    @Synchronized
+    fun setPreferredLanguages(context: Context, id: String, languages: List<String>) {
+        if (core.setPreferredLanguages(provider(context), id, languages)) sync()
+    }
+
+    /** Makes [id] current. Saved with commit(): the caller restarts the app right after. */
+    @Synchronized
     fun select(context: Context, id: String): Boolean =
         core.select(provider(context), id)
 
@@ -198,6 +241,7 @@ object Profiles {
 
     fun file(context: Context, name: String): File = core.file(AndroidAppPaths.from(context), name)
     fun prefsName(context: Context, name: String): String = core.prefsName(name)
+    fun prefsNameForProfile(profileId: String, name: String): String = core.prefsNameForProfile(profileId, name)
     internal fun root(context: Context) = File(context.applicationContext.filesDir, "profiles")
 
     @androidx.annotation.VisibleForTesting

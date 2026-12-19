@@ -7,6 +7,8 @@ package com.shintopc.cinova.ui.screens.sources
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,6 +58,7 @@ import kotlinx.coroutines.withContext
  * in: the user pastes a repository they trust. Rows are the hub's [HubCard]s, so D-pad focus works
  * the same as in the other tabs; removal asks first, with Cancel focused on TV by the dialog.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScriptReposTab(
     filterEcosystem: com.shintopc.cinova.sources.SourceHub.Ecosystem? = null,
@@ -64,26 +68,37 @@ internal fun ScriptReposTab(
     val scope = rememberCoroutineScope()
     val state by EcosystemRegistry.state.collectAsState()
     val problems by EcosystemRegistry.problems.collectAsState()
+    val devModeEnabled by com.shintopc.cinova.developer.DeveloperMode.enabled.collectAsState()
+    LaunchedEffect(Unit) { com.shintopc.cinova.developer.DeveloperMode.init(context.applicationContext) }
     val dirState by com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.state.collectAsState()
-    LaunchedEffect(Unit) { com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.load(context.applicationContext) }
+    LaunchedEffect(devModeEnabled) {
+        if (devModeEnabled) com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.load(context.applicationContext)
+    }
     var available by remember { mutableStateOf<List<Pair<EcosystemRegistry.Repo, PluginEntry>>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<EcosystemRegistry.Repo?>(null) }
-    val discoverRepos = remember(dirState, filterEcosystem) {
-        val all = (dirState as? com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.State.Ready)?.repos
-            ?: com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.seedRepos()
-        val targetEco = when (filterEcosystem) {
-            com.shintopc.cinova.sources.SourceHub.Ecosystem.SKYSTREAM -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM)
-            com.shintopc.cinova.sources.SourceHub.Ecosystem.NUVIO -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO)
-            com.shintopc.cinova.sources.SourceHub.Ecosystem.VEGA -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA)
-            else -> setOf(
-                com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA,
-                com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO,
-                com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM,
-            )
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    val discoverRepos = remember(dirState, filterEcosystem, devModeEnabled) {
+        if (!devModeEnabled) emptyList() else {
+            val all = (dirState as? com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.State.Ready)?.repos
+                ?: com.shintopc.cinova.sources.directory.SourceDirectoryCatalog.seedRepos()
+            val targetEco = when (filterEcosystem) {
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.SKYSTREAM -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM)
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.NUVIO -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO)
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.VEGA -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA)
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.HIKARI -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.HIKARI)
+                com.shintopc.cinova.sources.SourceHub.Ecosystem.ZANGETSU -> setOf(com.shintopc.cinova.sources.directory.SourceEcosystem.ZANGETSU)
+                else -> setOf(
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.VEGA,
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.NUVIO,
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.SKYSTREAM,
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.HIKARI,
+                    com.shintopc.cinova.sources.directory.SourceEcosystem.ZANGETSU,
+                )
+            }
+            all.filter { it.ecosystem in targetEco }
         }
-        all.filter { it.ecosystem in targetEco }
     }
     val shownRepos = remember(state.repos, filterEcosystem) {
         if (filterEcosystem == null) state.repos else state.repos.filter { it.ecosystem == filterEcosystem }
@@ -161,29 +176,42 @@ internal fun ScriptReposTab(
                 Text("No repositories yet.", color = TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
             }
             items(shownRepos, key = { "r" + it.url }) { r ->
+                val repoEnabled = EcosystemRegistry.isRepoEnabled(r.url)
                 HubCard(r.name, r.url, badge = r.ecosystem.label, modifier = Modifier.testTag("script_repo")) {
+                    androidx.compose.material3.Switch(
+                        checked = repoEnabled,
+                        onCheckedChange = { on ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) { EcosystemRegistry.setRepoEnabled(context, r.url, on) }
+                                com.shintopc.cinova.sources.directory.MySourcesStore.setEnabled(context.applicationContext, r.url, on)
+                            }
+                        },
+                        modifier = Modifier.testTag("script_repo_toggle"),
+                    )
                     IconButton(onClick = { confirmRemove = r }) { Icon(Icons.Default.Delete, "Remove ${r.name}", tint = TextSecondary) }
                 }
             }
-            val addedUrls = state.repos.map { it.url.trimEnd('/').lowercase() }.toSet()
-            val unaddedDiscover = discoverRepos.filter { it.url.trimEnd('/').lowercase() !in addedUrls }
-            item("discover_hdr") {
-                SectionTitle(
-                    "Discover repositories",
-                    "Prebuilt ${filterEcosystem?.label ?: "script"} repositories ready to add",
-                    action = if (unaddedDiscover.isNotEmpty() && !loading) ("Add all (${unaddedDiscover.size})" to { addAllRepos(unaddedDiscover.map { it.url }) }) else null,
-                )
-            }
-            items(discoverRepos, key = { "d" + it.id }) { repo ->
-                val isAdded = repo.url.trimEnd('/').lowercase() in addedUrls
-                HubCard(
-                    title = repo.name,
-                    subtitle = "${repo.developer} · ${repo.description}",
-                    badge = repo.ecosystem.label,
-                    modifier = Modifier.testTag("script_discover_repo"),
-                ) {
-                    TextButton(onClick = { addRepo(repo.url) }, enabled = !isAdded && !loading) {
-                        Text(if (isAdded) "Added" else "Add", color = if (isAdded) TextTertiary else SpotifyGreen)
+            if (devModeEnabled) {
+                val addedUrls = state.repos.map { it.url.trimEnd('/').lowercase() }.toSet()
+                val unaddedDiscover = discoverRepos.filter { it.url.trimEnd('/').lowercase() !in addedUrls }
+                item("discover_hdr") {
+                    SectionTitle(
+                        "Discover repositories",
+                        "Prebuilt ${filterEcosystem?.label ?: "script"} repositories ready to add",
+                        action = if (unaddedDiscover.isNotEmpty() && !loading) ("Add all (${unaddedDiscover.size})" to { addAllRepos(unaddedDiscover.map { it.url }) }) else null,
+                    )
+                }
+                items(discoverRepos, key = { "d" + it.id }) { repo ->
+                    val isAdded = repo.url.trimEnd('/').lowercase() in addedUrls
+                    HubCard(
+                        title = repo.name,
+                        subtitle = "${repo.developer} · ${repo.description}",
+                        badge = repo.ecosystem.label,
+                        modifier = Modifier.testTag("script_discover_repo"),
+                    ) {
+                        TextButton(onClick = { addRepo(repo.url) }, enabled = !isAdded && !loading) {
+                            Text(if (isAdded) "Added" else "Add", color = if (isAdded) TextTertiary else SpotifyGreen)
+                        }
                     }
                 }
             }
@@ -197,19 +225,57 @@ internal fun ScriptReposTab(
                 }
             }
             if (shownRepos.isNotEmpty()) {
-                val pendingAvail = shownAvailable.filter { (r, e) ->
+                fun categoryOf(e: PluginEntry): List<String> = e.types.map { t ->
+                    when (t.trim().lowercase()) {
+                        "movie", "movies", "film" -> "Movies"
+                        "series", "tv", "tvseries", "show", "shows" -> "Series"
+                        "anime", "animemovie", "ova" -> "Anime"
+                        "live", "iptv" -> "Live"
+                        "manga" -> "Manga"
+                        else -> t.trim().replaceFirstChar { c -> c.uppercase() }
+                    }
+                }.distinct().ifEmpty { listOf("Other") }
+
+                val availCategories = shownAvailable.flatMap { (_, e) -> categoryOf(e) }.distinct()
+                val filteredAvail = if (selectedCategory == null) shownAvailable
+                else shownAvailable.filter { (_, e) -> selectedCategory in categoryOf(e) }
+                val pendingAvail = filteredAvail.filter { (r, e) ->
                     val have = installed[r.url to e.id]
                     have == null || have.version != e.version
                 }
                 item("avail") {
                     SectionTitle(
                         "Available",
-                        "${shownAvailable.size} providers",
-                        action = if (pendingAvail.isNotEmpty() && !loading) ("Install all (${pendingAvail.size})" to { installAllProviders(pendingAvail) }) else null,
+                        "${filteredAvail.size} providers",
+                        action = if (pendingAvail.isNotEmpty() && !loading) (
+                            "Install ${selectedCategory ?: "all"} (${pendingAvail.size})" to { installAllProviders(pendingAvail) }
+                        ) else null,
                         secondaryAction = "Refresh" to { scope.launch { refresh() } },
                     )
+                    if (availCategories.size > 1) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        ) {
+                            FilterChip(
+                                selected = selectedCategory == null,
+                                onClick = { selectedCategory = null },
+                                label = { Text("All (${shownAvailable.size})") },
+                                modifier = Modifier.testTag("script_cat_all"),
+                            )
+                            availCategories.forEach { cat ->
+                                FilterChip(
+                                    selected = selectedCategory == cat,
+                                    onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
+                                    label = { Text(cat) },
+                                    modifier = Modifier.testTag("script_cat_${cat.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
                 }
-                items(shownAvailable.take(400), key = { (r, e) -> "a" + r.url + "|" + e.id }) { (r, e) ->
+                items(filteredAvail.take(400), key = { (r, e) -> "a" + r.url + "|" + e.id }) { (r, e) ->
                     val have = installed[r.url to e.id]
                     val upd = have != null && have.version != e.version
                     HubCard(e.name, "${r.ecosystem.label} · v${e.version}" + (e.types.firstOrNull()?.let { " · $it" } ?: ""),

@@ -64,6 +64,7 @@ object JsSources {
         if (started) return
         started = true
         app = context.applicationContext
+        _enabled.value = app.getSharedPreferences("js_sources_prefs", Context.MODE_PRIVATE).getBoolean("enabled", true)
         scope.launch {
             runCatching { ensureLoaded(app); publish() }.onFailure { Log.e(TAG, "start", it) }
         }
@@ -145,8 +146,17 @@ object JsSources {
         runCatching {
             if (!started) start(context)
             val url = normalizeRepo(raw)
-            val n = fetchIndex(context, url).size
+            val entries = fetchIndex(context, url)
+            val n = entries.size
             require(n > 0) { "That link has no JavaScript sources" }
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateRepositoryAddition(
+                context = context,
+                url = url,
+                name = url.substringBeforeLast('/').substringAfterLast('/').ifBlank { url },
+                adultOnly = entries.isNotEmpty() && entries.all { it.nsfw },
+                trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                sourceLabel = "Mangayomi JS repository",
+            ).getOrThrow()
             change(context) { otherRepos = otherRepos - url; it.copy(repos = (it.repos - url) + url) }
             SCOPE.claim(context, SCOPE.JS_REPOS, url)
             n
@@ -174,6 +184,17 @@ object JsSources {
 
     suspend fun install(context: Context, e: Entry): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+                context = context,
+                input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                    name = e.name,
+                    nativeNsfw = e.nsfw,
+                    categories = listOf(e.kindLabel),
+                    trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                ),
+                sourceUrl = e.codeUrl,
+                sourceLabel = "Mangayomi JS",
+            ).getOrThrow()
             val code = NetworkClient.get(context).newCall(Request.Builder().url(e.codeUrl).build()).execute().use { r ->
                 if (!r.isSuccessful) error("Download failed (HTTP ${r.code})")
                 r.body.string()
@@ -210,7 +231,24 @@ object JsSources {
         com.shintopc.cinova.data.SafeJsonFile.write(File(dir(context), "sources.json"), JsonArray((_state.value.installed + otherInstalled.filter { o -> _state.value.installed.none { it.id == o.id } }).map { it.raw }).toString())
     }
 
+    private val _enabled = MutableStateFlow(true)
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    fun setAllEnabled(context: Context, on: Boolean) {
+        app = context.applicationContext
+        _enabled.value = app.getSharedPreferences("js_sources_prefs", Context.MODE_PRIVATE).getBoolean("enabled", true)
+        _enabled.value = on
+        app.getSharedPreferences("js_sources_prefs", Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
+        publish()
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
+    }
+
     private fun publish() {
+        if (!_enabled.value) {
+            SourceHub.publishVideo("js", SourceHub.Ecosystem.JAVASCRIPT, emptyList())
+            SourceHub.publishManga("js", emptyList())
+            return
+        }
         val list = _state.value.installed.filter { File(dir(app), "${it.id}.js").isFile }
         val taken = HashSet<String>()
         SourceHub.publishVideo("js", SourceHub.Ecosystem.JAVASCRIPT, list.filter { it.itemType == 1 }

@@ -12,6 +12,21 @@
       "note": "Internet Archive (public-domain films, TV, cartoons) and Dailymotion"
     }
   ],
-  "seeds": [],
+  "seeds": [
+    "NivinCNC/CNCVerse-Cloud-Stream-Extension",
+    "Faisal0786/Desi",
+    "dipender98/Indflix",
+    "kotlinsyd/plaviohd",
+    "rockhero1234/cinephile"
+  ],
+  "sourceSeeds": [
+    "https://raw.githubusercontent.com/Swakshan/mangayomi-swak-extensions/main/anime_index.json",
+    "https://raw.githubusercontent.com/Swakshan/mangayomi-swak-extensions/main/index.json",
+    "https://raw.githubusercontent.com/Mallyd11/mangayomi-anime-extensions/main/anime_index.json",
+    "https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/anime_index.json",
+    "https://raw.githubusercontent.com/mangayomi-forked/mangayomi-extensions/main/index.json",
+    "https://raw.githubusercontent.com/Freitez93/mangayomi-extensions/main/index.json",
+    "https://raw.githubusercontent.com/adam72881/mangayomi-anime-extensions/main/anime_index.json"
+  ],
   "blocked": []
 }

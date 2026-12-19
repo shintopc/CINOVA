@@ -64,11 +64,19 @@ object EcosystemRegistry {
     const val MAX_FILE_BYTES = 2L * 1024 * 1024
     const val MAX_TOTAL_BYTES = 50L * 1024 * 1024
 
-    /** Ecosystems that can run in this version (Vega ADR-047, Nuvio ADR-057, SkyStream ADR-058 behind scripts_skystream). */
-    val adapters: Map<SourceHub.Ecosystem, RuntimeAdapter> = listOf<RuntimeAdapter>(VegaAdapter, NuvioAdapter, SkyStreamAdapter).associateBy { it.ecosystem }
+    /** Ecosystems that can run in this version (Vega ADR-047, Nuvio ADR-057, SkyStream ADR-058, Hikari, Zangetsu). */
+    val adapters: Map<SourceHub.Ecosystem, RuntimeAdapter> = listOf<RuntimeAdapter>(
+        VegaAdapter, NuvioAdapter, SkyStreamAdapter, HikariAdapter, ZangetsuAdapter,
+    ).associateBy { it.ecosystem }
 
     /** Script ecosystems the registry knows the format of. */
-    val known = setOf(SourceHub.Ecosystem.VEGA, SourceHub.Ecosystem.NUVIO, SourceHub.Ecosystem.SKYSTREAM)
+    val known = setOf(
+        SourceHub.Ecosystem.VEGA,
+        SourceHub.Ecosystem.NUVIO,
+        SourceHub.Ecosystem.SKYSTREAM,
+        SourceHub.Ecosystem.HIKARI,
+        SourceHub.Ecosystem.ZANGETSU,
+    )
 
     data class Repo(val url: String, val ecosystem: SourceHub.Ecosystem, val name: String, val addedAt: Long) {
         val key: String get() = sha256(url).take(12)
@@ -90,7 +98,11 @@ object EcosystemRegistry {
         val storeName: String get() = key.replace(':', '_')
     }
 
-    data class State(val repos: List<Repo> = emptyList(), val installed: List<Installed> = emptyList())
+    data class State(
+        val repos: List<Repo> = emptyList(),
+        val installed: List<Installed> = emptyList(),
+        val disabledRepos: Set<String> = emptySet(),
+    )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -123,9 +135,13 @@ object EcosystemRegistry {
         // profile's are dropped with their code and storage.
         val (myRepos, theirRepos, goneRepos) = SCOPE.splitAll(context, SCOPE.SCRIPT_REPOS, saved.repos.distinctBy { it.url }) { it.url }
         val (mine, theirs, gone) = SCOPE.splitAll(context, SCOPE.SCRIPT_PLUGINS, saved.installed.distinctBy { it.key }) { it.key }
-        otherState = State(theirRepos, theirs)
+        otherState = State(theirRepos, theirs, saved.disabledRepos)
         gone.forEach { p -> dirOf(context, p).deleteRecursively(); context.getSharedPreferences("script_kv_${p.storeName}", Context.MODE_PRIVATE).edit().clear().apply() }
-        _state.value = State((myRepos + _state.value.repos).distinctBy { it.url }, (mine + _state.value.installed).distinctBy { it.key })
+        _state.value = State(
+            (myRepos + _state.value.repos).distinctBy { it.url },
+            (mine + _state.value.installed).distinctBy { it.key },
+            _state.value.disabledRepos + saved.disabledRepos,
+        )
         loaded = true
         if (goneRepos.isNotEmpty() || gone.isNotEmpty()) SafeJsonFile.write(file(context), encode(merged()).toString())
     }
@@ -143,8 +159,11 @@ object EcosystemRegistry {
     /** This profile's lists plus the other profiles' (what the file holds). */
     private fun merged(): State {
         val s = _state.value
-        return State(s.repos + otherState.repos.filter { o -> s.repos.none { it.url == o.url } },
-            s.installed + otherState.installed.filter { o -> s.installed.none { it.key == o.key } })
+        return State(
+            s.repos + otherState.repos.filter { o -> s.repos.none { it.url == o.url } },
+            s.installed + otherState.installed.filter { o -> s.installed.none { it.key == o.key } },
+            s.disabledRepos + otherState.disabledRepos,
+        )
     }
 
     @androidx.annotation.VisibleForTesting
@@ -199,6 +218,13 @@ object EcosystemRegistry {
                 ?: error("This is a ${parsed.ecosystem.label} repository. CINOVA recognises it, but can't run ${parsed.ecosystem.label} plugins in this version yet. Nothing was added.")
             require(FeatureFlags.on(context, adapter.flag)) { "${parsed.ecosystem.label} sources are switched off in this version" }
             require(parsed.plugins.isNotEmpty()) { "That repository has no ${parsed.ecosystem.label} plugins" }
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateRepositoryAddition(
+                context = context,
+                url = url,
+                name = parsed.name,
+                trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                sourceLabel = "${parsed.ecosystem.label} repository",
+            ).getOrThrow()
             change(context) { s ->
                 otherState = otherState.copy(repos = otherState.repos.filterNot { it.url == url })
                 s.copy(repos = s.repos.filterNot { it.url == url } + Repo(url, parsed.ecosystem, parsed.name, System.currentTimeMillis()))
@@ -208,12 +234,64 @@ object EcosystemRegistry {
         }
     }
 
+    private fun normalizeRepoUrl(url: String): String = url.trim().trimEnd('/').lowercase()
+
+    fun isRepoEnabled(url: String): Boolean = normalizeRepoUrl(url) !in _state.value.disabledRepos
+
+    fun isEcosystemEnabled(eco: SourceHub.Ecosystem): Boolean {
+        val urls = (_state.value.repos.filter { it.ecosystem == eco }.map { it.url } +
+            _state.value.installed.filter { it.ecosystem == eco }.map { it.repoUrl })
+            .map(::normalizeRepoUrl)
+            .distinct()
+        if (urls.isEmpty()) return true
+        return urls.any { it !in _state.value.disabledRepos }
+    }
+
+    fun setEcosystemEnabled(context: Context, eco: SourceHub.Ecosystem, enabled: Boolean) {
+        val urls = (_state.value.repos.filter { it.ecosystem == eco }.map { it.url } +
+            _state.value.installed.filter { it.ecosystem == eco }.map { it.repoUrl })
+            .map(::normalizeRepoUrl)
+            .toSet()
+        change(context) { s ->
+            val next = if (enabled) s.disabledRepos - urls else s.disabledRepos + urls
+            s.copy(disabledRepos = next)
+        }
+        publish(context)
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
+    }
+
+    fun setRepoEnabled(context: Context, url: String, enabled: Boolean) {
+        val key = normalizeRepoUrl(url)
+        change(context) { s ->
+            val next = if (enabled) s.disabledRepos - key else s.disabledRepos + key
+            s.copy(disabledRepos = next)
+        }
+        publish(context)
+        runCatching { com.shintopc.cinova.online.OnlineRepository.clearCaches() }
+    }
+
     fun removeRepo(context: Context, url: String) {
+        ensureLoaded(context)
+        val installedFromRepo = _state.value.installed.filter { it.repoUrl == url }
+        installedFromRepo.forEach { p ->
+            val keptPlugin = SCOPE.release(context, SCOPE.SCRIPT_PLUGINS, p.key)
+            if (!keptPlugin) {
+                dirOf(context, p).deleteRecursively()
+                context.getSharedPreferences("script_kv_${p.storeName}", Context.MODE_PRIVATE).edit().clear().apply()
+            } else {
+                otherState = otherState.copy(installed = otherState.installed.filterNot { it.key == p.key } + p)
+            }
+        }
         val kept = SCOPE.release(context, SCOPE.SCRIPT_REPOS, url)
         change(context) { s ->
             if (kept) s.repos.firstOrNull { it.url == url }?.let { r -> otherState = otherState.copy(repos = otherState.repos.filterNot { it.url == url } + r) }
-            s.copy(repos = s.repos.filterNot { it.url == url })
+            s.copy(
+                repos = s.repos.filterNot { it.url == url },
+                installed = s.installed.filterNot { it.repoUrl == url },
+                disabledRepos = s.disabledRepos - normalizeRepoUrl(url),
+            )
         }
+        publish(context)
     }
 
     /** Every plugin offered by the saved repositories that has a runtime, newest manifest first. */
@@ -231,6 +309,17 @@ object EcosystemRegistry {
 
     suspend fun install(context: Context, repo: Repo, entry: PluginEntry): Result<Installed> = withContext(Dispatchers.IO) {
         runCatching {
+            com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+                context = context,
+                input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                    name = entry.name,
+                    repoName = repo.name,
+                    repoUrl = repo.url,
+                    trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                ),
+                sourceUrl = repo.url,
+                sourceLabel = "${repo.ecosystem.label} plugin",
+            ).getOrThrow()
             val adapter = adapters[repo.ecosystem] ?: error("CINOVA can't run ${repo.ecosystem.label} plugins in this version")
             val base = Installed(repo.url, repo.ecosystem, RepoFormats.safeId(entry.id), entry.name, entry.version, entry.lang, emptyMap())
             val dir = dirOf(context, base)
@@ -255,7 +344,9 @@ object EcosystemRegistry {
                 require(staging.renameTo(dir)) { "Couldn't save the plugin" }
             } finally { staging.deleteRecursively() }
             val prepared = base.copy(hashes = hashes)
-            val prepExtra = runCatching { adapter.prepare(context, prepared, dir) }.getOrDefault(JsonObject(emptyMap()))
+            val prepExtra = runCatching { adapter.prepare(context, prepared, dir) }
+                .onFailure { Log.w(TAG, "prepare ${entry.id}: ${it.message}") }
+                .getOrDefault(JsonObject(emptyMap()))
             // F-05-N: the media types the manifest declares, for stream-only adapters that filter by them.
             val extra = if (entry.types.isEmpty()) prepExtra else JsonObject(prepExtra + ("types" to JsonArray(entry.types.map(::JsonPrimitive))))
             val done = prepared.copy(extra = extra)
@@ -300,7 +391,9 @@ object EcosystemRegistry {
             val adapter = adapters[eco]
             val apis = if (adapter == null || !FeatureFlags.on(c, adapter.flag)) emptyList() else {
                 val taken = HashSet<String>()
-                _state.value.installed.filter { it.ecosystem == eco }.mapNotNull { p ->
+                _state.value.installed.filter {
+                    it.ecosystem == eco && normalizeRepoUrl(it.repoUrl) !in _state.value.disabledRepos
+                }.mapNotNull { p ->
                     runCatching {
                         check(intact(c, p)) { "code changed on disk" }
                         if (eco == SourceHub.Ecosystem.NUVIO) NuvioAdapter.problemOf(p)?.let { problems[p.key] = it }
@@ -354,6 +447,7 @@ object EcosystemRegistry {
                 put("extra", p.extra)
             }
         }))
+        put("disabledRepos", JsonArray(s.disabledRepos.map { JsonPrimitive(it) }))
     }
 
     internal fun decode(o: JsonObject): State {
@@ -370,7 +464,8 @@ object EcosystemRegistry {
                 p["extra"] as? JsonObject ?: JsonObject(emptyMap()),
             )
         }
-        return State(repos, installed)
+        val disabledRepos = (o["disabledRepos"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+        return State(repos, installed, disabledRepos)
     }
 
     // endregion

@@ -39,6 +39,10 @@ class ProfilesStore {
         val recoverySalt: String? = null,
         val photo: Long = 0L,
         val contentMode: ContentMode = ContentMode.STANDARD,
+        val allowAnime: Boolean = true,
+        val allowMovies: Boolean = true,
+        val allowSeries: Boolean = true,
+        val preferredLanguages: List<String> = emptyList(),
     ) {
         val hasPin: Boolean get() = pinHash != null
         val hasRecovery: Boolean get() = recoveryHash != null && recoveryQuestions.size == RECOVERY_QUESTIONS
@@ -129,6 +133,31 @@ class ProfilesStore {
     fun setContentMode(provider: KeyValueStoreProvider, id: String, mode: ContentMode): Boolean {
         if (find(provider, id) == null) return false
         replace(provider, id) { it.copy(contentMode = mode) }
+        return true
+    }
+
+    @Synchronized
+    fun setMediaTypes(
+        provider: KeyValueStoreProvider,
+        id: String,
+        anime: Boolean,
+        movies: Boolean,
+        series: Boolean,
+    ): Boolean {
+        if (find(provider, id) == null) return false
+        replace(provider, id) { it.copy(allowAnime = anime, allowMovies = movies, allowSeries = series) }
+        return true
+    }
+
+    @Synchronized
+    fun setPreferredLanguages(
+        provider: KeyValueStoreProvider,
+        id: String,
+        languages: List<String>,
+    ): Boolean {
+        if (find(provider, id) == null) return false
+        val clean = languages.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()
+        replace(provider, id) { it.copy(preferredLanguages = clean) }
         return true
     }
 
@@ -374,10 +403,10 @@ class ProfilesStore {
         return File(dir, name)
     }
 
-    fun prefsName(name: String): String {
-        val id = _current.value
-        return if (id == DEFAULT) name else "$name@p$id"
-    }
+    fun prefsName(name: String): String = prefsNameForProfile(_current.value, name)
+
+    fun prefsNameForProfile(profileId: String, name: String): String =
+        if (profileId == DEFAULT) name else "$name@p$profileId"
 
     private fun replace(provider: KeyValueStoreProvider, id: String, change: (ProfileRecord) -> ProfileRecord) {
         _all.value = _all.value.map { if (it.id == id) change(it) else it }
@@ -398,6 +427,8 @@ class ProfilesStore {
         .apply { if (p.pinHash != null) { put("hash", p.pinHash); put("salt", p.salt) } }
         .apply { if (p.recoveryHash != null) { put("rq", JSONArray(p.recoveryQuestions)); put("rh", p.recoveryHash); put("rs", p.recoverySalt) } }
         .apply { if (p.contentMode != ContentMode.STANDARD) put("cm", p.contentMode.name) }
+        .apply { if (!p.allowAnime) put("aa", false); if (!p.allowMovies) put("am", false); if (!p.allowSeries) put("as", false) }
+        .apply { if (p.preferredLanguages.isNotEmpty()) put("langs", JSONArray(p.preferredLanguages)) }
 
     fun from(o: JSONObject): ProfileRecord? {
         val id = o.optString("id").ifBlank { return null }
@@ -414,6 +445,12 @@ class ProfilesStore {
             recoverySalt = o.optString("rs").ifBlank { null },
             photo = o.optLong("ph", 0L).coerceAtLeast(0L),
             contentMode = cm,
+            allowAnime = o.optBoolean("aa", true),
+            allowMovies = o.optBoolean("am", true),
+            allowSeries = o.optBoolean("as", true),
+            preferredLanguages = o.optJSONArray("langs")?.let { a ->
+                (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) }
+            }.orEmpty(),
         )
     }
 

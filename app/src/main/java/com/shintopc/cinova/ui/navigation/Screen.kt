@@ -108,6 +108,7 @@ sealed class Screen(val route: String) {
     data object MySources : Screen("sources/my")
     data object DeveloperAccess : Screen("developer/access")
     data object DeveloperOptions : Screen("developer/options")
+    data object TorrentHub : Screen("torrenthub")
 }
 
 data class BottomNavItem(

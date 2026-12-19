@@ -79,7 +79,13 @@ import com.shintopc.cinova.ui.theme.TextTertiary
 
 /** Poster image with request headers (some sources need a Referer), shimmer while loading and a fallback icon. */
 @Composable
-internal fun PosterImage(url: String?, headers: Map<String, String>, modifier: Modifier = Modifier, fallbackIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.Movie) {
+internal fun PosterImage(
+    url: String?,
+    headers: Map<String, String>,
+    modifier: Modifier = Modifier,
+    fallbackIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.Movie,
+    alignment: Alignment = Alignment.Center,
+) {
     val context = LocalContext.current
     val request = remember(url, headers) {
         ImageRequest.Builder(context).data(url?.takeIf { it.isNotBlank() }).apply {
@@ -88,22 +94,18 @@ internal fun PosterImage(url: String?, headers: Map<String, String>, modifier: M
     }
     if (!PosterImageMode.plain) {
         SubcomposeAsyncImage(
-            model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier,
+            model = request, contentDescription = null, contentScale = ContentScale.Crop, alignment = alignment, modifier = modifier,
             loading = { Box(Modifier.fillMaxSize().shimmer(RoundedCornerShape(0.dp)).testTag(PosterImageMode.LOADING_TAG)) },
             error = { PosterFallback(fallbackIcon) },
         )
         return
     }
-    // GATE-1-RENDER-4: one composition, no subcomposition per poster (Coil: "Subcomposition is slower than
-    // regular composition so this composable may not be suitable for performance-critical parts of your UI
-    // (e.g. LazyList)", https://coil-kt.github.io/coil/compose/). Loading shimmer sits under the image and
-    // leaves once it loads; the fallback icon covers it on error. propagateMinConstraints keeps the old sizing.
-    // GATE-1-RENDER-4b: no picture to fetch means the fallback at once, with no image request at all.
     var phase by remember(request) { mutableIntStateOf(if (request.data == coil.request.NullRequestData) PosterImageMode.FAILED else PosterImageMode.LOADING) }
     Box(modifier, propagateMinConstraints = true) {
         if (phase == PosterImageMode.LOADING) Box(Modifier.matchParentSize().shimmer(RoundedCornerShape(0.dp)).testTag(PosterImageMode.LOADING_TAG))
         if (request.data != coil.request.NullRequestData) coil.compose.AsyncImage(
-            model = request, contentDescription = null, contentScale = ContentScale.Crop,
+            model = request, contentDescription = null, contentScale = ContentScale.Crop, alignment = alignment,
+            modifier = Modifier.matchParentSize(),
             onState = { st -> phase = PosterImageMode.next(phase, st) },
         )
         if (phase == PosterImageMode.FAILED) Box(Modifier.matchParentSize()) { PosterFallback(fallbackIcon) }

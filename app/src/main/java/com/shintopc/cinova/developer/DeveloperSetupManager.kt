@@ -9,6 +9,7 @@ import android.content.Context
 import com.shintopc.cinova.data.SafeJsonFile
 import com.shintopc.cinova.network.Connectivity
 import com.shintopc.cinova.online.AdultContent
+import com.shintopc.cinova.online.ExtensionFormats
 import com.shintopc.cinova.online.ExtensionManager
 import com.shintopc.cinova.online.ExtensionMarket
 import com.shintopc.cinova.online.ExtensionReview
@@ -19,9 +20,14 @@ import com.shintopc.cinova.online.OnlineRepository
 import com.shintopc.cinova.online.OnlineRuntime
 import com.shintopc.cinova.online.RemoteExtension
 import com.shintopc.cinova.profiles.Profiles
+import com.shintopc.cinova.sources.SourceHub
 import com.shintopc.cinova.sources.directory.DirectoryRepo
+import com.shintopc.cinova.sources.directory.MySourcesStore
 import com.shintopc.cinova.sources.directory.SourceDirectoryCatalog
 import com.shintopc.cinova.sources.directory.SourceEcosystem
+import com.shintopc.cinova.sources.ecosystem.EcosystemRegistry
+import com.shintopc.cinova.sources.js.JsSources
+import com.shintopc.cinova.sources.tachiyomi.TachiyomiExtensions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,6 +137,20 @@ object DeveloperSetupManager {
         val error: String? = null,
     )
 
+    data class RepoExtensionsInstallReport(
+        val inProgress: Boolean = false,
+        val currentExtension: String? = null,
+        val total: Int = 0,
+        val completed: Int = 0,
+        val installedCount: Int = 0,
+        val skippedCount: Int = 0,
+        val failedCount: Int = 0,
+        val timestamp: Long = 0L,
+        val error: String? = null,
+    ) {
+        val fraction: Float get() = if (total == 0) 0f else completed.toFloat() / total.toFloat()
+    }
+
     private val opMutex = Mutex()
     private val _setup = MutableStateFlow(SetupProgress())
     val setupProgress: StateFlow<SetupProgress> = _setup.asStateFlow()
@@ -146,6 +166,9 @@ object DeveloperSetupManager {
 
     private val _builtInExtensions = MutableStateFlow<List<RemoteExtension>>(emptyList())
     val builtInExtensions: StateFlow<List<RemoteExtension>> = _builtInExtensions.asStateFlow()
+
+    private val _repoExtInstallReport = MutableStateFlow(RepoExtensionsInstallReport())
+    val repoExtInstallReport: StateFlow<RepoExtensionsInstallReport> = _repoExtInstallReport.asStateFlow()
 
     private fun stateFile(context: Context, profileId: String): File {
         val base = if (profileId == Profiles.DEFAULT) {
@@ -241,11 +264,68 @@ object DeveloperSetupManager {
         filteredExts
     }
 
+    /** Optional filter for customizing One-Time Setup by content category, language, or 18+. */
+    data class SetupFilter(
+        val categories: Set<String> = emptySet(),
+        val languages: Set<String> = emptySet(),
+        val includeNsfw: Boolean = false,
+    ) {
+        val isAll: Boolean get() = categories.isEmpty() && languages.isEmpty() && !includeNsfw
+    }
+
+    private val languageAliases = mapOf(
+        "malayalam" to "ml",
+        "english" to "en",
+        "hindi" to "hi",
+        "tamil" to "ta",
+        "telugu" to "te",
+        "kannada" to "kn",
+        "japanese" to "ja",
+        "korean" to "ko",
+        "spanish" to "es",
+    )
+
+    internal fun normalizeLanguage(raw: String?): String {
+        val s = raw?.trim()?.lowercase().orEmpty()
+        return languageAliases[s] ?: s
+    }
+
+    /** Returns true when [remote] matches [filter] and passes backend safety classification. */
+    fun matchesFilter(remote: RemoteExtension, filter: SetupFilter): Boolean {
+        val safety = com.shintopc.cinova.developer.installer.SafetyClassifier.classify(
+            com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = remote.name,
+                description = remote.description,
+                nativeNsfw = remote.isNsfw,
+                tvTypesOrTypes = remote.tvTypes,
+                categories = remote.categories.ifEmpty { ExtensionFormats.categoriesOf(remote.tvTypes) },
+                repoName = remote.repoName,
+                repoUrl = remote.repoUrl,
+            ),
+        )
+        if (!filter.includeNsfw && safety.classification != com.shintopc.cinova.developer.installer.SafetyClassification.SAFE) {
+            return false
+        }
+        if (filter.categories.isNotEmpty()) {
+            val cats = remote.categories.ifEmpty { ExtensionFormats.categoriesOf(remote.tvTypes) }
+            if (cats.none { it in filter.categories }) return false
+        }
+        if (filter.languages.isNotEmpty()) {
+            val lang = normalizeLanguage(remote.language)
+            if (lang !in filter.languages) return false
+        }
+        return true
+    }
+
     /**
      * One-Time Setup: installs missing extensions from CINOVA's built-in repositories for the
      * active profile, skipping extensions already correctly installed.
      */
-    suspend fun runOneTimeSetup(context: Context, retryFailedOnly: Boolean = false): SetupProgress =
+    suspend fun runOneTimeSetup(
+        context: Context,
+        retryFailedOnly: Boolean = false,
+        filter: SetupFilter = SetupFilter(),
+    ): SetupProgress =
         withContext(Dispatchers.IO) {
             if (!DeveloperMode.isEnabled(context)) {
                 return@withContext SetupProgress(summaryError = "Developer Mode is locked.")
@@ -290,7 +370,9 @@ object DeveloperSetupManager {
                         }
                     }
                 } else {
-                    catalogItems.map { remote ->
+                    catalogItems
+                        .filter { matchesFilter(it, filter) }
+                        .map { remote ->
                         val installed = installedMap[remote.key]
                         val healthy = isCorrectlyInstalled(context, installed)
                         val status = when {
@@ -376,6 +458,7 @@ object DeveloperSetupManager {
                 }
 
                 OnlineRepository.clearCaches()
+                runCatching { MySourcesStore.reconcileFromManagers(context.applicationContext) }
                 val finished = current.copy(
                     inProgress = false,
                     interrupted = false,
@@ -384,6 +467,202 @@ object DeveloperSetupManager {
                 )
                 saveSetup(context, finished)
                 finished
+            } finally {
+                opMutex.unlock()
+            }
+        }
+
+    private fun matchesLangAndNsfw(
+        name: String,
+        lang: String?,
+        isNsfw: Boolean?,
+        types: List<String> = emptyList(),
+        filter: SetupFilter,
+    ): Boolean {
+        val safety = com.shintopc.cinova.developer.installer.SafetyClassifier.classify(
+            com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = name,
+                nativeNsfw = isNsfw,
+                tvTypesOrTypes = types,
+            ),
+        )
+        if (!filter.includeNsfw && safety.classification != com.shintopc.cinova.developer.installer.SafetyClassification.SAFE) {
+            return false
+        }
+        if (filter.languages.isNotEmpty()) {
+            val norm = normalizeLanguage(lang)
+            if (norm !in filter.languages) return false
+        }
+        return true
+    }
+
+    /**
+     * One-click installs all missing extensions/plugins from currently installed/added
+     * repositories, optionally filtered by [ecosystemFilter] and [filter].
+     */
+    suspend fun installAllFromInstalledRepos(
+        context: Context,
+        ecosystemFilter: SourceEcosystem? = null,
+        filter: SetupFilter = SetupFilter(),
+    ): RepoExtensionsInstallReport =
+        withContext(Dispatchers.IO) {
+            if (!DeveloperMode.isEnabled(context)) {
+                return@withContext RepoExtensionsInstallReport(error = "Developer Mode is locked.")
+            }
+            if (!opMutex.tryLock()) {
+                return@withContext _repoExtInstallReport.value
+            }
+            try {
+                ExtensionManager.ensureLoaded(context)
+                if (!Connectivity.isOnline(context)) {
+                    val offline = RepoExtensionsInstallReport(
+                        inProgress = false,
+                        error = "No internet connection. Connect and try again.",
+                    )
+                    _repoExtInstallReport.value = offline
+                    return@withContext offline
+                }
+
+                _repoExtInstallReport.value = RepoExtensionsInstallReport(
+                    inProgress = true,
+                    currentExtension = "Scanning installed repositories…",
+                )
+
+                val nsfwOnly = Profiles.currentContentMode() == Profiles.ContentMode.NSFW_ONLY
+                val effectiveFilter = if (nsfwOnly) filter.copy(includeNsfw = true) else filter
+
+                val csInstalled = ExtensionManager.state.value.installed.associateBy { it.key }
+                val csPlugins = if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.CLOUDSTREAM) {
+                    ExtensionManager.state.value.repos.flatMap { repo ->
+                        runCatching { ExtensionSources.repoPlugins(repo.url, force = false).second }
+                            .getOrDefault(emptyList())
+                    }.distinctBy { it.key }.filter { ext ->
+                        (nsfwOnly || (!ext.isNsfw && !AdultContent.hasAdultKeyword(ext.name))) &&
+                            matchesFilter(ext, effectiveFilter)
+                    }
+                } else {
+                    emptyList()
+                }
+
+                val targetHubEco = when (ecosystemFilter) {
+                    SourceEcosystem.VEGA -> SourceHub.Ecosystem.VEGA
+                    SourceEcosystem.NUVIO -> SourceHub.Ecosystem.NUVIO
+                    SourceEcosystem.SKYSTREAM -> SourceHub.Ecosystem.SKYSTREAM
+                    SourceEcosystem.HIKARI -> SourceHub.Ecosystem.HIKARI
+                    SourceEcosystem.ZANGETSU -> SourceHub.Ecosystem.ZANGETSU
+                    else -> null
+                }
+                val ecoInstalledKeys = EcosystemRegistry.state.value.installed.map { it.key }.toSet()
+                val ecoPlugins = if (ecosystemFilter == null || targetHubEco != null) {
+                    runCatching { EcosystemRegistry.available(context) }.getOrDefault(emptyList())
+                        .filter { (repo, entry) ->
+                            (targetHubEco == null || repo.ecosystem == targetHubEco) &&
+                                matchesLangAndNsfw(entry.name, entry.lang, null, entry.types, effectiveFilter)
+                        }
+                } else {
+                    emptyList()
+                }
+
+                val jsInstalledIds = JsSources.state.value.installed.map { it.id }.toSet()
+                val jsPlugins = if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.MANGAYOMI) {
+                    runCatching { JsSources.available(context) }.getOrDefault(emptyList())
+                        .filter { entry ->
+                            matchesLangAndNsfw(entry.name, entry.lang, entry.nsfw, listOf(entry.kindLabel), effectiveFilter)
+                        }
+                } else {
+                    emptyList()
+                }
+
+                val tachiInstalledPkgs = TachiyomiExtensions.state.value.installed.map { it.pkg }.toSet()
+                val tachiPlugins = buildList {
+                    if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.ANIYOMI) {
+                        addAll(runCatching { TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.ANIME) }.getOrDefault(emptyList()))
+                    }
+                    if (ecosystemFilter == null || ecosystemFilter == SourceEcosystem.MIHON) {
+                        addAll(runCatching { TachiyomiExtensions.available(context, TachiyomiExtensions.Kind.MANGA) }.getOrDefault(emptyList()))
+                    }
+                }.filter { item ->
+                    matchesLangAndNsfw(item.displayName, item.entry.lang, item.entry.nsfw > 0, listOf(item.repo.kind.label), effectiveFilter)
+                }
+
+                val tasks = mutableListOf<Pair<String, suspend () -> Result<Unit>>>()
+                var skipped = 0
+
+                csPlugins.forEach { remote ->
+                    when {
+                        isCorrectlyInstalled(context, csInstalled[remote.key]) -> skipped++
+                        remote.apiVersion > OnlineRuntime.API_VERSION -> skipped++
+                        else -> tasks += remote.name to {
+                            runCatching { ExtensionManager.install(context, remote, ExtensionReview.Mode.AUTO) }.map { }
+                        }
+                    }
+                }
+                ecoPlugins.forEach { (repo, entry) ->
+                    val key = "${repo.ecosystem.name.lowercase()}:${repo.url}:${entry.id}"
+                    val already = ecoInstalledKeys.any { it.endsWith(":${entry.id}") && it.startsWith("${repo.ecosystem.name.lowercase()}:") } ||
+                        key in ecoInstalledKeys
+                    if (already) skipped++ else tasks += entry.name to { EcosystemRegistry.install(context, repo, entry).map { } }
+                }
+                jsPlugins.forEach { entry ->
+                    if (entry.id in jsInstalledIds) skipped++
+                    else tasks += entry.name to { JsSources.install(context, entry) }
+                }
+                tachiPlugins.forEach { item ->
+                    if (item.entry.pkg in tachiInstalledPkgs) skipped++
+                    else tasks += item.displayName to { TachiyomiExtensions.install(context, item) }
+                }
+
+                var installed = 0
+                var failed = 0
+                var completed = 0
+                val total = tasks.size
+                _repoExtInstallReport.value = RepoExtensionsInstallReport(
+                    inProgress = total > 0,
+                    total = total,
+                    skippedCount = skipped,
+                )
+
+                for ((name, action) in tasks) {
+                    _repoExtInstallReport.update {
+                        it.copy(currentExtension = name)
+                    }
+                    val res = try {
+                        action()
+                    } catch (c: CancellationException) {
+                        _repoExtInstallReport.update {
+                            it.copy(inProgress = false, currentExtension = null, error = "Cancelled")
+                        }
+                        throw c
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                    if (res.isSuccess) installed++ else failed++
+                    completed++
+                    _repoExtInstallReport.value = RepoExtensionsInstallReport(
+                        inProgress = completed < total,
+                        currentExtension = if (completed < total) name else null,
+                        total = total,
+                        completed = completed,
+                        installedCount = installed,
+                        skippedCount = skipped,
+                        failedCount = failed,
+                    )
+                }
+
+                OnlineRepository.clearCaches()
+                runCatching { MySourcesStore.reconcileFromManagers(context.applicationContext) }
+                val finalReport = RepoExtensionsInstallReport(
+                    inProgress = false,
+                    currentExtension = null,
+                    total = total,
+                    completed = completed,
+                    installedCount = installed,
+                    skippedCount = skipped,
+                    failedCount = failed,
+                    timestamp = System.currentTimeMillis(),
+                )
+                _repoExtInstallReport.value = finalReport
+                finalReport
             } finally {
                 opMutex.unlock()
             }

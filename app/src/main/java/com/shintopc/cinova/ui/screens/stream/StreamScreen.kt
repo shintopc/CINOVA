@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import com.shintopc.cinova.stream.PlaylistStore
+import com.shintopc.cinova.stream.FavoriteChannels
 import com.shintopc.cinova.stream.LiveChannelFeed
 import com.shintopc.cinova.stream.PinnedPlaylists
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +66,7 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.Storefront
@@ -353,14 +356,19 @@ fun StreamScreen(
     var liveSearching by rememberSaveable { mutableStateOf(false) }
     var liveGenre by rememberSaveable(liveSel) { mutableStateOf<String?>(null) }
     var liveLanguage by rememberSaveable(liveSel) { mutableStateOf<String?>(null) }
+    var liveFavoritesOnly by rememberSaveable(liveSel) { mutableStateOf(false) }
     var liveQuery by rememberSaveable { mutableStateOf("") }
     var countryOpen by rememberSaveable { mutableStateOf(false) }
-    var liveLimit by rememberSaveable(liveSel, liveGroup, liveCountry, liveGenre, liveLanguage, liveQuery) { mutableStateOf(LiveChannelFeed.PAGE) }
+    var liveLimit by rememberSaveable(liveSel, liveGroup, liveCountry, liveGenre, liveLanguage, liveFavoritesOnly, liveQuery) { mutableStateOf(LiveChannelFeed.PAGE) }
     var filterOpen by rememberSaveable { mutableStateOf(false) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
     var playlistQuery by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { PinnedPlaylists.init(app) }
+    LaunchedEffect(Unit) {
+        PinnedPlaylists.init(app)
+        FavoriteChannels.init(app)
+    }
     val pinIds by PinnedPlaylists.pins.collectAsState()
+    val favoriteUrls by FavoriteChannels.favorites.collectAsState()
     // R15 Phase 3 (ADR-008): the channel lists live for the process (LiveTvMemory), and loads run
     // in FeedScope. They were `remember {}` state: coming back to Live TV reloaded every playlist
     // (the list emptied, then refilled from the cache under the user's finger) and a load cut off
@@ -420,7 +428,10 @@ fun StreamScreen(
     val feedFailed = feedIds.mapNotNull { id -> activePlaylists.firstOrNull { it.id == id }?.takeIf { loads[id]?.let { l -> !l.loading && l.error != null && l.channels.isEmpty() } == true } }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val feedFiltered = remember(feed, liveGroup, liveCountry, liveGenre, liveLanguage) { LiveChannelFeed.filter(feed, liveGroup, liveCountry, liveGenre, liveLanguage) }
+    val feedFiltered = remember(feed, liveGroup, liveCountry, liveGenre, liveLanguage, liveFavoritesOnly, favoriteUrls) {
+        val base = LiveChannelFeed.filter(feed, liveGroup, liveCountry, liveGenre, liveLanguage)
+        if (liveFavoritesOnly) base.filter { it.channel.url.trim() in favoriteUrls } else base
+    }
     // LIVE-1: the name search runs off the main thread (Yumeiro Live has 7 500+ channels), a beat after typing.
     val feedShown by androidx.compose.runtime.produceState(feedFiltered, feedFiltered, liveQuery) {
         value = if (liveQuery.isBlank()) feedFiltered else {
@@ -459,8 +470,8 @@ fun StreamScreen(
         androidx.compose.runtime.withFrameNanos { }
         if (liveNearEnd) liveLimit = LiveChannelFeed.nextLimit(liveLimit, feedShown.size)
     }
-    val feedRows = remember(feed, feedShown, liveLimit, liveColumns, liveGroup, liveCountry, liveGenre, liveLanguage, liveQuery) {
-        LiveChannelFeed.rows(feedShown, liveLimit, liveColumns, feed.categories.associate { it.name to it.count }, headers = liveGroup == null && liveCountry == null && liveGenre == null && liveLanguage == null && liveQuery.isBlank())
+    val feedRows = remember(feed, feedShown, liveLimit, liveColumns, liveGroup, liveCountry, liveGenre, liveLanguage, liveFavoritesOnly, liveQuery) {
+        LiveChannelFeed.rows(feedShown, liveLimit, liveColumns, feed.categories.associate { it.name to it.count }, headers = liveGroup == null && liveCountry == null && liveGenre == null && liveLanguage == null && !liveFavoritesOnly && liveQuery.isBlank())
     }
     fun playEntry(e: LiveChannelFeed.Entry) {
         // LIVE-1c: the search keyboard closes when a channel starts (it stayed over the player).
@@ -737,10 +748,12 @@ fun StreamScreen(
                 item(key = "bottom_space") { Spacer(Modifier.height(96.dp)) }
             }
         }
-    } else
+    } else androidx.compose.runtime.CompositionLocalProvider(
+        com.shintopc.cinova.ui.theme.LocalMtPalette provides LiveTvTheme.palette(com.shintopc.cinova.ui.theme.LocalMtPalette.current),
+    ) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().testTag("stream_screen"),
+        modifier = Modifier.fillMaxSize().background(LiveTvTheme.backdropBrush).testTag("stream_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -795,6 +808,14 @@ fun StreamScreen(
         if (activePlaylists.isNotEmpty()) {
             item(key = "live_languages") {
                 val malayalamOn = liveLanguage.equals("Malayalam", ignoreCase = true)
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = LiveTvTheme.cardSurface,
+                    labelColor = LiveTvTheme.textSecondary,
+                    iconColor = LiveTvTheme.gold,
+                    selectedContainerColor = LiveTvTheme.gold,
+                    selectedLabelColor = LiveTvTheme.onGold,
+                    selectedLeadingIconColor = LiveTvTheme.onGold,
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -804,9 +825,12 @@ fun StreamScreen(
                         selected = liveLanguage == null,
                         onClick = { liveLanguage = null },
                         label = { Text("All languages", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SpotifyGreen,
-                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black,
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = liveLanguage == null,
+                            borderColor = LiveTvTheme.goldBorderSubtle,
+                            selectedBorderColor = LiveTvTheme.gold,
                         ),
                         modifier = Modifier.testTag("live_lang_all"),
                     )
@@ -814,11 +838,28 @@ fun StreamScreen(
                         selected = malayalamOn,
                         onClick = { liveLanguage = if (malayalamOn) null else "Malayalam" },
                         label = { Text("Malayalam", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SpotifyGreen,
-                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black,
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = malayalamOn,
+                            borderColor = LiveTvTheme.goldBorderSubtle,
+                            selectedBorderColor = LiveTvTheme.gold,
                         ),
                         modifier = Modifier.testTag("live_lang_malayalam"),
+                    )
+                    FilterChip(
+                        selected = liveFavoritesOnly,
+                        onClick = { liveFavoritesOnly = !liveFavoritesOnly },
+                        leadingIcon = { Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        label = { Text("Favourites (${favoriteUrls.size})", fontSize = 12.sp) },
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = liveFavoritesOnly,
+                            borderColor = LiveTvTheme.goldBorderSubtle,
+                            selectedBorderColor = LiveTvTheme.gold,
+                        ),
+                        modifier = Modifier.testTag("live_filter_favorites"),
                     )
                 }
             }
@@ -848,21 +889,40 @@ fun StreamScreen(
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(liveColumns) { LiveTileSkeleton(Modifier.weight(1f)) } }
                 }
                 feed.size == 0 -> { if (feedFailed.isEmpty()) item(key = "live_empty") { LiveProblem("No channels in these playlists right now", onRetry = { feedIds.forEach { id -> activePlaylists.firstOrNull { it.id == id }?.let { loadLive(it, force = true) } } }) } }
+                liveFavoritesOnly && feedShown.isEmpty() -> item(key = "live_fav_empty") {
+                    LiveProblem(
+                        if (favoriteUrls.isEmpty()) "No favourite channels yet. Tap the star on any channel to save it here."
+                        else "None of your favourite channels match the current filters.",
+                        actionLabel = "Show all",
+                        onRetry = { liveFavoritesOnly = false; liveGroup = null; liveCountry = null; liveGenre = null; liveLanguage = null; liveQuery = "" },
+                    )
+                }
                 liveQuery.isNotBlank() && feedShown.isEmpty() -> item(key = "live_search_empty") {
                     val scoped = listOfNotNull(activePlaylists.firstOrNull { it.id == liveSel }?.name, countryPicked?.label, liveGroup?.takeIf { !countriesByCategory }, liveGenre, liveLanguage)
                     LiveSearchEmpty(
                         liveQuery, scoped.takeIf { it.isNotEmpty() }?.joinToString(" · "),
                         onClear = { liveQuery = "" },
-                        onWiden = if (scoped.isEmpty()) null else ({ liveSel = null; liveGroup = null; liveCountry = null; liveGenre = null; liveLanguage = null }),
+                        onWiden = if (scoped.isEmpty()) null else ({ liveSel = null; liveGroup = null; liveCountry = null; liveGenre = null; liveLanguage = null; liveFavoritesOnly = false }),
                     )
                 }
                 else -> {
-                    liveFeedItems(feedRows, liveColumns) { playEntry(it) }
+                    liveFeedItems(
+                        rows = feedRows,
+                        columns = liveColumns,
+                        favoriteUrls = favoriteUrls,
+                        onToggleFavorite = { ch -> FavoriteChannels.toggle(app, ch.url) },
+                        onPlay = { playEntry(it) },
+                    )
                     item(key = "live_feed_footer_${feedShown.size}") { LiveFeedFooter(liveLimit.coerceAtMost(feedShown.size), feedShown.size, feedLoading) }
                 }
             }
         } else item(key = "live_none") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(GlassFill).padding(18.dp).testTag("live_none")) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(LiveTvTheme.cardSurface)
+                    .border(1.dp, LiveTvTheme.goldBorder, RoundedCornerShape(20.dp))
+                    .padding(18.dp).testTag("live_none"),
+            ) {
                 Text(if (playlists.isEmpty()) "No playlists yet" else "All playlists are off", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
                     if (playlists.isEmpty()) "Get channels from the market, add a playlist URL or play a link." else "Turn a playlist on in Tools → Playlists to see its channels here.",
@@ -879,35 +939,42 @@ fun StreamScreen(
         item(key = "bottom_space") { Spacer(Modifier.height(96.dp)) }
     }
     }
+    }
 
-    if (toolsOpen) LiveToolsSheet(tools) { toolsOpen = false }
-    if (countryOpen) LiveCountrySheet(
-        liveCountries, countryKey, countryRecent, feed.size,
-        onPick = { c ->
-            if (countriesByCategory) liveGroup = c?.key else liveCountry = c?.key
-            if (c != null) com.shintopc.cinova.ui.feed.FeedScope.main.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveCountryRecent.add(app, c.key) } }
-            countryOpen = false
-        },
-        onDismiss = { countryOpen = false },
-    )
-    if (filterOpen) com.shintopc.cinova.ui.screens.online.SourceFilterSheet(
-        names = activePlaylists.map { it.id },
-        selected = liveSel,
-        status = { id ->
-            val l = loads[id]
-            when {
-                l == null || (l.loading && l.channels.isEmpty()) -> com.shintopc.cinova.ui.screens.online.SourceStatus.Loading
-                l.channels.isEmpty() && l.error != null -> com.shintopc.cinova.ui.screens.online.SourceStatus.Failed
-                else -> com.shintopc.cinova.ui.screens.online.SourceStatus.Ready(l.channels.size)
-            }
-        },
-        onPick = { liveSel = it; filterOpen = false },
-        onDismiss = { filterOpen = false },
-        pins = pinIds,
-        onTogglePin = { id -> if (!PinnedPlaylists.toggle(app, id)) toast("You can pin up to ${PinnedPlaylists.MAX} playlists") },
-        texts = com.shintopc.cinova.ui.screens.online.SourceFilterTexts.Playlists,
-        label = { id -> playlists.firstOrNull { it.id == id }?.name ?: id },
-    )
+    if (toolsOpen || countryOpen || filterOpen) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.shintopc.cinova.ui.theme.LocalMtPalette provides LiveTvTheme.palette(com.shintopc.cinova.ui.theme.LocalMtPalette.current),
+        ) {
+            if (toolsOpen) LiveToolsSheet(tools) { toolsOpen = false }
+            if (countryOpen) LiveCountrySheet(
+                liveCountries, countryKey, countryRecent, feed.size,
+                onPick = { c ->
+                    if (countriesByCategory) liveGroup = c?.key else liveCountry = c?.key
+                    if (c != null) com.shintopc.cinova.ui.feed.FeedScope.main.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveCountryRecent.add(app, c.key) } }
+                    countryOpen = false
+                },
+                onDismiss = { countryOpen = false },
+            )
+            if (filterOpen) com.shintopc.cinova.ui.screens.online.SourceFilterSheet(
+                names = activePlaylists.map { it.id },
+                selected = liveSel,
+                status = { id ->
+                    val l = loads[id]
+                    when {
+                        l == null || (l.loading && l.channels.isEmpty()) -> com.shintopc.cinova.ui.screens.online.SourceStatus.Loading
+                        l.channels.isEmpty() && l.error != null -> com.shintopc.cinova.ui.screens.online.SourceStatus.Failed
+                        else -> com.shintopc.cinova.ui.screens.online.SourceStatus.Ready(l.channels.size)
+                    }
+                },
+                onPick = { liveSel = it; filterOpen = false },
+                onDismiss = { filterOpen = false },
+                pins = pinIds,
+                onTogglePin = { id -> if (!PinnedPlaylists.toggle(app, id)) toast("You can pin up to ${PinnedPlaylists.MAX} playlists") },
+                texts = com.shintopc.cinova.ui.screens.online.SourceFilterTexts.Playlists,
+                label = { id -> playlists.firstOrNull { it.id == id }?.name ?: id },
+            )
+        }
+    }
 
     if (addingRemote || creatingLocal) {
         val remote = addingRemote

@@ -38,10 +38,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,9 +69,14 @@ import com.shintopc.cinova.BuildConfig
 import com.shintopc.cinova.developer.DeveloperMode
 import com.shintopc.cinova.developer.DeveloperSetupManager
 import com.shintopc.cinova.developer.DeveloperSetupManager.ItemStatus
+import com.shintopc.cinova.developer.DeveloperSetupManager.SetupFilter
+import com.shintopc.cinova.online.ExtensionFormats
 import com.shintopc.cinova.online.ExtensionManager
 import com.shintopc.cinova.online.OnlineRuntime
 import com.shintopc.cinova.profiles.Profiles
+import com.shintopc.cinova.sources.directory.MySourcesStore
+import com.shintopc.cinova.sources.directory.SourceDirectoryCatalog
+import com.shintopc.cinova.sources.directory.SourceEcosystem
 import com.shintopc.cinova.ui.components.AppMessages
 import com.shintopc.cinova.ui.components.SubPageHeader
 import com.shintopc.cinova.ui.theme.BrandCoral
@@ -99,16 +106,32 @@ fun DeveloperOptionsScreen(
     val repos by DeveloperSetupManager.repoStatuses.collectAsState()
     val updateReport by DeveloperSetupManager.updateReport.collectAsState()
     val repairReport by DeveloperSetupManager.repairReport.collectAsState()
+    val repoExtReport by DeveloperSetupManager.repoExtInstallReport.collectAsState()
     val builtInExts by DeveloperSetupManager.builtInExtensions.collectAsState()
     val extSnapshot by ExtensionManager.state.collectAsState()
     val currentProfileId by Profiles.currentFlow.collectAsState()
+    val dirState by SourceDirectoryCatalog.state.collectAsState()
+    val mySources by MySourcesStore.sources.collectAsState()
 
     var showSetupItems by remember { mutableStateOf(false) }
+    var showCustomizeSetup by remember { mutableStateOf(false) }
+    var selectedCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedLanguages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var includeNsfwSetup by remember { mutableStateOf(false) }
     var showInstalledList by remember { mutableStateOf(false) }
     var showBuiltInExts by remember { mutableStateOf(false) }
     var showRepoList by remember { mutableStateOf(false) }
+    var showPrebuiltCatalog by remember { mutableStateOf(true) }
+    var selectedCategory by remember { mutableStateOf<SourceEcosystem?>(null) }
+    var showCustomizeRepoExts by remember { mutableStateOf(false) }
+    var repoExtCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var repoExtLanguages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var repoExtIncludeNsfw by remember { mutableStateOf(false) }
+    var installingRepoUrl by remember { mutableStateOf<String?>(null) }
+    var installingAllRepos by remember { mutableStateOf(false) }
     var showFailedReport by remember { mutableStateOf(false) }
     var updatingSingleKey by remember { mutableStateOf<String?>(null) }
+    var showClassicTools by remember { mutableStateOf(false) }
 
     // Lock screen immediately if Developer Mode is exited or inactive.
     LaunchedEffect(devEnabled) {
@@ -121,6 +144,8 @@ fun DeveloperOptionsScreen(
     LaunchedEffect(devEnabled, currentProfileId) {
         if (devEnabled) {
             ExtensionManager.ensureLoaded(context)
+            MySourcesStore.start(context.applicationContext)
+            SourceDirectoryCatalog.load(context.applicationContext)
             DeveloperSetupManager.loadForCurrentProfile(context)
             DeveloperSetupManager.loadBuiltInCatalog(context, force = false)
         }
@@ -128,12 +153,47 @@ fun DeveloperOptionsScreen(
 
     if (!devEnabled) return
 
+    val prebuiltRepos = remember(dirState) {
+        (dirState as? SourceDirectoryCatalog.State.Ready)?.repos ?: SourceDirectoryCatalog.seedRepos()
+    }
+    val groupedPrebuilt = remember(prebuiltRepos) {
+        prebuiltRepos
+            .filter { it.ecosystem != SourceEcosystem.UNSUPPORTED }
+            .groupBy { it.ecosystem }
+            .entries
+            .sortedBy { it.key.ordinal }
+    }
+    val addedRepoUrls = remember(mySources, extSnapshot.repos) {
+        (mySources.map { it.url } + extSnapshot.repos.map { it.url })
+            .map { it.trimEnd('/').lowercase() }
+            .toSet()
+    }
+
     val availableUpdates = remember(extSnapshot.installed, builtInExts) {
         ExtensionManager.updatesFrom(builtInExts).associate { it.first.key to it.second }
     }
     val failedReposCount = remember(repos) { repos.count { it.available == false || it.error != null } }
     val failedSetupItems = remember(setup.items) { setup.items.filter { it.status == ItemStatus.FAILED } }
     val incompatibleItems = remember(setup.items) { setup.items.filter { it.status == ItemStatus.INCOMPATIBLE } }
+    val availableCategories = remember(builtInExts) {
+        val discovered = builtInExts
+            .flatMap { it.categories.ifEmpty { ExtensionFormats.categoriesOf(it.tvTypes) } }
+            .distinct()
+        if (discovered.isNotEmpty()) discovered
+        else listOf("Movies", "TV", "Anime", "Asian drama", "Live", "Documentary", "Cartoon")
+    }
+    val availableLanguages = remember(builtInExts) {
+        val pinned = listOf("en", "ml", "hi", "ta", "ja", "ko")
+        val discovered = builtInExts
+            .mapNotNull { DeveloperSetupManager.normalizeLanguage(it.language).takeIf(String::isNotBlank) }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(12)
+            .map { it.key }
+        (pinned + discovered).distinct()
+    }
 
     Column(
         modifier = Modifier
@@ -158,18 +218,50 @@ fun DeveloperOptionsScreen(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        if (!showClassicTools) {
+            // Keep NSFW only profile mode toggle accessible at the top of Developer Options.
+            NsfwOnlyProfileModeToggle(context)
+            com.shintopc.cinova.ui.screens.developer.installer.SmartInstallerWorkspace(
+                onOpenLegacyTools = { showClassicTools = true },
+            )
+        } else {
+            NsfwOnlyProfileModeToggle(context)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OutlinedButton(
+                    onClick = { showClassicTools = false },
+                    modifier = Modifier.testTag("dev_open_smart_installer_btn"),
+                ) {
+                    Text("Open Smart Installer", color = BrandGold, fontWeight = FontWeight.Bold)
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             // Section A: Extension Management
             item("sec_a") { SectionTitle("A · Extension Management") }
 
             item("one_time_setup") {
+                val setupFilter = remember(selectedCategories, selectedLanguages, includeNsfwSetup) {
+                    SetupFilter(
+                        categories = selectedCategories,
+                        languages = selectedLanguages,
+                        includeNsfw = includeNsfwSetup,
+                    )
+                }
+                val matchingCount = remember(builtInExts, setupFilter) {
+                    if (builtInExts.isEmpty()) 0
+                    else builtInExts.count { DeveloperSetupManager.matchesFilter(it, setupFilter) }
+                }
                 DevCard(
                     title = "One-Time Setup",
-                    subtitle = "Install missing extensions from built-in repositories",
+                    subtitle = "Customize and install missing extensions by category or language",
                     icon = Icons.Default.Download,
                     tint = SpotifyGreen,
                     tag = "dev_one_time_setup_card",
@@ -220,12 +312,24 @@ fun DeveloperOptionsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Button(
-                            onClick = { scope.launch { DeveloperSetupManager.runOneTimeSetup(context, retryFailedOnly = false) } },
+                            onClick = { scope.launch { DeveloperSetupManager.runOneTimeSetup(context, retryFailedOnly = false, filter = setupFilter) } },
                             enabled = !setup.inProgress,
                             colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent),
                             modifier = Modifier.testTag("dev_install_all_btn"),
                         ) {
-                            Text(if (setup.inProgress) "Installing…" else "Install All", fontWeight = FontWeight.Bold)
+                            val label = when {
+                                setup.inProgress -> "Installing…"
+                                selectedCategories.isNotEmpty() || selectedLanguages.isNotEmpty() ->
+                                    if (builtInExts.isNotEmpty()) "Install Selected ($matchingCount)" else "Install Selected"
+                                else -> "Install All"
+                            }
+                            Text(label, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { showCustomizeSetup = !showCustomizeSetup },
+                            modifier = Modifier.testTag("dev_customize_setup_btn"),
+                        ) {
+                            Text(if (showCustomizeSetup) "Hide Filters" else "Customize")
                         }
                         if (setup.hasFailed && !setup.inProgress) {
                             OutlinedButton(
@@ -240,6 +344,19 @@ fun DeveloperOptionsScreen(
                                 Text(if (showSetupItems) "Hide Details" else "View Details (${setup.items.size})", color = BrandGold)
                             }
                         }
+                    }
+                    if (showCustomizeSetup) {
+                        ExtensionFilterChips(
+                            availableCategories = availableCategories,
+                            selectedCategories = selectedCategories,
+                            onCategoriesChange = { selectedCategories = it },
+                            availableLanguages = availableLanguages,
+                            selectedLanguages = selectedLanguages,
+                            onLanguagesChange = { selectedLanguages = it },
+                            includeNsfw = includeNsfwSetup,
+                            onIncludeNsfwChange = { includeNsfwSetup = it },
+                            matchingSummary = if (builtInExts.isNotEmpty()) "$matchingCount matching extensions" else null,
+                        )
                     }
                     if (showSetupItems && setup.items.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -484,6 +601,227 @@ fun DeveloperOptionsScreen(
                 }
             }
 
+            item("prebuilt_repos_categorized") {
+                val visibleGroups = remember(groupedPrebuilt, selectedCategory) {
+                    if (selectedCategory == null) groupedPrebuilt else groupedPrebuilt.filter { it.key == selectedCategory }
+                }
+                val visibleRepos = remember(visibleGroups) { visibleGroups.flatMap { it.value } }
+                val unaddedVisible = remember(visibleRepos, addedRepoUrls) {
+                    visibleRepos.filter { it.url.trimEnd('/').lowercase() !in addedRepoUrls }
+                }
+                DevCard(
+                    title = "Prebuilt Repositories",
+                    subtitle = "${prebuiltRepos.size} repositories across ${groupedPrebuilt.size} categories",
+                    icon = Icons.Default.FolderSpecial,
+                    tint = SpotifyGreen,
+                    tag = "dev_prebuilt_repos_card",
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            enabled = unaddedVisible.isNotEmpty() && !installingAllRepos && installingRepoUrl == null && !repoExtReport.inProgress,
+                            onClick = {
+                                scope.launch {
+                                    installingAllRepos = true
+                                    var added = 0
+                                    for (repo in unaddedVisible) {
+                                        installingRepoUrl = repo.url
+                                        MySourcesStore.addSource(context, repo.url, repo).onSuccess { added++ }
+                                    }
+                                    installingRepoUrl = null
+                                    installingAllRepos = false
+                                    AppMessages.success(context, "Added $added of ${unaddedVisible.size} repositories")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent),
+                            modifier = Modifier.testTag("dev_install_all_prebuilt_repos_btn"),
+                        ) {
+                            Text(
+                                if (installingAllRepos) "Adding…" else "Add All (${unaddedVisible.size})",
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        val repoExtFilter = remember(repoExtCategories, repoExtLanguages, repoExtIncludeNsfw) {
+                            SetupFilter(
+                                categories = repoExtCategories,
+                                languages = repoExtLanguages,
+                                includeNsfw = repoExtIncludeNsfw,
+                            )
+                        }
+                        val hasCustomExtFilter = repoExtCategories.isNotEmpty() || repoExtLanguages.isNotEmpty() || repoExtIncludeNsfw
+                        Button(
+                            enabled = addedRepoUrls.isNotEmpty() && !installingAllRepos && installingRepoUrl == null && !repoExtReport.inProgress,
+                            onClick = {
+                                scope.launch {
+                                    val report = DeveloperSetupManager.installAllFromInstalledRepos(
+                                        context = context,
+                                        ecosystemFilter = selectedCategory,
+                                        filter = repoExtFilter,
+                                    )
+                                    when {
+                                        report.error != null -> AppMessages.error(context, report.error)
+                                        report.total == 0 -> AppMessages.success(context, "All matching extensions from installed repos are already installed (${report.skippedCount} skipped)")
+                                        report.failedCount > 0 && report.installedCount == 0 -> AppMessages.error(context, "Failed to install ${report.failedCount} extensions")
+                                        else -> AppMessages.success(
+                                            context,
+                                            "Installed ${report.installedCount} extensions (${report.skippedCount} skipped, ${report.failedCount} failed)",
+                                        )
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = OnAccent),
+                            modifier = Modifier.testTag("dev_install_all_repo_extensions_btn"),
+                        ) {
+                            val extBtnLabel = when {
+                                repoExtReport.inProgress && repoExtReport.total > 0 -> "Installing ${repoExtReport.completed}/${repoExtReport.total}…"
+                                repoExtReport.inProgress -> "Scanning…"
+                                selectedCategory != null -> "Install ${selectedCategory!!.label} Extensions"
+                                hasCustomExtFilter -> "Install Selected Extensions"
+                                else -> "Install All Extensions"
+                            }
+                            Text(extBtnLabel, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { showCustomizeRepoExts = !showCustomizeRepoExts },
+                            modifier = Modifier.testTag("dev_customize_repo_ext_btn"),
+                        ) {
+                            Text(if (showCustomizeRepoExts) "Hide Filters" else "Customize Extensions")
+                        }
+                        OutlinedButton(onClick = { showPrebuiltCatalog = !showPrebuiltCatalog }) {
+                            Text(if (showPrebuiltCatalog) "Hide Categories" else "Browse Categories")
+                        }
+                    }
+                    if (showCustomizeRepoExts) {
+                        ExtensionFilterChips(
+                            availableCategories = availableCategories,
+                            selectedCategories = repoExtCategories,
+                            onCategoriesChange = { repoExtCategories = it },
+                            availableLanguages = availableLanguages,
+                            selectedLanguages = repoExtLanguages,
+                            onLanguagesChange = { repoExtLanguages = it },
+                            includeNsfw = repoExtIncludeNsfw,
+                            onIncludeNsfwChange = { repoExtIncludeNsfw = it },
+                            matchingSummary = selectedCategory?.let { "Ecosystem: ${it.label}" },
+                        )
+                    }
+                    if (repoExtReport.inProgress || repoExtReport.timestamp > 0L || repoExtReport.error != null) {
+                        if (repoExtReport.inProgress && repoExtReport.total > 0) {
+                            LinearProgressIndicator(
+                                progress = { repoExtReport.fraction },
+                                color = BrandGold,
+                                trackColor = GlassFill,
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                            )
+                        }
+                        repoExtReport.currentExtension?.let { extName ->
+                            Text(
+                                "Installing: $extName",
+                                color = BrandGold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        repoExtReport.error?.let { err ->
+                            Text(err, color = BrandCoral, fontSize = 12.sp)
+                        }
+                        if (!repoExtReport.inProgress && repoExtReport.timestamp > 0L) {
+                            Text(
+                                "Extensions: ${repoExtReport.installedCount} installed · ${repoExtReport.skippedCount} already installed · ${repoExtReport.failedCount} failed",
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.testTag("dev_install_all_repo_extensions_summary"),
+                            )
+                        }
+                    }
+                    if (showPrebuiltCatalog) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FilterChip(
+                                selected = selectedCategory == null,
+                                onClick = { selectedCategory = null },
+                                label = { Text("All (${prebuiltRepos.size})") },
+                                modifier = Modifier.testTag("dev_repo_cat_all"),
+                            )
+                            groupedPrebuilt.forEach { (eco, list) ->
+                                FilterChip(
+                                    selected = selectedCategory == eco,
+                                    onClick = { selectedCategory = if (selectedCategory == eco) null else eco },
+                                    label = { Text("${eco.label} (${list.size})") },
+                                    modifier = Modifier.testTag("dev_repo_cat_${eco.name.lowercase()}"),
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleGroups.forEach { (eco, list) ->
+                                Text(
+                                    text = "${eco.label} (${list.size})",
+                                    color = BrandGold,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                                list.forEach { repo ->
+                                    val isAdded = repo.url.trimEnd('/').lowercase() in addedRepoUrls
+                                    val isBusy = installingRepoUrl == repo.url
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color.Black.copy(alpha = 0.22f))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                repo.name,
+                                                color = TextPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                "${repo.developer} · ${repo.description}",
+                                                color = TextTertiary,
+                                                fontSize = 11.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        TextButton(
+                                            enabled = !isAdded && !isBusy && !installingAllRepos,
+                                            onClick = {
+                                                scope.launch {
+                                                    installingRepoUrl = repo.url
+                                                    MySourcesStore.addSource(context, repo.url, repo)
+                                                        .onSuccess { AppMessages.success(context, "Added ${repo.name}") }
+                                                        .onFailure { AppMessages.error(context, it.message ?: "Failed to add ${repo.name}") }
+                                                    installingRepoUrl = null
+                                                }
+                                            },
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    isAdded -> "Added"
+                                                    isBusy -> "Adding…"
+                                                    else -> "Install"
+                                                },
+                                                color = if (isAdded) TextTertiary else SpotifyGreen,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Section C: Developer Tools
             item("sec_c") { SectionTitle("C · Developer Tools") }
 
@@ -513,6 +851,25 @@ fun DeveloperOptionsScreen(
                         status = if (incompatibleItems.isEmpty()) "COMPATIBLE" else "${incompatibleItems.size} SKIPPED",
                         color = if (incompatibleItems.isEmpty()) SpotifyGreen else BrandGold,
                     )
+                    val ecoProblems by com.shintopc.cinova.sources.ecosystem.EcosystemRegistry.problems.collectAsState()
+                    val diagEntries by com.shintopc.cinova.online.SearchDiagnostics.entries.collectAsState()
+                    StatusLine(
+                        name = "Script Ecosystem Problems",
+                        detail = if (ecoProblems.isEmpty()) "No script runtime/integrity issues" else ecoProblems.entries.take(3).joinToString("; ") { "${it.key}: ${it.value}" },
+                        status = if (ecoProblems.isEmpty()) "OK" else "${ecoProblems.size} ISSUE(S)",
+                        color = if (ecoProblems.isEmpty()) SpotifyGreen else BrandCoral,
+                    )
+                    if (diagEntries.isNotEmpty()) {
+                        val okCount = diagEntries.count { it.error == null && !it.cancelled }
+                        val failCount = diagEntries.count { it.error != null }
+                        val avgMs = diagEntries.map { it.durationMs }.average().toLong()
+                        StatusLine(
+                            name = "Recent Search Telemetry",
+                            detail = "${diagEntries.size} providers probed · $okCount ok, $failCount failed · avg ${avgMs}ms",
+                            status = if (failCount == 0) "HEALTHY" else "$failCount FAIL",
+                            color = if (failCount == 0) SpotifyGreen else BrandGold,
+                        )
+                    }
                     if (failedSetupItems.isNotEmpty()) {
                         OutlinedButton(onClick = { showFailedReport = !showFailedReport }) {
                             Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = BrandCoral, modifier = Modifier.size(16.dp))
@@ -557,6 +914,42 @@ fun DeveloperOptionsScreen(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun NsfwOnlyProfileModeToggle(context: android.content.Context) {
+    val allowNsfwOnly by DeveloperMode.allowNsfwOnlyProfileMode.collectAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Show \"NSFW only\" in Profile settings",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Allow selecting the NSFW only content filter when editing profiles",
+                color = TextTertiary,
+                fontSize = 11.sp,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = allowNsfwOnly,
+            onCheckedChange = { DeveloperMode.setNsfwOnlyProfileModeAllowed(context, it) },
+            modifier = Modifier.testTag("dev_allow_nsfw_only_toggle"),
+        )
     }
 }
 
@@ -633,5 +1026,86 @@ private fun StatusLine(name: String, detail: String, status: String, color: Colo
         }
         Spacer(Modifier.width(8.dp))
         Text(status, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExtensionFilterChips(
+    availableCategories: List<String>,
+    selectedCategories: Set<String>,
+    onCategoriesChange: (Set<String>) -> Unit,
+    availableLanguages: List<String>,
+    selectedLanguages: Set<String>,
+    onLanguagesChange: (Set<String>) -> Unit,
+    includeNsfw: Boolean,
+    onIncludeNsfwChange: (Boolean) -> Unit,
+    matchingSummary: String? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Categories", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = selectedCategories.isEmpty(),
+                onClick = { onCategoriesChange(emptySet()) },
+                label = { Text("All") },
+            )
+            availableCategories.forEach { cat ->
+                val display = if (cat == "TV") "Series (TV)" else cat
+                val selected = cat in selectedCategories
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        onCategoriesChange(if (selected) selectedCategories - cat else selectedCategories + cat)
+                    },
+                    label = { Text(display) },
+                )
+            }
+        }
+        if (availableLanguages.isNotEmpty()) {
+            Text("Languages", color = BrandGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FilterChip(
+                    selected = selectedLanguages.isEmpty(),
+                    onClick = { onLanguagesChange(emptySet()) },
+                    label = { Text("All") },
+                )
+                availableLanguages.forEach { lang ->
+                    val selected = lang in selectedLanguages
+                    val label = if (lang == "ml") "Malayalam (ML)" else lang.uppercase()
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            onLanguagesChange(if (selected) selectedLanguages - lang else selectedLanguages + lang)
+                        },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = includeNsfw,
+                onClick = { onIncludeNsfwChange(!includeNsfw) },
+                label = { Text("Include 18+") },
+            )
+            if (matchingSummary != null) {
+                Text(
+                    matchingSummary,
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+            }
+        }
     }
 }

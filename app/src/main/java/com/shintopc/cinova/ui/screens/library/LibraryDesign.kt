@@ -105,6 +105,7 @@ internal fun LibrarySectionHeader(title: String, subtitle: String? = null, actio
 internal fun LibraryHero(
     overline: String, title: String, subtitle: String, glyph: String,
     modifier: Modifier = Modifier, testTag: String = "", onClick: (() -> Unit)? = null,
+    blackOnly: Boolean = false,
     trailing: @Composable (() -> Unit)? = null, bottom: @Composable (() -> Unit)? = null,
 ) {
     val accent = SpotifyGreen
@@ -112,12 +113,21 @@ internal fun LibraryHero(
     val palette = LocalMtPalette.current
     Box(
         modifier.fillMaxWidth().clip(shape)
-            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), palette.surfaceContainerHigh.copy(alpha = 0.85f), palette.surfaceContainerHigh.copy(alpha = 0.6f))))
-            .drawBehind {
-                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), center = Offset(size.width * 0.95f, 0f), radius = size.width * 0.7f),
-                    radius = size.width * 0.7f, center = Offset(size.width * 0.95f, 0f))
-            }
-            .border(1.dp, rememberGlassBorder(), shape)
+            .then(
+                if (blackOnly) {
+                    Modifier
+                        .background(Color(0xFF0A0A0C))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                } else {
+                    Modifier
+                        .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), palette.surfaceContainerHigh.copy(alpha = 0.85f), palette.surfaceContainerHigh.copy(alpha = 0.6f))))
+                        .drawBehind {
+                            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), center = Offset(size.width * 0.95f, 0f), radius = size.width * 0.7f),
+                                radius = size.width * 0.7f, center = Offset(size.width * 0.95f, 0f))
+                        }
+                        .border(1.dp, rememberGlassBorder(), shape)
+                },
+            )
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .testTag(testTag),
     ) {
@@ -165,8 +175,17 @@ internal fun RoundAction(icon: ImageVector, description: String, filled: Boolean
 
 /** Compact square-ish tile with an icon chip, title and a one-line count. */
 @Composable
-internal fun LibraryTile(title: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, testTag: String = "", onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(GlassFill).clickable(onClick = onClick).padding(14.dp).testTag(testTag)) {
+internal fun LibraryTile(title: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, testTag: String = "", blackOnly: Boolean = false, onClick: () -> Unit) {
+    val tileBg = if (blackOnly) Color(0xFF0A0A0C) else GlassFill
+    Column(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(tileBg)
+            .then(if (blackOnly) Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(14.dp)
+            .testTag(testTag),
+    ) {
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(SpotifyGreen.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = SpotifyGreen, modifier = Modifier.size(19.dp))
         }
@@ -306,7 +325,7 @@ internal fun LazyListScope.musicOverview(
 @Composable
 internal fun VideoLibraryHero(historyCount: Int, savedCount: Int, downloadCount: Int, onHistory: () -> Unit, onDownloads: () -> Unit, onTogether: () -> Unit, onSources: () -> Unit) {
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LibraryHero(overline = "Your videos", title = "Watch list", subtitle = "Movies, series, anime, sports and everything on this phone", glyph = "映", testTag = "lib_video_hero",
+        LibraryHero(overline = "Your videos", title = "Watch list", subtitle = "Movies, series, anime, sports and everything on this phone", glyph = "映", testTag = "lib_video_hero", blackOnly = true,
             bottom = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeroStat("$historyCount", "watched", Modifier.weight(1f))
@@ -315,12 +334,12 @@ internal fun VideoLibraryHero(historyCount: Int, savedCount: Int, downloadCount:
                 }
             })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LibraryTile("History", "Everything you watched", Icons.Default.History, Modifier.weight(1f), "lib_tile_history", onHistory)
-            LibraryTile("Downloads", "Offline & permanent", Icons.Default.CloudDownload, Modifier.weight(1f), "lib_tile_downloads", onDownloads)
+            LibraryTile("History", "Everything you watched", Icons.Default.History, Modifier.weight(1f), "lib_tile_history", blackOnly = true, onClick = onHistory)
+            LibraryTile("Downloads", "Offline & permanent", Icons.Default.CloudDownload, Modifier.weight(1f), "lib_tile_downloads", blackOnly = true, onClick = onDownloads)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LibraryTile("Watch together", "Same Wi-Fi room", Icons.Default.Groups, Modifier.weight(1f), "lib_tile_together", onTogether)
-            LibraryTile("Sources", "Add-ons & servers", Icons.Default.Extension, Modifier.weight(1f), "lib_tile_sources", onSources)
+            LibraryTile("Watch together", "Same Wi-Fi room", Icons.Default.Groups, Modifier.weight(1f), "lib_tile_together", blackOnly = true, onClick = onTogether)
+            LibraryTile("Sources", "Add-ons & servers", Icons.Default.Extension, Modifier.weight(1f), "lib_tile_sources", blackOnly = true, onClick = onSources)
         }
     }
 }

@@ -75,4 +75,17 @@ class SourcesHubPartsTest {
         rule.onNodeWithTag("hub_stremio", true).performScrollToNode(hasTestTag("hub_stremio_add_field"))
         assertTrue(has("hub_stremio_add_field"))
     }
+
+    @Test fun overviewIncludesVegaHikariAndZangetsu() {
+        rule.setContent { MTPlayerTheme { SourcesHubScreen(onBack = {}) } }
+        rule.waitUntil(10_000) { has("sources_overview") }
+        listOf("source_card_vega", "source_card_hikari", "source_card_zangetsu").forEach { tag ->
+            rule.onNodeWithTag("sources_overview", true).performScrollToNode(hasTestTag(tag))
+            assertTrue("missing $tag", has(tag))
+        }
+        click("source_card_hikari")
+        assertTrue(has("hub_hikari"))
+        assertTrue(has("hub_hikari_directory"))
+        assertTrue(has("hub_hikari_cloudstream"))
+    }
 }

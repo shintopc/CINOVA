@@ -52,11 +52,14 @@ private fun MarketFrame(
     controls: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val devModeEnabled by com.shintopc.cinova.developer.DeveloperMode.enabled.collectAsState()
+    LaunchedEffect(Unit) { com.shintopc.cinova.developer.DeveloperMode.init(context.applicationContext) }
+    LaunchedEffect(devModeEnabled) { if (devModeEnabled) SourceMarket.load(context.applicationContext) }
+    if (!devModeEnabled) return
     val scope = rememberCoroutineScope()
     val state by SourceMarket.state.collectAsState()
     var expanded by rememberSaveable(tag) { mutableStateOf(startExpanded) }
     var query by rememberSaveable(tag + "_q") { mutableStateOf("") }
-    LaunchedEffect(Unit) { SourceMarket.load(context.applicationContext) }
 
     Column(Modifier.fillMaxWidth().testTag(tag), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(title, hint, (if (expanded) "Hide" else "Show") to { expanded = !expanded })

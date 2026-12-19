@@ -70,7 +70,7 @@ object ExtensionManager {
     private const val LEGACY_DEFAULT_MIGRATION = "migration:no-default-extension"
     val DEFAULT_KEY: String get() = RemoteExtension.keyOf(DEFAULT_REPO, DEFAULT_INTERNAL_NAME)
 
-    data class RepoRef(val url: String, val name: String, val addedAt: Long)
+    data class RepoRef(val url: String, val name: String, val addedAt: Long, val enabled: Boolean = true)
 
     /** Runtime state of one installed extension. */
     data class LoadInfo(val providers: List<String> = emptyList(), val error: String? = null, val loaded: Boolean = false)
@@ -395,6 +395,21 @@ object ExtensionManager {
         context: Context, remote: RemoteExtension, review: ExtensionReview.Mode = ExtensionReview.Mode.ALWAYS,
     ): InstalledExtension = withContext(Dispatchers.IO) {
         ensureLoaded(context)
+        com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+            context = context,
+            input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = remote.name,
+                description = remote.description,
+                nativeNsfw = remote.isNsfw,
+                tvTypesOrTypes = remote.tvTypes,
+                categories = remote.categories,
+                repoName = remote.repoName,
+                repoUrl = remote.repoUrl,
+                trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+            ),
+            sourceUrl = remote.sourceUrl ?: remote.url,
+            sourceLabel = "CloudStream install (${remote.repoName})",
+        ).onFailure { throw ExtensionException(it.message ?: "Blocked by NSFW Strict Mode") }
         if (remote.apiVersion > OnlineRuntime.API_VERSION) throw ExtensionException("${remote.name} needs a newer app version")
         checkDuplicateCap(remote.name, remote.key)
         markBusy(remote.key, true)
@@ -460,6 +475,17 @@ object ExtensionManager {
             .replace(RX_EXTENSIONMANAGER_1, "_").take(80)
         val name = manifest.name ?: internal
         val repoUrl = "manual:$internal"
+        com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateDirectExtensionInstall(
+            context = context,
+            input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = name,
+                repoName = "Added manually",
+                repoUrl = repoUrl,
+                trust = com.shintopc.cinova.sources.directory.TrustClassification.UNVERIFIED,
+            ),
+            sourceUrl = source,
+            sourceLabel = "Manual extension ($source)",
+        ).onFailure { throw ExtensionException(it.message ?: "Blocked by NSFW Strict Mode") }
         checkDuplicateCap(name, RemoteExtension.keyOf(repoUrl, internal))
         val isUpdate = _state.value.installed.any { it.key == RemoteExtension.keyOf(repoUrl, internal) }
         gate(review, name, manifest.version, if (source == "file") "a file on this phone" else source, isUpdate, bytes)
@@ -598,6 +624,22 @@ object ExtensionManager {
         ensureLoaded(context)
         mutex.withLock {
             val ext = _state.value.installed.firstOrNull { it.key == key } ?: return@withLock
+            if (enabled) {
+                com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateRuntimeActivation(
+                    context = context,
+                    input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                        name = ext.name,
+                        description = ext.description,
+                        nativeNsfw = ext.tvTypes.any { it.equals("NSFW", true) },
+                        tvTypesOrTypes = ext.tvTypes,
+                        repoName = ext.repoName,
+                        repoUrl = ext.repoUrl,
+                        trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+                    ),
+                    sourceUrl = ext.sourceUrl,
+                    sourceLabel = "CloudStream enable",
+                ).onFailure { throw ExtensionException(it.message ?: "Blocked by NSFW Strict Mode") }
+            }
             val updated = ext.copy(enabled = enabled)
             val info = if (enabled) loadInternal(context, updated) else { unloadInternal(key); LoadInfo() }
             _state.update { s ->
@@ -629,6 +671,14 @@ object ExtensionManager {
         val repo = try { ExtensionSources.fetchRepo(url) } catch (e: ExtensionException) { throw e } catch (e: Exception) {
             throw ExtensionException(OnlineErrors.friendly(e, "Could not read this repository"))
         }
+        com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateRepositoryAddition(
+            context = context,
+            url = url,
+            name = repo.name,
+            description = repo.description.orEmpty(),
+            trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+            sourceLabel = "CloudStream repository",
+        ).onFailure { throw ExtensionException(it.message ?: "Blocked by NSFW Strict Mode") }
         mutex.withLock {
             _state.update { s ->
                 s.copy(repos = s.repos.filterNot { it.url.equals(url, true) } + RepoRef(url, repo.name, System.currentTimeMillis()))
@@ -649,6 +699,64 @@ object ExtensionManager {
             if (ref != null && SCOPE.release(context, SCOPE.REPOSITORIES, url)) otherRepos = otherRepos.filterNot { it.url == url } + ref
             writeState(context)
         }
+    }
+
+    /**
+     * Enables or disables [url] and every installed extension belonging to that repository,
+     * unloading/loading their providers and clearing cached feeds/search results.
+     */
+    suspend fun setRepositoryEnabled(context: Context, url: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        ensureLoaded(context)
+        val target = normalizeRepoUrl(url)
+        mutex.withLock {
+            val nextRepos = _state.value.repos.map { r ->
+                if (normalizeRepoUrl(r.url).equals(target, ignoreCase = true)) r.copy(enabled = enabled) else r
+            }
+            val nextRuntime = _state.value.runtime.toMutableMap()
+            val nextInstalled = _state.value.installed.map { ext ->
+                if (normalizeRepoUrl(ext.repoUrl).equals(target, ignoreCase = true)) {
+                    val updated = ext.copy(enabled = enabled)
+                    nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else { unloadInternal(ext.key); LoadInfo() }
+                    updated
+                } else {
+                    ext
+                }
+            }
+            _state.update { s ->
+                s.copy(
+                    installed = nextInstalled,
+                    repos = nextRepos,
+                    runtime = nextRuntime,
+                    generation = s.generation + 1,
+                )
+            }
+            writeState(context)
+        }
+        runCatching { OnlineRepository.clearCaches() }
+    }
+
+    /** One-click enable or disable for every CloudStream repository and installed extension. */
+    suspend fun setAllEnabled(context: Context, enabled: Boolean) = withContext(Dispatchers.IO) {
+        ensureLoaded(context)
+        mutex.withLock {
+            val nextRepos = _state.value.repos.map { it.copy(enabled = enabled) }
+            val nextRuntime = _state.value.runtime.toMutableMap()
+            val nextInstalled = _state.value.installed.map { ext ->
+                val updated = ext.copy(enabled = enabled)
+                nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else { unloadInternal(ext.key); LoadInfo() }
+                updated
+            }
+            _state.update { s ->
+                s.copy(
+                    installed = nextInstalled,
+                    repos = nextRepos,
+                    runtime = nextRuntime,
+                    generation = s.generation + 1,
+                )
+            }
+            writeState(context)
+        }
+        runCatching { OnlineRepository.clearCaches() }
     }
 
     // endregion
@@ -724,6 +832,22 @@ object ExtensionManager {
     internal var loaderFactory: (File, ClassLoader) -> ClassLoader = { f, parent -> PathClassLoader(f.absolutePath, parent) }
 
     private fun loadInternal(context: Context, ext: InstalledExtension, opened: ClassLoader? = null): LoadInfo {
+        com.shintopc.cinova.developer.installer.NsfwStrictPolicyEngine.validateRuntimeActivation(
+            context = context,
+            input = com.shintopc.cinova.developer.installer.SafetyClassifier.ClassificationInput(
+                name = ext.name,
+                description = ext.description,
+                nativeNsfw = ext.tvTypes.any { it.equals("NSFW", true) },
+                tvTypesOrTypes = ext.tvTypes,
+                repoName = ext.repoName,
+                repoUrl = ext.repoUrl,
+                trust = com.shintopc.cinova.sources.directory.TrustClassification.COMMUNITY,
+            ),
+            sourceUrl = ext.sourceUrl,
+            sourceLabel = "CloudStream runtime load",
+        ).onFailure { err ->
+            return LoadInfo(error = err.message ?: "Blocked by NSFW Strict Mode")
+        }
         val file = File(pluginDir(context), ext.fileName)
         if (!file.exists()) return LoadInfo(error = "File missing — reinstall it")
         synchronized(plugins) { plugins[ext.key] }?.let { p ->
@@ -945,7 +1069,7 @@ object ExtensionManager {
         if (o == null) { removedDefaults.add(LEGACY_DEFAULT_MIGRATION); _state.update { it.copy(installed = emptyList(), repos = emptyList()) }; return }
         val installed = o.optJSONArray("installed")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(InstalledExtension::fromJson) } }.orEmpty()
         val repos = o.optJSONArray("repos")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { r -> r.optString("url").ifBlank { null }?.let { RepoRef(it, r.optString("name").ifBlank { it }, r.optLong("addedAt")) } } }
+            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { r -> r.optString("url").ifBlank { null }?.let { RepoRef(it, r.optString("name").ifBlank { it }, r.optLong("addedAt"), r.optBoolean("enabled", true)) } } }
         }.orEmpty()
         removedDefaults = o.optJSONArray("removedDefaults").strings().toMutableSet()
         if (!legacyDefaultMigrationDue(removedDefaults, installed.map { it.key })) removedDefaults.add(LEGACY_DEFAULT_MIGRATION)
@@ -962,7 +1086,7 @@ object ExtensionManager {
         val o = JSONObject()
             .put("version", STATE_VERSION)
             .put("installed", JSONArray().apply { (s.installed + otherInstalled.filter { o -> s.installed.none { it.key == o.key } }).forEach { put(it.toJson()) } })
-            .put("repos", JSONArray().apply { (s.repos + otherRepos.filter { o -> s.repos.none { it.url == o.url } }).forEach { put(JSONObject().put("url", it.url).put("name", it.name).put("addedAt", it.addedAt)) } })
+            .put("repos", JSONArray().apply { (s.repos + otherRepos.filter { o -> s.repos.none { it.url == o.url } }).forEach { put(JSONObject().put("url", it.url).put("name", it.name).put("addedAt", it.addedAt).put("enabled", it.enabled)) } })
             .put("removedDefaults", JSONArray(removedDefaults.toList()))
             .put("lastSync", s.lastSync)
         val f = stateFile(context)

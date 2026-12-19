@@ -92,6 +92,7 @@ import com.shintopc.cinova.ui.screens.stream.StreamScreen
 import com.shintopc.cinova.ui.screens.stream.PlaylistDetailScreen
 import com.shintopc.cinova.ui.screens.stream.PlaylistMarketScreen
 import com.shintopc.cinova.ui.components.AppMessageHost
+import com.shintopc.cinova.ui.components.PluginNotificationHost
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.shintopc.cinova.stream.IncomingMedia
@@ -533,6 +534,9 @@ fun MTPlayerApp(
     var tabBottomH by remember { mutableStateOf(0.dp) }
     val tabTopBar: @Composable () -> Unit = {
                 val kanaOn = com.shintopc.cinova.ui.components.kanaEnabled()
+                val homeProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
+                val homeProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
+                val homeProfileName = homeProfiles.firstOrNull { it.id == homeProfileId }?.name ?: "Me"
                 run {
                     MTTopBar(
                         // Home keeps the signature mark; Music and Videos show their source as the title.
@@ -569,18 +573,17 @@ fun MTPlayerApp(
                             Screen.Videos.route -> videoSource != com.shintopc.cinova.ui.screens.online.VideoSource.LIVE
                             else -> true
                         },
-                        onSearchClick = when {
-                            tabRoute == Screen.Videos.route && videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.ONLINE -> ({ navigateSub(Screen.OnlineSearch.route) })
-                            else -> null
-                        },
-                        searchDescription = when {
-                            tabRoute == Screen.Videos.route && videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.ONLINE -> "Search every extension"
-                            else -> "Search your library"
-                        },
+                        onSearchClick = { navigateSub(Screen.OnlineSearch.route) },
+                        searchDescription = "Search online",
                         offline = !isOnline,
                         onSearchOnline = if (onlineSearchFlag) ({ q ->
                             com.shintopc.cinova.ui.screens.online.OnlineSearchPending.query = q
                             navigateSub(Screen.OnlineSearch.route)
+                        }) else null,
+                        profileName = if (tabRoute == Screen.Home.route) homeProfileName else null,
+                        onProfileClick = if (tabRoute == Screen.Home.route) ({
+                            com.shintopc.cinova.ui.screens.settings.SettingsLaunch.request(com.shintopc.cinova.ui.screens.settings.SettingsCatalog.Category.PROFILES)
+                            navigateSub(Screen.Settings.route)
                         }) else null,
                     )
                 }
@@ -602,7 +605,16 @@ fun MTPlayerApp(
     val onBarNavigate: (String) -> Unit = { route ->
         val shortcut = com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.of(route.removePrefix(com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX))
         when (if (route.startsWith(com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX)) shortcut else null) {
-            null -> navigateTop(route)
+            null -> {
+                if (route == Screen.Videos.route &&
+                    videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.LIVE &&
+                    com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE in navConfig.shortcuts
+                ) {
+                    openVideos(com.shintopc.cinova.ui.screens.online.VideoSource.ONLINE)
+                } else {
+                    navigateTop(route)
+                }
+            }
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE -> openVideos(com.shintopc.cinova.ui.screens.online.VideoSource.LIVE)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.DOWNLOADS -> navigateSub(Screen.Downloads.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.EXTENSIONS -> navigateSub(Screen.Extensions.route)
@@ -616,6 +628,11 @@ fun MTPlayerApp(
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.HEALTH -> navigateSub(Screen.SourceHealth.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.WATCH_TOGETHER -> navigateSub(Screen.WatchTogether.route)
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.SETTINGS -> navigateSub(Screen.Settings.route)
+            com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TORRENT_HUB -> {
+                if (navController.currentDestination?.route != Screen.TorrentHub.route) {
+                    navigateSub(Screen.TorrentHub.route)
+                }
+            }
             // OL-10: the newer pages.
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.PROFILES -> {
                 com.shintopc.cinova.ui.screens.settings.SettingsLaunch.request(com.shintopc.cinova.ui.screens.settings.SettingsCatalog.Category.PROFILES)
@@ -626,7 +643,7 @@ fun MTPlayerApp(
             com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TRACKING -> navigateSub(Screen.Tracking.route)
         }
     }
-    val tabBottomBar: @Composable () -> Unit = {
+    val renderBottomBar: @Composable (String) -> Unit = { activeRoute ->
                 run {
                     // One floating dock: the mini player joins the nav bar while music is playing.
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
@@ -660,15 +677,22 @@ fun MTPlayerApp(
                         )
 
                         if (!tvLayout) MTBottomBar(
-                            currentRoute = tabRoute,
+                            currentRoute = activeRoute,
                             items = barItems,
-                            onNavigateToRoute = onBarNavigate,
+                            onNavigateToRoute = { route -> if (route != activeRoute) onBarNavigate(route) },
                             joinedWithMiniPlayer = dockJoined,
                         )
                     }
                     }
                 }
     }
+    val liveBarRoute = com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX + com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE.id
+    val activeTabBarRoute = if (
+        tabRoute == Screen.Videos.route &&
+        videoSource == com.shintopc.cinova.ui.screens.online.VideoSource.LIVE &&
+        com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.LIVE in navConfig.shortcuts
+    ) liveBarRoute else tabRoute
+    val tabBottomBar: @Composable () -> Unit = { renderBottomBar(activeTabBarRoute) }
     Box(modifier = Modifier.fillMaxSize().pageBackground()) {
         // GATE-1-RENDER: first-use GPU programs compile in idle frames, drawn under every page.
         com.shintopc.cinova.ui.components.ShaderPrewarmHost(remember { com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.SHADER_PREWARM) })
@@ -688,9 +712,12 @@ fun MTPlayerApp(
                 innerPadding.calculateEndPadding(layoutDir), innerPadding.calculateBottomPadding(),
             )
             val density = androidx.compose.ui.platform.LocalDensity.current
+            val isHomeOverlayTab = tabRoute == Screen.Home.route && !tvLayout
             val tabNow = PaddingValues(
-                innerPadding.calculateStartPadding(layoutDir) + (if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp), maxOf(tabTopH, innerPadding.calculateTopPadding()),
-                innerPadding.calculateEndPadding(layoutDir), maxOf(tabBottomH, innerPadding.calculateBottomPadding()),
+                innerPadding.calculateStartPadding(layoutDir) + (if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp),
+                if (isHomeOverlayTab) 0.dp else maxOf(tabTopH, innerPadding.calculateTopPadding()),
+                innerPadding.calculateEndPadding(layoutDir),
+                if (isHomeOverlayTab) 0.dp else maxOf(tabBottomH, innerPadding.calculateBottomPadding()),
             )
             val tabPad = remember { mutableStateOf(tabNow) }
             val subPad = remember { mutableStateOf(nowPad) }
@@ -887,8 +914,8 @@ fun MTPlayerApp(
                             }
                         }
                         Screen.Videos.route -> {
-                            OpaquePage {
-                            Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                            Column(Modifier.fillMaxSize().background(Color.Black)) {
                             val extState by com.shintopc.cinova.online.ExtensionManager.state.collectAsState()
                             if (!isOnline && videoSource != com.shintopc.cinova.ui.screens.online.VideoSource.DEVICE) {
                                 com.shintopc.cinova.ui.components.OfflineNotice(
@@ -925,7 +952,7 @@ fun MTPlayerApp(
                             }
                         }
                         Screen.Library.route -> {
-                            OpaquePage {
+                            Box(Modifier.fillMaxSize().background(Color.Black)) {
                                 com.shintopc.cinova.ui.screens.library.VideoLibraryContent(
                                     deviceContinue = continueWatchingVideos,
                                     onOpenTitle = openOnline,
@@ -981,7 +1008,11 @@ fun MTPlayerApp(
                         remember { nextFramePages.restoring(); true } // once per Home entry composition (lint: remember must not return Unit)
                         // One opaque layer: page background, the tab pager and the tab chrome
                         // (top bar, dock), so the whole tab moves as one piece in page transitions.
-                        Box(Modifier.fillMaxSize().pageBackground()) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(if (tabRoute == Screen.Home.route) Modifier.background(Color.Black) else Modifier.pageBackground()),
+                        ) {
                             HorizontalPager(
                                 state = tabPager,
                                 userScrollEnabled = tabSwipeEnabled,
@@ -1031,10 +1062,12 @@ fun MTPlayerApp(
                                 }
                             }
                             val railPad = if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp
-                            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = railPad).onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabTopH) tabTopH = h } }) { tabTopBar() }
+                            if (tabRoute != Screen.Home.route || tvLayout) {
+                                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = railPad).onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabTopH) tabTopH = h } }) { tabTopBar() }
+                            }
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railPad).onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabBottomH) tabBottomH = h } }) { tabBottomBar() }
                             if (tvLayout) com.shintopc.cinova.ui.tv.TvNavRail(
-                                currentRoute = tabRoute,
+                                currentRoute = activeTabBarRoute,
                                 selectedFocus = railFocus,
                                 items = barItems,
                                 onNavigate = onBarNavigate,
@@ -1055,6 +1088,10 @@ fun MTPlayerApp(
                             onBack = popSub,
                             onOpenTitle = openOnline,
                             onOpenExtensions = { navigateSub(Screen.Extensions.route) },
+                            onSearchTorrents = { q ->
+                                com.shintopc.cinova.torrenthub.ui.TorrentHubSearchPending.query = q
+                                navigateSub(Screen.TorrentHub.route)
+                            },
                         )
                         }
                     }
@@ -1135,6 +1172,32 @@ fun MTPlayerApp(
                     page(subPad, Screen.SourceHealth.route) {
                         OpaquePage { com.shintopc.cinova.ui.screens.sources.SourceHealthScreen(onBack = popSub) }
                     }
+                    page(subPad, Screen.TorrentHub.route) {
+                        OpaquePage {
+                            val torrentRoute = com.shintopc.cinova.ui.navigation.NavPrefs.SHORTCUT_PREFIX + com.shintopc.cinova.ui.navigation.NavPrefs.Shortcut.TORRENT_HUB.id
+                            val railPad = if (tvLayout) com.shintopc.cinova.ui.tv.TvRailWidth else 0.dp
+                            Box(Modifier.fillMaxSize()) {
+                                com.shintopc.cinova.torrenthub.ui.TorrentHubScreen(
+                                    onBack = popSub,
+                                    modifier = Modifier.padding(start = railPad, bottom = tabBottomH),
+                                )
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railPad)
+                                        .onSizeChanged { with(density) { it.height.toDp() }.let { h -> if (h != tabBottomH) tabBottomH = h } },
+                                ) {
+                                    renderBottomBar(torrentRoute)
+                                }
+                                if (tvLayout) com.shintopc.cinova.ui.tv.TvNavRail(
+                                    currentRoute = torrentRoute,
+                                    selectedFocus = railFocus,
+                                    items = barItems,
+                                    onNavigate = onBarNavigate,
+                                    onSettings = { navigateSub(Screen.Settings.route) },
+                                    modifier = Modifier.align(Alignment.CenterStart),
+                                )
+                            }
+                        }
+                    }
                     page(subPad, Screen.AddSource.route) {
                         OpaquePage {
                             com.shintopc.cinova.ui.screens.sources.AddSourceScreen(
@@ -1201,8 +1264,8 @@ fun MTPlayerApp(
                     }
 
                     page(subPad, Screen.OnlineLibrary.route) {
-                        OpaquePage {
-                            Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().background(Color.Black)) {
+                            Column(Modifier.fillMaxSize().background(Color.Black)) {
                                 com.shintopc.cinova.ui.screens.library.LibraryTopBar("My videos", onBack = popSub)
                                 com.shintopc.cinova.ui.screens.library.VideoLibraryContent(
                                     deviceContinue = continueWatchingVideos,
@@ -1605,11 +1668,13 @@ fun MTPlayerApp(
         // (the rail is on the left), so the pill floated at 72 % of a 540 dp screen, over the Home cards
         // (tv-api34: a quick card left 44 dp uncovered under it). TV: at the bottom, above the mini player.
         val tvMessages = com.shintopc.cinova.ui.tv.LocalTvMode.current
-        AppMessageHost(bottomPadding = when {
+        val msgBottom = when {
             isSubpage -> androidx.compose.ui.unit.Dp(24f)
             tvMessages -> if (playbackState.currentTrack != null) androidx.compose.ui.unit.Dp(96f) else androidx.compose.ui.unit.Dp(24f)
             else -> androidx.compose.ui.unit.Dp(150f)
-        })
+        }
+        AppMessageHost(bottomPadding = msgBottom)
+        PluginNotificationHost(bottomPadding = msgBottom)
 
         // In-app updater popup (GitHub Releases). Hidden during splash and fullscreen video.
         com.shintopc.cinova.ui.components.AfterFirstFrame { UpdateHost(enabled = !showSplash && activePlayingVideo == null) }

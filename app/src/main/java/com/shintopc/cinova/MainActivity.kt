@@ -45,6 +45,12 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         return service
     }
 
+    override fun getWindowManager(): android.view.WindowManager {
+        val wm = super.getWindowManager()
+        com.shintopc.cinova.online.ExtensionWindowWatch.onWindowServiceRequested(wm)
+        return wm
+    }
+
     override fun onDestroy() {
         com.shintopc.cinova.online.ExtensionPopups.clear()
         super.onDestroy()
@@ -62,9 +68,16 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         // SPLASH-2: the window is the saved theme's page colour from the first pixel (it was always black).
         com.shintopc.cinova.ui.theme.LaunchLook.beforeFirstFrame(this)
         StreamRepository.init(this)
-        // Messages from extensions use the app's own message bar.
+        // Non-critical plugin toasts are collected into a collapsed tray; critical errors/warnings surface immediately
+        // unless extension pop-ups are strictly set to Block all.
         com.lagradost.cloudstream3.CommonActivity.toastHandler = { text, _ ->
-            com.shintopc.cinova.ui.components.AppMessages.show(this, text)
+            if (com.shintopc.cinova.online.ExtensionPopups.mode.value == com.shintopc.cinova.online.ExtensionPopups.Mode.BLOCK_ALL) {
+                // Strictly block all extension toast pop-ups.
+            } else if (com.shintopc.cinova.online.PluginNotifications.isCritical(text)) {
+                com.shintopc.cinova.ui.components.AppMessages.error(this, text)
+            } else {
+                com.shintopc.cinova.online.PluginNotifications.record(text)
+            }
         }
 
         // Background update check on app open (once per process; restores running downloads).
@@ -100,8 +113,23 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity() {
                 MTPlayerTheme(palette = palette) {
                     val viewModel: MainViewModel = viewModel()
                     val profileChosen by com.shintopc.cinova.ui.screens.profiles.ProfileSession.chosen.collectAsState()
-                    if (profileChosen) MTPlayerApp(viewModel = viewModel)
-                    else com.shintopc.cinova.ui.screens.profiles.ProfileGate(this@MainActivity) // PR-1
+                    val showGateSplash = androidx.compose.runtime.saveable.rememberSaveable {
+                        androidx.compose.runtime.mutableStateOf(!profileChosen)
+                    }
+                    if (profileChosen) {
+                        MTPlayerApp(viewModel = viewModel)
+                    } else {
+                        com.shintopc.cinova.ui.screens.profiles.ProfileGate(this@MainActivity) // PR-1
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showGateSplash.value,
+                            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(0)),
+                            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250)),
+                        ) {
+                            com.shintopc.cinova.ui.screens.splash.SplashScreen(
+                                onSplashFinished = { showGateSplash.value = false },
+                            )
+                        }
+                    }
                     com.shintopc.cinova.ui.screens.extras.AppLockGate(this@MainActivity)
                 }
             }

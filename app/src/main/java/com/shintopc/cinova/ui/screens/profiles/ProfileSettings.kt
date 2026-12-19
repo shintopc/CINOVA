@@ -19,13 +19,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,6 +54,9 @@ import com.shintopc.cinova.ui.components.AppMessages
 import com.shintopc.cinova.ui.components.DialogTone
 import com.shintopc.cinova.ui.components.TsukiDialog
 import com.shintopc.cinova.ui.theme.AccentTone
+import com.shintopc.cinova.ui.theme.BrandCoral
+import com.shintopc.cinova.ui.theme.BrandGold
+import com.shintopc.cinova.ui.theme.OnAccent
 import com.shintopc.cinova.ui.theme.SpotifyGreen
 import com.shintopc.cinova.ui.theme.TextPrimary
 import com.shintopc.cinova.ui.theme.TextSecondary
@@ -71,6 +78,7 @@ fun ProfilesSettings(activity: Activity?) {
     var unlocking by remember { mutableStateOf<Profiles.Profile?>(null) }
     var adding by remember { mutableStateOf(false) }
     var mainCheck by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     Column(Modifier.testTag("profiles_settings")) {
         list.forEach { p ->
             Row(
@@ -99,9 +107,37 @@ fun ProfilesSettings(activity: Activity?) {
             Spacer(Modifier.width(12.dp))
             Text("Add profile", color = TextPrimary, fontSize = 15.sp)
         }
-        ActionRow("Sign out & switch profile", "profile_sign_out") {
-            ProfileSession.signOut()
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { confirmSignOut = true },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                contentColor = OnAccent,
+            ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.horizontalGradient(listOf(BrandCoral, BrandGold)))
+                .testTag("profile_sign_out"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Sign out & switch profile",
+                    color = OnAccent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
+        Spacer(Modifier.height(6.dp))
         Text("Each profile has its own history, Continue watching, My List, favorites, YouTube history, adult-content switch and private downloads. Extensions, settings and the phone's library are shared.",
             color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
     }
@@ -116,11 +152,69 @@ fun ProfilesSettings(activity: Activity?) {
     }
     unlocking?.let { p -> if (activity != null) UnlockProfileDialog(activity, p, title = "Edit ${p.name}", onDismiss = { unlocking = null }, onUnlocked = { unlocking = null; editing = p.id }) }
     editing?.let { id -> list.firstOrNull { it.id == id }?.let { p -> EditProfileDialog(activity, p, isCurrent = p.id == current, onDismiss = { editing = null }) } }
+    if (confirmSignOut) {
+        TsukiDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out & switch profile?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("You will return to the Who's watching? screen to choose another profile.", color = TextSecondary) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmSignOut = false
+                        ProfileSession.signOut()
+                    },
+                    modifier = Modifier.testTag("profile_sign_out_confirm"),
+                ) {
+                    Text("Sign out", color = BrandCoral, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSignOut = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProfileToggleRow(
+    label: String,
+    checked: Boolean,
+    tag: String,
+    subtitle: String? = null,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = TextPrimary, fontSize = 14.sp)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, color = TextTertiary, fontSize = 11.sp, lineHeight = 14.sp)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.testTag(tag))
+    }
 }
 
 @Composable
 private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurrent: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        com.shintopc.cinova.developer.DeveloperMode.init(context)
+        com.shintopc.cinova.online.OnlineSettings.init(context)
+    }
+    val allowNsfwOnly by com.shintopc.cinova.developer.DeveloperMode.allowNsfwOnlyProfileMode.collectAsState()
+    val currentAdult by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
+    val currentAdultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
+    var profileAdult by remember(p.id) { mutableStateOf(com.shintopc.cinova.online.OnlineSettings.isAdultForProfile(context, p.id)) }
+    var profileAdultPrivate by remember(p.id) { mutableStateOf(com.shintopc.cinova.online.OnlineSettings.isAdultPrivateForProfile(context, p.id)) }
+    val adultOn = if (isCurrent) currentAdult else profileAdult
+    val adultPrivate = if (isCurrent) currentAdultPrivate else profileAdultPrivate
+
     var rename by remember { mutableStateOf(false) }
     var pinStep by remember { mutableStateOf(0) } // 1 = new PIN, 2 = repeat
     var firstPin by remember { mutableStateOf("") }
@@ -132,11 +226,14 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
     var settingFirst by remember { mutableStateOf(false) }
     var mainUnlockMode by remember { mutableStateOf<Profiles.ContentMode?>(null) }
     var promptNsfwLock by remember { mutableStateOf(false) }
+    var confirmAdult by remember { mutableStateOf(false) }
+    var adultMainCheck by remember { mutableStateOf(false) }
     fun guarded(action: () -> Unit) { if (ProfilePinGuard.needsCurrentPin(p)) guard = action else action() }
     fun applyContentMode(mode: Profiles.ContentMode) {
         Profiles.setContentMode(context, p.id, mode)
-        if (mode == Profiles.ContentMode.STRICT_BLOCK && isCurrent) {
-            com.shintopc.cinova.online.OnlineSettings.setAdult(context, false)
+        if (mode == Profiles.ContentMode.STRICT_BLOCK) {
+            com.shintopc.cinova.online.OnlineSettings.setAdultForProfile(context, p.id, false)
+            profileAdult = false
         }
         if (mode == Profiles.ContentMode.NSFW_ONLY && !p.locked) {
             promptNsfwLock = true
@@ -197,7 +294,9 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
                 Spacer(Modifier.height(8.dp))
                 Text("Content filter", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
-                Profiles.ContentMode.entries.forEach { mode ->
+                Profiles.ContentMode.entries
+                    .filter { it != Profiles.ContentMode.NSFW_ONLY || allowNsfwOnly }
+                    .forEach { mode ->
                     val selected = p.contentMode == mode
                     Row(
                         Modifier
@@ -213,6 +312,98 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
                             Text(mode.detail, color = TextTertiary, fontSize = 11.sp)
                         }
                         if (selected) Text("Active", color = SpotifyGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("18+ content", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                if (p.contentMode == Profiles.ContentMode.STRICT_BLOCK) {
+                    ProfileToggleRow(
+                        label = "Show 18+ content",
+                        checked = false,
+                        tag = "setting_adult",
+                        subtitle = "Blocked by this profile's Strict block mode.",
+                    ) {
+                        AppMessages.error(context, "Blocked by Strict block mode")
+                    }
+                } else {
+                    ProfileToggleRow(
+                        label = "Show 18+ content",
+                        checked = adultOn,
+                        tag = "setting_adult",
+                        subtitle = "Adult extensions and titles for this profile. Off by default.",
+                    ) { on ->
+                        if (!on) {
+                            com.shintopc.cinova.online.OnlineSettings.setAdultForProfile(context, p.id, false)
+                            profileAdult = false
+                        } else if (p.id != Profiles.DEFAULT && Profiles.find(context, Profiles.DEFAULT)?.locked == true && activity != null) {
+                            adultMainCheck = true
+                        } else {
+                            confirmAdult = true
+                        }
+                    }
+                    if (adultOn) {
+                        ProfileToggleRow(
+                            label = "Keep 18+ activity private",
+                            checked = adultPrivate,
+                            tag = "setting_adult_private",
+                            subtitle = "18+ titles are hidden from Home, feeds, suggestions and Continue watching. Find them with search.",
+                        ) { on ->
+                            com.shintopc.cinova.online.OnlineSettings.setAdultPrivateForProfile(context, p.id, on)
+                            profileAdultPrivate = on
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Content types", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                ProfileToggleRow("Anime", p.allowAnime, "profile_type_anime") { on ->
+                    Profiles.setMediaTypes(context, p.id, on, p.allowMovies, p.allowSeries)
+                }
+                ProfileToggleRow("Movies", p.allowMovies, "profile_type_movies") { on ->
+                    Profiles.setMediaTypes(context, p.id, p.allowAnime, on, p.allowSeries)
+                }
+                ProfileToggleRow("Series", p.allowSeries, "profile_type_series") { on ->
+                    Profiles.setMediaTypes(context, p.id, p.allowAnime, p.allowMovies, on)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (p.preferredLanguages.isEmpty()) "Desired languages (All)" else "Desired languages",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Profiles.DESIRED_LANGUAGES.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { (code, label) ->
+                                val selected = code in p.preferredLanguages
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) SpotifyGreen.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                        .border(1.dp, if (selected) SpotifyGreen else Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            val next = if (selected) p.preferredLanguages - code else p.preferredLanguages + code
+                                            Profiles.setPreferredLanguages(context, p.id, next)
+                                        }
+                                        .padding(vertical = 7.dp, horizontal = 6.dp)
+                                        .testTag("profile_lang_$code"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) SpotifyGreen else TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
                 if (p.id != Profiles.DEFAULT) ActionRow("Delete profile", "profile_delete", danger = true) { confirmDelete = true }
@@ -262,6 +453,32 @@ private fun EditProfileDialog(activity: Activity?, p: Profiles.Profile, isCurren
             )
         }
     }
+    if (adultMainCheck && activity != null) Profiles.find(context, Profiles.DEFAULT)?.let { main ->
+        UnlockProfileDialog(
+            activity,
+            main,
+            title = "${main.name}'s lock is needed for 18+",
+            onDismiss = { adultMainCheck = false },
+            onUnlocked = { adultMainCheck = false; confirmAdult = true },
+        )
+    }
+    if (confirmAdult) TsukiDialog(
+        tone = DialogTone.WARNING,
+        onDismissRequest = { confirmAdult = false },
+        title = { Text("Show 18+ content?") },
+        text = { Text("Adult extensions and titles will appear in the market, home and search. Confirm you are 18 or older and that this content is legal where you live.") },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    com.shintopc.cinova.online.OnlineSettings.setAdultForProfile(context, p.id, true)
+                    profileAdult = true
+                    confirmAdult = false
+                },
+                modifier = Modifier.testTag("adult_confirm"),
+            ) { Text("I'm 18 or older") }
+        },
+        dismissButton = { TextButton(onClick = { confirmAdult = false }) { Text("Cancel") } },
+    )
     if (promptNsfwLock) TsukiDialog(
         onDismissRequest = { promptNsfwLock = false },
         title = { Text("Lock ${p.name}?") },

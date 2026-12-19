@@ -162,6 +162,7 @@ android {
     // SEC-LFM (ADR-048): no Last.fm shared secret in the APK; Yumeiro Cloud signs the built-in key's calls.
     buildConfigField("String", "LRCLIB_APP_ID", "\"${optionalKey("lrclibAppId", "LRCLIB_APP_ID")}\"")
     buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"${optionalKey("opensubtitlesApiKey", "OPENSUBTITLES_API_KEY")}\"")
+    buildConfigField("String", "TMDB_API_KEY", "\"${optionalKey("tmdbApiKey", "TMDB_API_KEY")}\"")
     // Telegram app id / hash (optional; blank keeps Telegram sign-in hidden). Never committed.
     buildConfigField("String", "TG_API_ID", "\"${optionalKey("tgApiId", "CINOVA_TG_API_ID").ifBlank { optionalKey("tgApiId", "YUMEIRO_TG_API_ID") }}\"")
     buildConfigField("String", "TG_API_HASH", "\"${optionalKey("tgApiHash", "CINOVA_TG_API_HASH").ifBlank { optionalKey("tgApiHash", "YUMEIRO_TG_API_HASH") }}\"")
@@ -320,8 +321,22 @@ android {
     }
   }
 
+  androidResources {
+    // App strings are English-only; strip ~75 unused third-party locale tables from resources.arsc.
+    localeFilters += "en"
+  }
+
   packaging {
-    resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    resources {
+      excludes += listOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "/META-INF/LICENSE*",
+        "/META-INF/NOTICE*",
+        "/org/bouncycastle/pqc/**",
+        "/org/bouncycastle/x509/CertPathReviewerMessages_*.properties",
+        "/**/*.proto",
+      )
+    }
     jniLibs {
       // Round 13: FFmpeg (NextLib) ships for all four ABIs, so x86 / x86_64 devices (Chromebooks,
       // emulators, some TV boxes) get the same decoders as ARM phones. Size is not a concern.
@@ -426,6 +441,7 @@ dependencies {
   implementation(libs.injekt)
   implementation(libs.rxjava)
   implementation(libs.nanohttpd)
+  implementation(libs.nanohttpd.websocket)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.libtorrent4j) // B-31 (ADR-053) Java part; TV pinned to 2.1.0-38 below
   implementation(libs.kotlinx.serialization.json.okio)

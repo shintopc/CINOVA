@@ -258,12 +258,22 @@
         <receiver
             android:name="androidx.mediarouter.media.MediaTransferReceiver"
             android:exported="false" />
+        <service
+            android:name=".cast.CastPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- WorkManager's foreground service, typed for downloads -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- Local-network CINOVA Web Server foreground service -->
+        <service
+            android:name=".web.WebServerService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Round 12: restarts the app after a restore (own process, see backup/Restart.kt). -->
         <activity
             android:name=".backup.RestartActivity"

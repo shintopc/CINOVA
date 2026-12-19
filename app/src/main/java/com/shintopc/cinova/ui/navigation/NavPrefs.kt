@@ -92,6 +92,7 @@ object NavPrefs {
         HEALTH("health", "Source health", "Which sources work right now", nav("health", "Health", Icons.Filled.MonitorHeart, Icons.Outlined.MonitorHeart)),
         WATCH_TOGETHER("watch_together", "Watch together", "Watch in sync with friends", nav("watch_together", "Together", Icons.Filled.Groups, Icons.Outlined.Groups)),
         SETTINGS("settings", "Settings", "Every option in one place", nav("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)),
+        TORRENT_HUB("torrent_hub", "Torrent Hub", "Search and stream torrents", nav("torrent_hub", "Torrents", Icons.Filled.Hub, Icons.Outlined.Hub)),
         // OL-10 (owner): the newer pages can be pinned too (shown only with NAV_MORE_DESTINATIONS).
         PROFILES("profiles", "Profiles", "Who's watching, PIN, 18+ per person", nav("profiles", "Profiles", Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle), newer = true),
         STATS("stats", "Your statistics", "Streaks, totals and the activity map", nav("stats", "Stats", Icons.Filled.Insights, Icons.Outlined.Insights), newer = true),
@@ -111,12 +112,14 @@ object NavPrefs {
     data class Config(
         /** Routes of the main tabs that are shown, in bar order (Home always first). */
         val tabs: List<String> = DEFAULT_TABS,
-        val shortcuts: List<Shortcut> = emptyList(),
+        val shortcuts: List<Shortcut> = DEFAULT_SHORTCUTS,
     ) {
         val size get() = tabs.size + shortcuts.size
     }
 
-    private val DEFAULT_TABS = bottomNavItems.map { it.route }
+    private val KNOWN_TABS = bottomNavItems.map { it.route }
+    private val DEFAULT_TABS = listOf(Screen.Home.route, Screen.Videos.route)
+    private val DEFAULT_SHORTCUTS = listOf(Shortcut.LIVE, Shortcut.TORRENT_HUB)
     private const val PREFS = "yu_nav"
     private val _config = MutableStateFlow(Config())
     val config: StateFlow<Config> = _config.asStateFlow()
@@ -125,18 +128,15 @@ object NavPrefs {
     fun init(context: Context) {
         if (loaded) return
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        _config.value = sanitize(
-            Config(
-                tabs = p.getString("tabs", null)?.split(',')?.filter { it.isNotBlank() } ?: DEFAULT_TABS,
-                shortcuts = p.getString("shortcuts", null)?.split(',')?.mapNotNull { Shortcut.of(it) }.orEmpty(),
-            ),
-        )
+        val tabs = if (p.contains("tabs")) p.getString("tabs", null)?.split(',')?.filter { it.isNotBlank() }.orEmpty() else DEFAULT_TABS
+        val shortcuts = if (p.contains("shortcuts")) p.getString("shortcuts", null)?.split(',')?.mapNotNull { Shortcut.of(it) }.orEmpty() else DEFAULT_SHORTCUTS
+        _config.value = sanitize(Config(tabs = tabs, shortcuts = shortcuts))
         loaded = true
     }
 
-    /** Keeps Home first, only known tabs in their usual order, at most two shortcuts, 3–6 items. */
+    /** Keeps Home first, only known tabs in their usual order, at most three shortcuts, 3–7 items. */
     internal fun sanitize(c: Config): Config {
-        val known = DEFAULT_TABS
+        val known = KNOWN_TABS
         val tabs = (listOf(Screen.Home.route) + c.tabs.filter { it in known && it != Screen.Home.route }).distinct()
             .sortedBy { known.indexOf(it) }
         val shortcuts = c.shortcuts.distinct().take(MAX_SHORTCUTS).take((MAX_ITEMS - tabs.size).coerceAtLeast(0))

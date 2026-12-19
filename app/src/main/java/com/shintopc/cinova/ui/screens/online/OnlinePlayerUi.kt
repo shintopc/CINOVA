@@ -299,11 +299,51 @@ private fun EpisodesPanel(state: OnlineSession.State, onPick: (Int) -> Unit) {
     }
 }
 
+internal fun batchStatusSummary(state: OnlineSession.State): String? {
+    val b = state.batch ?: return null
+    if (b.isStopping) return "Stopping after current batch..."
+    return when (b.status) {
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.PREPARING -> "Preparing sources…"
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.LOADING_BATCH,
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.LOADING_NEXT_BATCH ->
+            "Searching sources... ${b.currentBatchDone} of ${b.currentBatchTotal} providers"
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.BATCH_COMPLETED,
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.PAUSED_WAITING_FOR_USER -> buildString {
+            if (b.currentBatchLinksFound == 0) {
+                append("No additional sources found in this batch.")
+            } else {
+                append("${state.links.size} source${if (state.links.size == 1) "" else "s"} found")
+            }
+            if (b.pendingCount > 0) {
+                append(" · ${b.pendingCount} provider${if (b.pendingCount == 1) "" else "s"} remaining")
+            }
+        }
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.ALL_PROVIDERS_COMPLETED ->
+            if (state.links.isEmpty()) "All available sources loaded · none found" else "All available sources loaded"
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.ERROR ->
+            b.errorMessage ?: "Could not search more sources"
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.IDLE,
+        com.shintopc.cinova.online.UniversalSourceResolver.ResolverStatus.CANCELLED -> null
+    }
+}
+
 @Composable
 private fun SourcesPanel(state: OnlineSession.State, selectAudio: (String) -> Boolean = { false }, onPick: (Int) -> Unit) {
     val ink = LocalPanelInk.current
     val errInk = if (ink.luminance() > 0.5f) ErrorColor else Color(0xFFB3261E)
-    if (!state.linksDone) {
+    val batch = state.batch
+    val statusText = remember(state.batch, state.links.size) { batchStatusSummary(state) }
+    if (batch != null) {
+        if (batch.isLoading) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("batch_source_status"), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = SpotifyGreen, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(statusText ?: "Searching sources…", color = ink.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        } else if (!statusText.isNullOrBlank()) {
+            Text(statusText, color = ink.copy(alpha = 0.68f), fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("batch_source_status"))
+        }
+    } else if (!state.linksDone) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(color = SpotifyGreen, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(8.dp))
@@ -361,7 +401,13 @@ private fun SourcesPanel(state: OnlineSession.State, selectAudio: (String) -> Bo
                 Column(Modifier.weight(1f)) {
                     Text(l.name.ifBlank { l.source }, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val facts = remember(l) { com.shintopc.cinova.online.SourceFacts.of(l, state.version) }
-                    Text(listOf(facts.line, l.source.takeIf { it != l.name }.orEmpty(), if (failed) "didn't work" else "").filter { it.isNotBlank() }.joinToString(" · "),
+                    Text(
+                        listOf(
+                            facts.line,
+                            l.providerApi?.takeIf { it.isNotBlank() && it != l.name && it != l.source }.orEmpty(),
+                            l.source.takeIf { it != l.name }.orEmpty(),
+                            if (failed) "didn't work" else "",
+                        ).filter { it.isNotBlank() }.joinToString(" · "),
                         color = when { failed -> errInk; facts.low -> com.shintopc.cinova.ui.theme.WarnTone; else -> ink.copy(alpha = 0.55f) }, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("online_player_source_detail"))
                 }
@@ -369,8 +415,33 @@ private fun SourcesPanel(state: OnlineSession.State, selectAudio: (String) -> Bo
             }
         }
         }
-        if (state.hiddenLinks > 0) item(key = "load_more") {
-            com.shintopc.cinova.ui.screens.watch.LoadMoreSources(state.hiddenLinks, SpotifyGreen, ink, { OnlineSession.loadMore() })
+        when {
+            batch != null && !batch.isFinishedAll && (batch.isLoading || batch.canLoadMore || batch.canLoadAll || batch.autoLoadAll) -> item(key = "batch_actions") {
+                com.shintopc.cinova.ui.screens.watch.BatchSourceActionsRow(
+                    accent = SpotifyGreen,
+                    ink = ink,
+                    onAccent = OnAccent,
+                    batchLoading = batch.isLoading,
+                    canLoadMore = batch.canLoadMore,
+                    canLoadAll = batch.canLoadAll,
+                    autoLoadAll = batch.autoLoadAll,
+                    stopRequested = batch.stopRequested,
+                    onLoadMore = { OnlineSession.loadMore() },
+                    onLoadAll = { OnlineSession.loadAll() },
+                    onStopLoading = { OnlineSession.stopLoading() },
+                )
+            }
+            state.hiddenLinks > 0 -> item(key = "load_more") {
+                com.shintopc.cinova.ui.screens.watch.LoadMoreSources(state.hiddenLinks, SpotifyGreen, ink, { OnlineSession.loadMore() })
+            }
+            batch?.isFinishedAll == true -> item(key = "all_loaded") {
+                Text(
+                    "All available sources loaded",
+                    color = ink.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).testTag("sources_all_loaded"),
+                )
+            }
         }
         if (state.subtitles.isNotEmpty()) item { Text("${state.subtitles.size} subtitle track${if (state.subtitles.size == 1) "" else "s"} available in Captions", color = ink.copy(alpha = 0.5f), fontSize = 11.sp, modifier = Modifier.padding(6.dp)) }
     }
@@ -400,13 +471,27 @@ internal fun ResolveCard(state: OnlineSession.State, onClose: () -> Unit, inPlay
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onClose) { Text(if (inPlayer) "Back" else "Close", color = Color.White) }
-                    Button(onClick = { onRetry?.invoke() ?: OnlineSession.retry(context) }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent)) { Text("Try again") }
+                    if (state.batch?.canLoadMore == true) {
+                        OutlinedButton(onClick = { OnlineSession.loadMore() }, modifier = Modifier.testTag("sources_load_more")) {
+                            Text("Load More", color = Color.White)
+                        }
+                        Button(onClick = { OnlineSession.loadAll() }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent), modifier = Modifier.testTag("sources_load_all")) {
+                            Text("Load All")
+                        }
+                    } else {
+                        Button(onClick = { onRetry?.invoke() ?: OnlineSession.retry(context) }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent)) { Text("Try again") }
+                    }
                 }
             } else {
                 CircularProgressIndicator(color = SpotifyGreen, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
                 Spacer(Modifier.height(12.dp))
+                val batchText = batchStatusSummary(state)
                 Text(
-                    if (state.links.isEmpty()) "Finding the best source…" else "Found ${state.links.size} source${if (state.links.size == 1) "" else "s"} — starting…",
+                    when {
+                        state.links.isNotEmpty() -> "Found ${state.links.size} source${if (state.links.size == 1) "" else "s"} — starting…"
+                        !batchText.isNullOrBlank() -> batchText
+                        else -> "Finding the best source…"
+                    },
                     color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp,
                 )
                 if (!inPlayer) {
@@ -492,7 +577,16 @@ private fun BoxScope.CompactResolve(state: OnlineSession.State, onClose: () -> U
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onClose) { Text("Close", color = Color.White) }
-                Button(onClick = { OnlineSession.retry(context) }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent)) { Text("Try again") }
+                if (state.batch?.canLoadMore == true) {
+                    OutlinedButton(onClick = { OnlineSession.loadMore() }, modifier = Modifier.testTag("sources_load_more")) {
+                        Text("Load More", color = Color.White)
+                    }
+                    Button(onClick = { OnlineSession.loadAll() }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent), modifier = Modifier.testTag("sources_load_all")) {
+                        Text("Load All")
+                    }
+                } else {
+                    Button(onClick = { OnlineSession.retry(context) }, colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = OnAccent)) { Text("Try again") }
+                }
             }
         } else {
             CircularProgressIndicator(color = SpotifyGreen, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
@@ -504,8 +598,13 @@ private fun BoxScope.CompactResolve(state: OnlineSession.State, onClose: () -> U
                 modifier = Modifier.testTag("online_resolving_kind"),
             )
             Spacer(Modifier.height(2.dp))
+            val batchText = batchStatusSummary(state)
             Text(
-                if (state.links.isEmpty()) "Finding the best source…" else "Found ${state.links.size} source${if (state.links.size == 1) "" else "s"} — starting…",
+                when {
+                    state.links.isNotEmpty() -> "Found ${state.links.size} source${if (state.links.size == 1) "" else "s"} — starting…"
+                    !batchText.isNullOrBlank() -> batchText
+                    else -> "Finding the best source…"
+                },
                 color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             )
             Text(state.title, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -568,14 +667,54 @@ fun OnlineWatchPanel(player: com.shintopc.cinova.ui.screens.video.PlayerHandle?,
             )
         }
         item(key = "meta") {
+            val year = d.year ?: facts.released?.take(4)?.toIntOrNull()
+            val runtime = d.durationMin ?: facts.runtimeMin
+            val cert = d.contentRating ?: facts.certification
             val chips = listOfNotNull(
-                d.type.takeIf { it.isNotBlank() }, d.year?.toString(), d.score?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
-                d.contentRating, d.durationMin?.let { "${it}m" }, if (state.episodes.size > 1) "${state.episodes.size} episodes" else null,
+                d.type.takeIf { it.isNotBlank() },
+                facts.released?.let { com.shintopc.cinova.online.meta.TitleFacts.dateText(it) } ?: year?.toString(),
+                d.score?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
+                cert,
+                runtime?.let { if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m" },
+                if (state.episodes.size > 1) "${state.episodes.size} episodes" else null,
             )
-            if (chips.isNotEmpty()) FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                chips.forEach { c ->
-                    Surface(shape = RoundedCornerShape(8.dp), color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.08f)) {
-                        Text(c, color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            if (chips.isNotEmpty() || facts.rating != null) {
+                FlowRow(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    facts.rating?.let { r ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFF5C518),
+                            modifier = Modifier.testTag("online_watch_imdb"),
+                        ) {
+                            val v = facts.votes?.let { " (${com.shintopc.cinova.online.meta.TitleFacts.votesText(it)})" }.orEmpty()
+                            Text(
+                                "IMDb ${String.format(java.util.Locale.US, "%.1f", r)}$v",
+                                color = Color.Black,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    chips.forEach { c ->
+                        Surface(shape = RoundedCornerShape(8.dp), color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.08f)) {
+                            Text(c, color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+            val topCast = facts.cast.take(4).joinToString(", ") { it.name }
+            if (facts.directors.isNotEmpty() || topCast.isNotBlank()) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (facts.directors.isNotEmpty()) {
+                        Text("Director: ${facts.directors.joinToString(", ")}", color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (topCast.isNotBlank()) {
+                        Text("Cast: $topCast", color = com.shintopc.cinova.ui.theme.PageInk.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -641,7 +780,12 @@ fun OnlineWatchPanel(player: com.shintopc.cinova.ui.screens.video.PlayerHandle?,
                                 val name = l.name.ifBlank { l.source }.ifBlank { "Source ${i + 1}" }.let { if (it.length > 40) it.take(39) + "…" else it }
                                 // Round 12: quality, release, format, size and audio under every source.
                                 val facts = com.shintopc.cinova.online.SourceFacts.of(l, v)
-                                com.shintopc.cinova.ui.screens.watch.WatchServer(name, i == state.linkIndex, "online_server", detail = facts.line, low = facts.low) { OnlineSession.switchSource(context, i, pos()) }
+                                val detailLine = listOfNotNull(
+                                    facts.line.takeIf { it.isNotBlank() },
+                                    l.providerApi?.takeIf { it.isNotBlank() && it != name && it != l.source },
+                                    l.source.takeIf { it.isNotBlank() && it != name },
+                                ).joinToString(" · ").ifBlank { null }
+                                com.shintopc.cinova.ui.screens.watch.WatchServer(name, i == state.linkIndex, "online_server", detail = detailLine, low = facts.low) { OnlineSession.switchSource(context, i, pos()) }
                             },
                             filterKey = if (groups.size > 1) g.key else null,
                         )
@@ -660,6 +804,16 @@ fun OnlineWatchPanel(player: com.shintopc.cinova.ui.screens.video.PlayerHandle?,
                 audioOptions = audioOptions, audioSelected = audioPref,
                 onAudioSelect = { k -> pickAudio(context, state, k) { key -> player?.selectAudio?.invoke(key) == true } },
                 moreSources = state.hiddenLinks, onLoadMore = { OnlineSession.loadMore() },
+                batchStatusText = batchStatusSummary(state),
+                batchLoading = state.batch?.isLoading == true,
+                canLoadMoreBatch = state.batch?.canLoadMore == true,
+                allSourcesLoaded = state.batch?.isFinishedAll == true,
+                remainingProviders = state.batch?.pendingCount ?: 0,
+                autoLoadAll = state.batch?.autoLoadAll == true,
+                stopRequested = state.batch?.stopRequested == true,
+                canLoadAll = state.batch?.canLoadAll == true,
+                onLoadAll = { OnlineSession.loadAll() },
+                onStopLoading = { OnlineSession.stopLoading() },
             )
         }
         item(key = "plot") {

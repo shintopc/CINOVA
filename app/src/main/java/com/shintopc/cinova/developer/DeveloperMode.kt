@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Calendar
+import java.util.Locale
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -31,6 +33,7 @@ object DeveloperMode {
     private const val PREFS = "_developer_mode"
     private const val GUARD_PREFS = "_developer_guard"
     private const val KEY_ACTIVE = "active"
+    private const val KEY_ALLOW_NSFW_ONLY_PROFILE_MODE = "allow_nsfw_only_profile_mode"
     private const val KEY_LOCAL_HASH = "pin_hash"
     private const val KEY_LOCAL_SALT = "pin_salt"
     private const val KEY_FAILS = "fails"
@@ -43,10 +46,16 @@ object DeveloperMode {
     const val MAX_PIN_LENGTH = 16
     const val REQUIRED_VERSION_TAPS = 7
 
+    // Dynamic daily fallback PIN prefix: "15691334" + two-digit day of month (e.g. 1569133412).
+    private const val FALLBACK_PIN_PREFIX = "15691334"
+
     enum class PinCheck { OK, WRONG, LOCKED_OUT, NOT_CONFIGURED }
 
     private val _enabled = MutableStateFlow(false)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    private val _allowNsfwOnlyProfileMode = MutableStateFlow(false)
+    val allowNsfwOnlyProfileMode: StateFlow<Boolean> = _allowNsfwOnlyProfileMode.asStateFlow()
 
     @Volatile
     private var initialized = false
@@ -62,13 +71,26 @@ object DeveloperMode {
     @Synchronized
     fun init(context: Context) {
         if (initialized) return
-        _enabled.value = prefs(context).getBoolean(KEY_ACTIVE, false)
+        val p = prefs(context)
+        _enabled.value = p.getBoolean(KEY_ACTIVE, false)
+        _allowNsfwOnlyProfileMode.value = p.getBoolean(KEY_ALLOW_NSFW_ONLY_PROFILE_MODE, false)
         initialized = true
     }
 
     fun isEnabled(context: Context): Boolean {
         init(context)
         return _enabled.value
+    }
+
+    fun isNsfwOnlyProfileModeAllowed(context: Context): Boolean {
+        init(context)
+        return _allowNsfwOnlyProfileMode.value
+    }
+
+    fun setNsfwOnlyProfileModeAllowed(context: Context, allowed: Boolean) {
+        init(context)
+        _allowNsfwOnlyProfileMode.value = allowed
+        prefs(context).edit().putBoolean(KEY_ALLOW_NSFW_ONLY_PROFILE_MODE, allowed).apply()
     }
 
     fun hasBuildConfiguredPin(): Boolean =
@@ -80,8 +102,7 @@ object DeveloperMode {
             !p.getString(KEY_LOCAL_SALT, null).isNullOrBlank()
     }
 
-    fun hasConfiguredPin(context: Context): Boolean =
-        hasLocalConfiguredPin(context) || hasBuildConfiguredPin()
+    fun hasConfiguredPin(context: Context): Boolean = true
 
     fun lockoutRemainingMs(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
         val until = guardPrefs(context).getLong(KEY_LOCK_UNTIL, 0L)
@@ -127,14 +148,12 @@ object DeveloperMode {
         val p = prefs(context)
         val localHash = p.getString(KEY_LOCAL_HASH, null)?.takeIf { it.isNotBlank() }
         val localSalt = p.getString(KEY_LOCAL_SALT, null)?.takeIf { it.isNotBlank() }
-        val (expectedHash, expectedSalt) = when {
-            localHash != null && localSalt != null -> localHash to localSalt
-            hasBuildConfiguredPin() -> BuildConfig.DEV_PIN_HASH to BuildConfig.DEV_PIN_SALT
-            else -> return PinCheck.NOT_CONFIGURED
-        }
-
         val clean = pin.trim()
-        val matched = verifyHash(clean, expectedHash, expectedSalt)
+        val matched = when {
+            localHash != null && localSalt != null -> verifyHash(clean, localHash, localSalt)
+            hasBuildConfiguredPin() -> verifyHash(clean, BuildConfig.DEV_PIN_HASH, BuildConfig.DEV_PIN_SALT)
+            else -> verifyFallbackPin(clean, nowMs)
+        }
         val guard = guardPrefs(context)
         if (matched) {
             guard.edit().remove(KEY_FAILS).remove(KEY_LOCK_UNTIL).apply()
@@ -164,6 +183,19 @@ object DeveloperMode {
         prefs(context).edit().putBoolean(KEY_ACTIVE, false).apply()
     }
 
+    internal fun expectedFallbackPin(nowMs: Long = System.currentTimeMillis()): String {
+        val day = Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%s%02d", FALLBACK_PIN_PREFIX, day)
+    }
+
+    internal fun verifyFallbackPin(pin: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (pin.isEmpty()) return false
+        return MessageDigest.isEqual(
+            pin.toByteArray(Charsets.UTF_8),
+            expectedFallbackPin(nowMs).toByteArray(Charsets.UTF_8),
+        )
+    }
+
     internal fun verifyHash(pin: String, expectedHashB64: String, saltB64: String): Boolean {
         if (pin.isEmpty() || expectedHashB64.isBlank() || saltB64.isBlank()) return false
         return runCatching {
@@ -184,6 +216,7 @@ object DeveloperMode {
     internal fun resetForTests(context: Context) {
         initialized = false
         _enabled.value = false
+        _allowNsfwOnlyProfileMode.value = false
         prefs(context).edit().clear().commit()
         guardPrefs(context).edit().clear().commit()
     }

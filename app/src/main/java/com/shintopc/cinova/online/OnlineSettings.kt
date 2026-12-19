@@ -56,6 +56,14 @@ object OnlineSettings {
     /** Optional free SubSource API key (adds SubSource results to subtitle search). Stored encrypted. */
     val subsourceKey: StateFlow<String> = _subsourceKey.asStateFlow()
 
+    private val _tmdbKey = MutableStateFlow("")
+    /** Optional TMDB API key or v4 Read Access Token for Web UI discovery. Stored encrypted. */
+    val tmdbKey: StateFlow<String> = _tmdbKey.asStateFlow()
+
+    private val _traktDiscoveryEnabled = MutableStateFlow(true)
+    /** Optional toggle for Trakt read-only movie & TV discovery (when a Client ID is configured). */
+    val traktDiscoveryEnabled: StateFlow<Boolean> = _traktDiscoveryEnabled.asStateFlow()
+
     @Volatile private var adultPrefs: SharedPreferences? = null
 
     /**
@@ -84,17 +92,61 @@ object OnlineSettings {
         _openSubtitlesKey.value = readSecret("os_key").orEmpty()
         _subdlKey.value = readSecret("subdl_key").orEmpty()
         _subsourceKey.value = readSecret("subsource_key").orEmpty()
+        _tmdbKey.value = readSecret("tmdb_key").orEmpty()
+        _traktDiscoveryEnabled.value = p.getBoolean("trakt_discovery_enabled", true)
         ready = true
     }
 
     fun setAdult(context: Context, v: Boolean) { init(context); _adult.value = v; adultPrefs?.edit()?.putBoolean("adult", v)?.apply(); OnlineRepository.clearCaches() }
     fun setAdultPrivate(context: Context, v: Boolean) { init(context); _adultPrivate.value = v; adultPrefs?.edit()?.putBoolean("adult_private", v)?.apply() }
+
+    private fun profileAdultPrefs(context: Context, profileId: String): SharedPreferences =
+        context.applicationContext.getSharedPreferences(
+            com.shintopc.cinova.profiles.Profiles.prefsNameForProfile(profileId, "online_settings"),
+            Context.MODE_PRIVATE,
+        )
+
+    fun isAdultForProfile(context: Context, profileId: String): Boolean {
+        init(context)
+        return if (profileId == com.shintopc.cinova.profiles.Profiles.currentId(context)) _adult.value
+        else profileAdultPrefs(context, profileId).getBoolean("adult", false)
+    }
+
+    fun isAdultPrivateForProfile(context: Context, profileId: String): Boolean {
+        init(context)
+        return if (profileId == com.shintopc.cinova.profiles.Profiles.currentId(context)) _adultPrivate.value
+        else profileAdultPrefs(context, profileId).getBoolean("adult_private", true)
+    }
+
+    fun setAdultForProfile(context: Context, profileId: String, v: Boolean) {
+        init(context)
+        if (profileId == com.shintopc.cinova.profiles.Profiles.currentId(context)) {
+            setAdult(context, v)
+        } else {
+            profileAdultPrefs(context, profileId).edit().putBoolean("adult", v).apply()
+        }
+    }
+
+    fun setAdultPrivateForProfile(context: Context, profileId: String, v: Boolean) {
+        init(context)
+        if (profileId == com.shintopc.cinova.profiles.Profiles.currentId(context)) {
+            setAdultPrivate(context, v)
+        } else {
+            profileAdultPrefs(context, profileId).edit().putBoolean("adult_private", v).apply()
+        }
+    }
     fun setSkipIntro(context: Context, v: Boolean) { init(context); _skipIntro.value = v; prefs?.edit()?.putBoolean("skip_intro", v)?.apply() }
     fun setAutoSkip(context: Context, v: Boolean) { init(context); _autoSkip.value = v; prefs?.edit()?.putBoolean("auto_skip", v)?.apply() }
     fun setSubtitleLang(context: Context, v: String) { init(context); _subtitleLang.value = v; prefs?.edit()?.putString("subtitle_lang", v)?.apply() }
     fun setOpenSubtitlesKey(context: Context, v: String) { init(context); _openSubtitlesKey.value = v.trim(); writeSecret("os_key", v.trim()) }
     fun setSubdlKey(context: Context, v: String) { init(context); _subdlKey.value = v.trim(); writeSecret("subdl_key", v.trim()) }
     fun setSubsourceKey(context: Context, v: String) { init(context); _subsourceKey.value = v.trim(); writeSecret("subsource_key", v.trim()) }
+    fun setTmdbKey(context: Context, v: String) { init(context); _tmdbKey.value = v.trim(); writeSecret("tmdb_key", v.trim()) }
+    fun setTraktDiscoveryEnabled(context: Context, v: Boolean) {
+        init(context)
+        _traktDiscoveryEnabled.value = v
+        prefs?.edit()?.putBoolean("trakt_discovery_enabled", v)?.apply()
+    }
 
     /** Small secrets store for sync accounts (tokens). */
     fun secret(key: String): String? = readSecret("secret:$key")

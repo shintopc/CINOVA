@@ -67,6 +67,10 @@ object OnlineSession {
         val captured: Boolean = false,
         /** Round 13: how many sources the lists show ([PAGE] at a time, "Load more" adds a page). */
         val visible: Int = PAGE,
+        /** Incremental batch-based Universal Source Resolver state, when active for this session. */
+        val batch: UniversalSourceResolver.BatchState? = null,
+        /** True once the user manually selected a source; later arrivals never override it. */
+        val manualSelection: Boolean = false,
     ) {
         /** Sources the lists show right now (the playing one always included). */
         val shownLinks: Int get() = maxOf(visible, linkIndex + 1).coerceAtMost(links.size)
@@ -95,6 +99,9 @@ object OnlineSession {
     @Volatile private var ended: State? = null
     val state: StateFlow<State?> = _state.asStateFlow()
     private var job: Job? = null
+    private val resolver = UniversalSourceResolver()
+    private val sessionSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var pendingFailoverPosMs: Long? = null
 
     private val _opening = MutableStateFlow<OnlineItem?>(null)
     /** A tapped title whose details are loading (before playback or the episode list). */
@@ -246,13 +253,257 @@ object OnlineSession {
 
     private fun resolve(context: Context, resumeMs: Long?) {
         job?.cancel()
+        failoverJob?.cancel(); failoverJob = null
+        resolver.cancel()
+        val sid = sessionSeq.incrementAndGet()
+        pendingFailoverPosMs = null
+        val app = context.applicationContext
         val start = _state.value ?: return
         val data = start.data ?: return
+
+        val useLegacySingleProvider = start.detail.kind == OnlineKind.LIVE ||
+            data.contains("catalog:") ||
+            start.refreshed
+        if (useLegacySingleProvider) {
+            resolveSingleProvider(app, start, data, resumeMs, sid)
+            return
+        }
+
+        job = scope.launch(gather) {
+            AudioLanguages.init(app)
+            val extSnapshot = ExtensionManager.state.value
+            val allProviders = ExtensionManager.providers()
+            val originProvider = ExtensionManager.provider(start.api)
+            val adultOn = OnlineSettings.adult.value
+            val adultPrivate = OnlineSettings.adultPrivate.value
+            val contentMode = com.shintopc.cinova.profiles.Profiles.currentContentMode()
+            val pins = runCatching { PinnedExtensions.init(app); PinnedExtensions.pins.value }.getOrDefault(emptyList())
+            val identity = TitleIdentity.from(start.detail, start.version, start.episode)
+            val queue = runCatching {
+                val baseQueue = UniversalSourceResolver.buildEligibleQueue(
+                    identity = identity,
+                    allProviders = allProviders,
+                    installed = extSnapshot.installed,
+                    runtime = extSnapshot.runtime,
+                    adultOn = adultOn,
+                    adultPrivate = adultPrivate,
+                    contentMode = contentMode,
+                    pinnedNames = pins,
+                    speedOrder = true,
+                )
+                if (originProvider != null && baseQueue.none { it.name == originProvider.name }) {
+                    listOf(originProvider) + baseQueue
+                } else {
+                    baseQueue
+                }
+            }.getOrElse { emptyList() }
+
+            // Fallback: if universal resolver queue couldn't initialize, preserve existing single-provider path.
+            if (queue.isEmpty()) {
+                if (originProvider == null) {
+                    if (sessionSeq.get() == sid) {
+                        _state.update { it?.copy(phase = Phase.FAILED, message = "The extension “${start.api}” isn't installed or is turned off.") }
+                    }
+                    return@launch
+                }
+                resolveSingleProvider(app, start, data, resumeMs, sid)
+                return@launch
+            }
+
+            if (sessionSeq.get() != sid || _state.value?.data != data) return@launch
+            com.shintopc.cinova.player.StartTimeline.mark("provider")
+
+            var started = false
+            val links = ArrayList<OnlineLink>()
+            val seenLinkKeys = HashSet<String>()
+            val subs = LinkedHashMap<String, OnlineSubtitle>()
+            var skipped = 0
+            var lastPublish = 0L
+            var pendingPublish = false
+
+            fun publishState(done: Boolean, batch: UniversalSourceResolver.BatchState? = null, error: String? = null) {
+                val curState = _state.value ?: return
+                if (sessionSeq.get() != sid || curState.data != data) return
+                val snapshotLinks = links.toList()
+                val snapshotSubs = subs.values.toList()
+                lastPublish = System.currentTimeMillis()
+                pendingPublish = false
+                _state.update { cur ->
+                    if (cur == null || sessionSeq.get() != sid || cur.data != data) return@update cur
+                    val keepUrl = cur.link?.url
+                    val keepIdx = if (keepUrl != null) {
+                        snapshotLinks.indexOfFirst { it.url == keepUrl }.takeIf { it >= 0 } ?: cur.linkIndex
+                    } else cur.linkIndex
+                    cur.copy(
+                        links = snapshotLinks,
+                        subtitles = snapshotSubs,
+                        linkIndex = keepIdx,
+                        linksDone = done,
+                        skipped = skipped,
+                        visible = maxOf(cur.visible, snapshotLinks.size),
+                        batch = batch ?: cur.batch,
+                        message = error ?: cur.message,
+                    )
+                }
+            }
+
+            suspend fun triggerPlayback(index: Int, playResumeMs: Long?) {
+                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                    val cur = _state.value
+                    if (sessionSeq.get() == sid && cur?.data == data) {
+                        playCurrent(app, index, playResumeMs)
+                    }
+                }
+            }
+
+            val ticker = launch {
+                while (true) {
+                    kotlinx.coroutines.delay(com.shintopc.cinova.player.HeatGuard.interval(250))
+                    if (sessionSeq.get() != sid) break
+                    if (pendingPublish && started) publishState(done = _state.value?.linksDone == true)
+                }
+            }
+
+            val listener = object : UniversalSourceResolver.Listener {
+                override fun onEvent(event: UniversalSourceResolver.Event) {
+                    scope.launch(gather) {
+                        if (sessionSeq.get() != sid) return@launch
+                        val curState = _state.value ?: return@launch
+                        if (curState.data != data) return@launch
+
+                        when (event) {
+                            is UniversalSourceResolver.Event.LinkFound -> {
+                                val key = UniversalSourceResolver.linkKey(event.link)
+                                if (!seenLinkKeys.add(key)) return@launch
+                                links.add(event.link)
+
+                                if (!started) {
+                                    // Before initial playback begins, prefer the best playable candidate
+                                    // among links arrived so far, and auto-play the first valid non-audio source immediately.
+                                    val sortedInitial = OnlineRepository.sortLinks(
+                                        links,
+                                        AudioLanguages.preferred.value ?: defaultAudioKey(),
+                                        curState.version,
+                                        com.shintopc.cinova.player.VideoPrefs.quality.value.height,
+                                    )
+                                    links.clear()
+                                    links.addAll(sortedInitial)
+                                    val firstPlayableIdx = links.indexOfFirst { !it.audioOnly }
+                                    if (firstPlayableIdx >= 0 && !curState.manualSelection) {
+                                        started = true
+                                        com.shintopc.cinova.player.StartTimeline.mark("first link", links[firstPlayableIdx].name)
+                                        publishState(done = false)
+                                        triggerPlayback(firstPlayableIdx, resumeMs)
+                                    } else {
+                                        publishState(done = false)
+                                    }
+                                } else {
+                                    // Playback already active (or user manually picked a source):
+                                    // append new sources incrementally without interrupting or reordering existing ones.
+                                    val waitPos = pendingFailoverPosMs
+                                    if (waitPos != null && event.link.url !in curState.failed) {
+                                        pendingFailoverPosMs = null
+                                        val nextIdx = links.lastIndex
+                                        publishState(done = false)
+                                        triggerPlayback(nextIdx, waitPos)
+                                    } else {
+                                        val now = System.currentTimeMillis()
+                                        if (links.size <= 12 || now - lastPublish >= PUBLISH_GAP_MS) {
+                                            publishState(done = false)
+                                        } else {
+                                            pendingPublish = true
+                                        }
+                                    }
+                                }
+                            }
+                            is UniversalSourceResolver.Event.SubtitleFound -> {
+                                subs.putIfAbsent(event.subtitle.url, event.subtitle)
+                                if (started) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastPublish >= PUBLISH_GAP_MS) publishState(done = false)
+                                    else pendingPublish = true
+                                }
+                            }
+                            is UniversalSourceResolver.Event.SkippedSource -> {
+                                skipped++
+                            }
+                            is UniversalSourceResolver.Event.BatchUpdated -> {
+                                val bs = event.batchState
+                                if (bs.isLoading) {
+                                    if (curState.phase == Phase.FAILED) {
+                                        _state.update { cur ->
+                                            if (cur != null && sessionSeq.get() == sid && cur.data == data) {
+                                                cur.copy(phase = Phase.RESOLVING, message = null, batch = bs, linksDone = false)
+                                            } else cur
+                                        }
+                                    } else {
+                                        publishState(done = false, batch = bs)
+                                    }
+                                } else {
+                                    if (!started && links.isNotEmpty() && !curState.manualSelection) {
+                                        // Batch finished with audio-only links; start on the first link.
+                                        started = true
+                                        publishState(done = true, batch = bs)
+                                        triggerPlayback(0, resumeMs)
+                                    } else if (!started && links.isEmpty()) {
+                                        val msg = if (bs.hasMoreProviders) {
+                                            "No additional sources found in this batch."
+                                        } else {
+                                            "No playable sources were found."
+                                        }
+                                        _state.update { cur ->
+                                            if (cur != null && sessionSeq.get() == sid && cur.data == data) {
+                                                cur.copy(
+                                                    phase = Phase.FAILED,
+                                                    linksDone = true,
+                                                    skipped = skipped,
+                                                    batch = bs,
+                                                    message = msg,
+                                                )
+                                            } else cur
+                                        }
+                                    } else {
+                                        publishState(done = true, batch = bs)
+                                        val waitPos = pendingFailoverPosMs
+                                        if (waitPos != null) {
+                                            pendingFailoverPosMs = null
+                                            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                                                if (sessionSeq.get() == sid) failoverAfterBatchEmpty(app, waitPos)
+                                            }
+                                        }
+                                    }
+                                    if (!bs.hasMoreProviders) ticker.cancel()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            resolver.startSession(
+                identity = identity,
+                eligibleProviders = queue,
+                originDetail = start.detail,
+                originEpisode = start.episode,
+                originData = data,
+                context = app,
+                adultOn = adultOn,
+                adultPrivate = adultPrivate,
+                contentMode = contentMode,
+                listener = listener,
+            )
+        }
+    }
+
+    /** Preserved single-provider resolution path for Live streams, catalog sweeps, and refresh fallback. */
+    private fun resolveSingleProvider(context: Context, start: State, data: String, resumeMs: Long?, sid: Long) {
         job = scope.launch(gather) {
             AudioLanguages.init(context)
             val provider = ExtensionManager.provider(start.api)
             if (provider == null) {
-                _state.update { it?.copy(phase = Phase.FAILED, message = "The extension “${start.api}” isn't installed or is turned off.") }
+                if (sessionSeq.get() == sid) {
+                    _state.update { it?.copy(phase = Phase.FAILED, message = "The extension “${start.api}” isn't installed or is turned off.") }
+                }
                 return@launch
             }
             com.shintopc.cinova.player.StartTimeline.mark("provider")
@@ -261,19 +512,17 @@ object OnlineSession {
             val links = LinkedHashMap<String, OnlineLink>()
             val subs = LinkedHashMap<String, OnlineSubtitle>()
             var skipped = 0
-            // Extensions can emit dozens of links/subtitles in a burst. They are gathered silently
-            // here and handed to the UI in staggered batches, never one recomposition per link.
             var lastPublish = 0L
             var pendingPublish = false
             fun publish(done: Boolean, error: String? = null) {
+                if (sessionSeq.get() != sid) return
                 val t = System.currentTimeMillis()
                 if (!done && t - lastPublish < PUBLISH_GAP_MS) { pendingPublish = true; return }
                 lastPublish = t; pendingPublish = false
                 val sorted = OnlineRepository.sortLinks(links.values.toList(), AudioLanguages.preferred.value ?: defaultAudioKey(), _state.value?.version.orEmpty(), com.shintopc.cinova.player.VideoPrefs.quality.value.height)
                 val subList = subs.values.toList()
                 _state.update { cur ->
-                    if (cur == null || cur.data != data) return@update cur
-                    // Keep the link in use at the same position when the list re-sorts.
+                    if (cur == null || sessionSeq.get() != sid || cur.data != data) return@update cur
                     val keep = cur.link?.url
                     val idx = keep?.let { u -> sorted.indexOfFirst { it.url == u } }?.takeIf { it >= 0 } ?: cur.linkIndex
                     cur.copy(links = sorted, subtitles = subList, linkIndex = idx, linksDone = done, skipped = skipped,
@@ -281,25 +530,20 @@ object OnlineSession {
                 }
             }
             suspend fun startIfReady(force: Boolean) {
-                if (started || links.isEmpty()) return
-                // Starts on the first link that has a picture (an audio-only link waits for the burst).
+                if (started || links.isEmpty() || sessionSeq.get() != sid) return
                 val playable = links.values.any { !it.audioOnly }
                 if (!force && (!playable || System.currentTimeMillis() - firstAt < GATHER_MS)) return
                 started = true
                 lastPublish = 0L
                 publish(false)
                 kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
-                    if (_state.value?.data == data) playCurrent(context, 0, resumeMs)
+                    if (sessionSeq.get() == sid && _state.value?.data == data) playCurrent(context, 0, resumeMs)
                 }
             }
-            // Round 2 (heat): 300 ms instead of 150 ms, slower again when the phone is warm.
             val ticker = launch { while (true) { delay(com.shintopc.cinova.player.HeatGuard.interval(300)); startIfReady(false); if (pendingPublish && started) publish(false) } }
             val ok = withTimeoutOrNull(FIRST_LINK_TIMEOUT_MS + 60_000L) {
-                // F-05-N (ADR-057): stream-only add-ons (Nuvio scrapers) join with their own links when on.
                 StreamAddons.withAddons(context, start.detail, start.episode, OnlineRepository.links(provider, data)).transformWhile { ev ->
                     emit(ev)
-                    // Round 2 (heat): once a video plays and enough backups are in, stop asking the
-                    // extension for more mirrors (each one is more network, parsing and battery).
                     !GatherCap.enough(started, links.values.count { !it.audioOnly }, subs.size, System.currentTimeMillis() - firstAt)
                 }.collect { ev ->
                     when (ev) {
@@ -319,28 +563,52 @@ object OnlineSession {
             if (ok == true && _state.value?.let { it.data == data && !it.linksDone } == true) publish(true)
             if (ok == null) publish(true, "The source took too long to answer.")
             startIfReady(true)
-            if (!started) _state.update { it?.copy(phase = Phase.FAILED, message = it.message ?: "No playable sources were found.") }
+            if (!started && sessionSeq.get() == sid) _state.update { it?.copy(phase = Phase.FAILED, message = it.message ?: "No playable sources were found.") }
         }
     }
 
-    /** "Load more" in the source lists: shows the next [PAGE] sources (already gathered in the background). */
+    /** "Load more" in the source lists: requests the next batch of providers, or reveals locally paged links. */
     fun loadMore() {
+        val s = _state.value ?: return
+        val bs = s.batch
+        if (bs != null) {
+            if (bs.canLoadMore) resolver.loadMore(bs.sessionId)
+            return
+        }
         _state.update { it?.copy(visible = (it.shownLinks + PAGE).coerceAtMost(it.links.size.coerceAtLeast(PAGE))) }
     }
 
-    private fun playCurrent(context: Context, linkIndex: Int, resumeMs: Long?) {
+    /** "Load all" in the source lists: continuously resolves remaining batches of 3 until done or stopped. */
+    fun loadAll() {
+        val s = _state.value ?: return
+        val bs = s.batch ?: return
+        if (bs.canLoadAll) {
+            resolver.loadAll(bs.sessionId)
+        }
+    }
+
+    /** "Stop loading" in the source lists: gracefully finishes the current batch and pauses before the next. */
+    fun stopLoading() {
+        val s = _state.value ?: return
+        val bs = s.batch ?: return
+        if (bs.autoLoadAll && !bs.stopRequested) {
+            resolver.stopLoading(bs.sessionId)
+        }
+    }
+
+    private fun playCurrent(context: Context, linkIndex: Int, resumeMs: Long?, idSuffix: String = "") {
         val s = _state.value ?: return
         val link = s.links.getOrNull(linkIndex) ?: return
         val data = s.data ?: return
         // NBUG-12 NB12-4: after the fresh loadLinks the same link must really play again. With the same
         // id IncomingMedia publishes an equal item, its StateFlow drops it, the player never reloads
         // and the session sat on the old error forever (the last resort was never reached).
-        val id = videoIdFor(s.api, data) + ":" + link.url.hashCode().toUInt().toString(16) + (if (s.refreshed) "r" else "")
+        val id = videoIdFor(s.api, data) + ":" + link.url.hashCode().toUInt().toString(16) + (if (s.refreshed) "r" else "") + idSuffix
         val resume = resumeMs ?: OnlineHistory.progressOf(s.api, data)?.takeIf { !it.finished }?.positionMs ?: 0L
         _state.update { cur -> (cur ?: s).copy(phase = Phase.PLAYING, linkIndex = linkIndex, videoId = id, message = null, visible = maxOf(s.visible, linkIndex + 1)) }
         com.shintopc.cinova.player.StartTimeline.mark("player start", link.qualityLabel)
         Log.i(TAG, "play ${s.title} via ${link.name} (${link.qualityLabel}, ${link.formatLabel}) ${link.url.take(120)}")
-        val provider = ExtensionManager.provider(s.api)
+        val provider = ExtensionManager.provider(link.providerApi ?: s.api)
         OnlinePlayback.registerInterceptors(provider, link)
         val request = OnlinePlayback.request(s.title, link, s.subtitles, s.detail.posterUrl)
         // ANIME-3: a source that links a YouTube watch page (Yumeiro Anime's official channels) plays
@@ -380,8 +648,9 @@ object OnlineSession {
     /** Adds a subtitle found by search and reloads the current source at [positionMs]. */
     fun addSubtitle(context: Context, subtitle: OnlineSubtitle, positionMs: Long) {
         val s = _state.value ?: return
-        _state.value = s.copy(subtitles = (listOf(subtitle) + s.subtitles).distinctBy { it.url })
-        if (s.link != null) playCurrent(context.applicationContext, s.linkIndex, positionMs)
+        val updated = (listOf(subtitle) + s.subtitles).distinctBy { it.url }
+        _state.value = s.copy(subtitles = updated)
+        if (s.link != null) playCurrent(context.applicationContext, s.linkIndex, positionMs, idSuffix = ":sub${updated.size}")
     }
 
     fun switchSource(context: Context, linkIndex: Int, positionMs: Long) {
@@ -391,8 +660,14 @@ object OnlineSession {
         // the pick and replace it; and the picked link gets a fresh chance (it may have failed before),
         // so when it is dead the normal rotation moves on from it again.
         failoverJob?.cancel(); failoverJob = null
+        pendingFailoverPosMs = null
         val picked = s.links[linkIndex].url
-        if (picked in s.failed) _state.update { cur -> cur?.copy(failed = cur.failed - picked) }
+        _state.update { cur ->
+            cur?.copy(
+                failed = if (picked in cur.failed) cur.failed - picked else cur.failed,
+                manualSelection = true,
+            )
+        }
         playCurrent(context.applicationContext, linkIndex, positionMs)
     }
 
@@ -436,12 +711,31 @@ object OnlineSession {
             else failoverJob = scope.launch { delay(wait); go() }
             return true
         }
+        if (s.batch?.isLoading == true) {
+            pendingFailoverPosMs = positionMs
+            _state.update { cur -> (cur ?: s).copy(failed = failed, message = "Trying next source…") }
+            return true
+        }
+        _state.update { cur -> (cur ?: s).copy(failed = failed) }
+        return failoverAfterBatchEmpty(app, positionMs)
+    }
+
+    private fun failoverAfterBatchEmpty(app: Context, positionMs: Long): Boolean {
+        val s = _state.value ?: return false
+        val failed = s.failed
+        if (s.batch?.hasMoreProviders == true) {
+            _state.value = s.copy(
+                phase = Phase.FAILED,
+                message = "Current sources refused playback. Load more sources or try again.",
+            )
+            return true
+        }
         // Every link refused. Signed links expire / bind to the extraction session, so extract
         // a fresh set once before giving up (CloudStream users do this by hand with "reload").
         if (!s.refreshed && s.linksDone) {
             Log.w(TAG, "all links failed → fresh loadLinks")
             _state.value = s.copy(phase = Phase.RESOLVING, links = emptyList(), linkIndex = 0, linksDone = false,
-                message = "Refreshing sources…", failed = emptySet(), refreshed = true)
+                message = "Refreshing sources…", failed = emptySet(), refreshed = true, batch = null, manualSelection = false)
             resolve(app, positionMs)
             return true
         }
@@ -495,7 +789,7 @@ object OnlineSession {
         if (index !in s.episodes.indices) return
         _state.value = s.copy(index = index, videoId = null, phase = Phase.RESOLVING, links = emptyList(), subtitles = emptyList(), linkIndex = 0, linksDone = false, skipped = 0, message = null, failed = emptySet(), visible = PAGE,
             // NBUG-12 NB12-5: each episode gets its own refresh and page step.
-            refreshed = false, captured = false)
+            refreshed = false, captured = false, batch = null, manualSelection = false)
         resolve(context.applicationContext, null)
     }
 
@@ -523,14 +817,14 @@ object OnlineSession {
             return
         }
         _state.value = s.copy(version = version, episodes = eps, index = idx, videoId = null, phase = Phase.RESOLVING, links = emptyList(), subtitles = emptyList(), linkIndex = 0, linksDone = false, message = null, failed = emptySet(), visible = PAGE,
-            refreshed = false, captured = false) // NBUG-12 NB12-5
+            refreshed = false, captured = false, batch = null, manualSelection = false) // NBUG-12 NB12-5
         resolve(context.applicationContext, null)
     }
 
     fun retry(context: Context) {
         val s = _state.value ?: return
         _state.value = s.copy(phase = Phase.RESOLVING, links = emptyList(), linkIndex = 0, linksDone = false, message = null, failed = emptySet(), visible = PAGE,
-            refreshed = false, captured = false) // NBUG-12 NB12-5
+            refreshed = false, captured = false, batch = null, manualSelection = false) // NBUG-12 NB12-5
         resolve(context.applicationContext, null)
     }
 
@@ -552,6 +846,10 @@ object OnlineSession {
 
     /** The player closed, or the user cancelled resolving. */
     fun end() {
+        sessionSeq.incrementAndGet()
+        resolver.cancel()
+        pendingFailoverPosMs = null
+        ytJob?.cancel(); ytJob = null
         job?.cancel(); job = null; failoverJob?.cancel(); failoverJob = null
         ended = _state.value?.takeIf { it.videoId != null }
         _state.value = null

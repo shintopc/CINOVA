@@ -5,8 +5,6 @@
  */
 package com.shintopc.cinova.ui.screens.home
 
-import com.shintopc.cinova.online.toItem
-
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.shintopc.cinova.ui.components.a11yLabel
 import com.shintopc.cinova.ui.feed.feedCard
@@ -167,6 +165,24 @@ import com.shintopc.cinova.ui.components.YuSection
 import com.shintopc.cinova.ui.screens.extras.SetupGuide
 import com.shintopc.cinova.ui.screens.extras.tourTarget
 import com.shintopc.cinova.ui.screens.extras.rememberSetupStatus
+import com.shintopc.cinova.ui.screens.home.v2.HeroOverlayHeader
+import com.shintopc.cinova.ui.screens.home.v2.CarouselProfile
+import com.shintopc.cinova.ui.screens.home.v2.HomeCatalogItem
+import com.shintopc.cinova.ui.screens.home.v2.HomeCatalogShelf
+import com.shintopc.cinova.ui.screens.home.v2.HomeContinueItem
+import com.shintopc.cinova.ui.screens.home.v2.HomeContinueWatchingSection
+import com.shintopc.cinova.ui.components.EmptyMediaView
+import com.shintopc.cinova.ui.screens.home.v2.HomeHeader
+import com.shintopc.cinova.ui.screens.home.v2.HomeHeroItem
+import com.shintopc.cinova.ui.screens.home.v2.HomeHeroSection
+import com.shintopc.cinova.ui.screens.home.v2.HomeHeroSkeleton
+import com.shintopc.cinova.ui.screens.home.v2.HomeLayoutSpec
+import com.shintopc.cinova.ui.screens.home.v2.HomeSectionHeader
+import com.shintopc.cinova.ui.screens.home.v2.HybridDiscoveryShelves
+import com.shintopc.cinova.ui.screens.home.v2.MalayalamHomeFeedCoordinator
+import com.shintopc.cinova.ui.screens.home.v2.RegionalReleaseItem
+import com.shintopc.cinova.ui.screens.home.v2.RegionalReleases
+import com.shintopc.cinova.ui.screens.home.v2.TvCinematicHero
 import com.shintopc.cinova.ui.screens.online.PosterCard
 import com.shintopc.cinova.ui.screens.online.PosterImage
 import com.shintopc.cinova.ui.theme.LocalMtPalette
@@ -315,21 +331,11 @@ fun HomeScreen(
         if (onResumeTrack != null && at > 0) onResumeTrack(t, queue, at) else onTrackClick(t, queue)
     }
 
-    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.shintopc.cinova.online.download.OnlineDownloads.ensureLoaded(context) } }
-    val downloadItems by com.shintopc.cinova.online.download.PrivateDownloads.visibleState()
-    val activeDownloads = remember(downloadItems) { com.shintopc.cinova.online.download.DownloadGroups.split(downloadItems).active.size }
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { OnlineBookmarks.ensureLoaded(context) } }
     val bookmarks by OnlineBookmarks.items.collectAsState()
-    val hub by com.shintopc.cinova.sources.SourceHub.state.collectAsState()
-    val mangaCount = remember(hub.generation) { com.shintopc.cinova.sources.SourceHub.mangaProviders().size }
-    val setup = rememberSetupStatus()
-    val setupCardHidden by SetupGuide.cardHidden.collectAsState()
-    val onboarding by SetupGuide.onboarding.collectAsState()
     remember { HomeLayout.load(context); true }
     val hidden by HomeLayout.hidden.collectAsState()
     val isOnline by com.shintopc.cinova.network.Connectivity.online.collectAsState()
-    val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
-    val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
     val allProfiles by com.shintopc.cinova.profiles.Profiles.profiles.collectAsState()
     val currentProfileId by com.shintopc.cinova.profiles.Profiles.currentFlow.collectAsState()
     val contentMode = remember(allProfiles, currentProfileId) {
@@ -349,101 +355,8 @@ fun HomeScreen(
     // ---- Online: extension home rows (shared cache with the Yumix tab) -----------------------
     val feed = rememberExtensionFeed()
     val channels = feed.ready
-    val arrivals = remember(channels) { newArrivals(channels) }
 
-    // ---- Most played: songs + videos (device, Yumix, YouTube) ---------------------------------
-    // R16: parsing the play-count file blocked the first Home composition (device stall, run 43671209244).
-    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlayCounts.ensureLoaded(context) } }
-    val videoPlays by PlayCounts.entries.collectAsState()
-    // NBUG-11 (ADR-023): the 18+ check depends on which extensions are loaded, so Most played is
-    // worked out again when they change (it ran once, before they had loaded, and let 18+ through).
-    val engine by com.shintopc.cinova.online.ExtensionManager.state.collectAsState()
-    // FREEZE-1: the 18+ map is worked out off the main thread; until it is known, unknown plays stay out.
-    var adultLoaded by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-    LaunchedEffect(engine.ready, engine.generation) {
-        if (engine.ready) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val loaded = com.shintopc.cinova.online.AdultContent.loadedAdultApis()
-            PlayCounts.learnAdult(context) { e -> com.shintopc.cinova.online.AdultContent.knownAdult(e.api, e.url, loaded) }
-            adultLoaded = loaded
-        }
-    }
-    val played = remember(mostPlayed, videoPlays, recentVideos, adultOn, adultPrivate, adultLoaded, contentMode) {
-        val byId = recentVideos.associateBy { it.id }
-        val songs = if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY) emptyList() else mostPlayed.take(12).map { Played.Song(it) }
-        val hide = !adultOn || adultPrivate
-        val loaded = adultLoaded
-        val videos = videoPlays.asSequence()
-            .filter { e ->
-                when (contentMode) {
-                    com.shintopc.cinova.profiles.Profiles.ContentMode.STRICT_BLOCK ->
-                        !(e.kind == PlayCounts.Kind.ONLINE && (com.shintopc.cinova.online.AdultContent.hidePlay(e.adult, e.api, e.url, loaded) || com.shintopc.cinova.online.AdultContent.hasAdultKeyword(e.title)))
-                    com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY ->
-                        e.kind == PlayCounts.Kind.ONLINE && (e.adult == true || com.shintopc.cinova.online.AdultContent.isAdultApi(e.api.orEmpty()) || com.shintopc.cinova.online.AdultContent.hasAdultKeyword(e.title))
-                    com.shintopc.cinova.profiles.Profiles.ContentMode.STANDARD ->
-                        !(e.kind == PlayCounts.Kind.ONLINE && hide && com.shintopc.cinova.online.AdultContent.hidePlay(e.adult, e.api, e.url, loaded))
-                }
-            }
-            .mapNotNull { e -> if (e.kind == PlayCounts.Kind.DEVICE) byId[e.id]?.let { Played.Video(e, it) } else Played.Video(e) }
-            .take(12).toList()
-        (songs + videos).sortedByDescending { it.count }.take(16)
-    }
-
-    // ---- Yumix random (endless, grouped by extension) / device fallback -----------------------
-    var shuffleSeed by rememberSaveable { mutableStateOf(HomeMemory.seed) }
-    // R15: the same page as before when coming back to Home (HomeMemory), a new one on Shuffle.
-    val random = remember(shuffleSeed) { HomeMemory.random(shuffleSeed) }
-    LaunchedEffect(random, channels.size) {
-        if (channels.isNotEmpty() && random.groups.size < 3) random.more(channels, feed.providers, count = 3)
-    }
-    var deviceShown by rememberSaveable(shuffleSeed) { mutableIntStateOf(6) }
-    val devicePool = remember(recentVideos, shuffleSeed) { recentVideos.distinctBy { it.id }.shuffled(java.util.Random(shuffleSeed)) }
-
-    var customizing by rememberSaveable { mutableStateOf(false) }
-
-    val features = remember(stats.audioCount, stats.videoCount, huesCount, yumixSources, activeDownloads, mangaCount, contentMode) {
-        listOfNotNull(
-            Feature("quick_card_hues", "Cinova", yumixTileLabel(huesCount, yumixSources), com.shintopc.cinova.ui.components.YumixLogo.Icon, "彩", SpaceHues.Kobai, onOpenHues),
-            Feature("quick_card_store", "Extensions", if (huesCount > 0) "$huesCount on" else "Get some", Icons.Default.Extension, "拡", SpaceHues.Yamabuki, onOpenHueStore),
-            Feature("quick_card_market", "Market", "Get extensions", Icons.Default.Storefront, "市", SpaceHues.Shu, onClick = { onOpenShortcut(HomeShortcut.MARKET) }),
-            if (contentMode != com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY) Feature("quick_card_live", "Live TV", "IPTV · links", Icons.Default.LiveTv, "生", SpaceHues.Sora, onOpenLive) else null,
-            Feature("quick_card_sources", "Sources", "All sources", Icons.Default.Hub, "源", SpaceHues.Ai, onOpenSources),
-            Feature("quick_card_downloads", "Downloads", if (activeDownloads > 0) "$activeDownloads active" else "Offline", Icons.Default.DownloadForOffline, "保", SpaceHues.Seiji, onOpenDownloads,
-                badge = activeDownloads.takeIf { it > 0 }?.toString()),
-        )
-    }
-    // Round 8: everything else worth one tap (settings people look for most, plus pages that
-    // used to be three taps deep), in two labelled groups behind "See more".
-    val moreGo = remember {
-        // OL-9 (owner): the newer pages (Telegram, Profiles, Your statistics, Airing soon, Reading,
-        // Inbox) one tap away from Home too.
-        val newer = com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.HOME_SPACES_MORE)
-        val stats = com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.PROFILE_STATS)
-        listOfNotNull(
-            if (newer) Feature("quick_card_profiles", "Profiles", "Who's watching", Icons.Default.AccountCircle, "人", SpaceHues.Kobai, onClick = { onOpenShortcut(HomeShortcut.PROFILES) }) else null,
-            if (newer && stats) Feature("quick_card_stats", "Your stats", "Streaks · totals", Icons.Default.Insights, "績", SpaceHues.Wakatake, onClick = { onOpenShortcut(HomeShortcut.STATS) }) else null,
-            if (newer) Feature("quick_card_upcoming", "Airing soon", "New episodes", Icons.Default.CalendarMonth, "暦", SpaceHues.Shu, onClick = { onOpenShortcut(HomeShortcut.UPCOMING) }) else null,
-            Feature("quick_card_search", "Search", "All sources", Icons.Default.Search, "探", SpaceHues.Sora, onClick = { onOpenShortcut(HomeShortcut.SEARCH) }),
-            Feature("quick_card_mylist", "My List", "Saved titles", Icons.Default.Bookmarks, "栞", SpaceHues.Kobai, onClick = { onOpenShortcut(HomeShortcut.MY_LIST) }),
-            Feature("quick_card_history", "History", "Keep watching", Icons.Default.History, "歴", SpaceHues.Fuji, onClick = { onOpenShortcut(HomeShortcut.HISTORY) }),
-            Feature("quick_card_websites", "Websites", "Saved sites", Icons.Default.Language, "網", SpaceHues.Ai, onClick = { onOpenShortcut(HomeShortcut.WEBSITES) }),
-            Feature("quick_card_health", "Source health", "What works now", Icons.Default.MonitorHeart, "診", SpaceHues.Wakatake, onClick = { onOpenShortcut(HomeShortcut.SOURCE_HEALTH) }),
-            Feature("quick_card_together", "Together", "Watch in sync", Icons.Default.Groups, "共", SpaceHues.Kobai, onClick = { onOpenShortcut(HomeShortcut.TOGETHER) }),
-        )
-    }
-    // On TV the rail already has Settings at the bottom: one Settings entry on the TV home, not two.
     val tvLayout = com.shintopc.cinova.ui.tv.LocalTvMode.current
-    val moreSettings = remember(tvLayout) {
-        listOfNotNull(
-            Feature("quick_card_theme", "Theme", "Colours · look", Icons.Default.Palette, "色", SpaceHues.Fuji, onClick = { onOpenShortcut(HomeShortcut.THEME) }),
-            Feature("quick_card_network", "Network & DNS", "Smart DNS · blocked sites", Icons.Default.Dns, "護", SpaceHues.Ai, onClick = { onOpenShortcut(HomeShortcut.NETWORK) }),
-            Feature("quick_card_tracking", "Tracking", "AniList · MAL", Icons.Default.TrackChanges, "記", SpaceHues.Shu, onClick = { onOpenShortcut(HomeShortcut.TRACKING) }),
-            Feature("quick_card_player", "Player", "PiP · captions", Icons.Default.PlayCircle, "奏", SpaceHues.Wakatake, onClick = { onOpenShortcut(HomeShortcut.PLAYER) }),
-            Feature("quick_card_navbar", "Nav bar", "Tabs · shortcuts", Icons.Default.SpaceDashboard, "道", SpaceHues.Yamabuki, onClick = { onOpenShortcut(HomeShortcut.NAV_BAR) }),
-            Feature("quick_card_privacy", "Privacy", "Lock · incognito", Icons.Default.Lock, "錠", SpaceHues.Seiji, onClick = { onOpenShortcut(HomeShortcut.PRIVACY) }),
-            Feature("quick_card_backup", "Backup", "Save · restore", Icons.Default.Backup, "蔵", SpaceHues.Ai, onClick = { onOpenShortcut(HomeShortcut.BACKUP) }),
-        )
-    }
-    var spacesExpanded by rememberSaveable { mutableStateOf(false) }
     val contextLine = when {
         freshSeries == 1 -> "${episodeCards.first { it.fresh }.bookmark.name} has a new episode waiting."
         freshSeries > 1 -> "$freshSeries series you follow have new episodes."
@@ -451,439 +364,462 @@ fun HomeScreen(
         else -> null
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().testTag("home_screen_root")) {
-        val wide = maxWidth >= 600.dp
-        val spaceColumns = if (wide) 6 else 4
-        val randomColumns = if (wide) 5 else 3
-        val listState = com.shintopc.cinova.ui.components.ScrollMemory.list("home")
-        // Endless Yumix random: grow it as the end of the page comes into view.
-        val nearEnd by remember { derivedStateOf { val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0; last >= listState.layoutInfo.totalItemsCount - 4 } }
-        LaunchedEffect(nearEnd, random.groups.size) {
-            if (nearEnd && "random" !in hidden && channels.isNotEmpty() && !random.finished) random.more(channels, feed.providers)
+    val currentProfile = remember(allProfiles, currentProfileId) {
+        allProfiles.firstOrNull { it.id == currentProfileId }
+    }
+    val currentProfileName = currentProfile?.name
+    val allowRegionalMovies = currentProfile?.allowMovies ?: true
+
+    var tmdbDiscovery by remember { mutableStateOf<List<HomeCatalogItem>>(emptyList()) }
+    var hybridShelves by remember { mutableStateOf(HybridDiscoveryShelves()) }
+    var regionalDiscovery by remember { mutableStateOf<List<RegionalReleaseItem>>(emptyList()) }
+    var discoveryLoading by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var refreshNonce by remember { mutableStateOf(0) }
+    val traktEnabled by com.shintopc.cinova.online.OnlineSettings.traktDiscoveryEnabled.collectAsState()
+
+    LaunchedEffect(contentMode, isOnline, allowRegionalMovies, currentProfileId, traktEnabled, refreshNonce) {
+        if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY || !isOnline || !allowRegionalMovies) {
+            tmdbDiscovery = emptyList()
+            hybridShelves = HybridDiscoveryShelves()
+            regionalDiscovery = emptyList()
+            discoveryLoading = false
+            isRefreshing = false
+            return@LaunchedEffect
         }
+        val force = refreshNonce > 0
+        discoveryLoading = true
+        val hybrid = MalayalamHomeFeedCoordinator.fetchHybridDiscovery(context, forceRefresh = force)
+        tmdbDiscovery = hybrid.regionalItems
+        hybridShelves = hybrid.shelves
+        regionalDiscovery = if (hybrid.regionalItems.isEmpty()) RegionalReleases.fetchDiscovery(context) else emptyList()
+        discoveryLoading = false
+        isRefreshing = false
+    }
+
+    val extensionCatalog = remember(channels, feed.providers) {
+        MalayalamHomeFeedCoordinator.fromExtensions(channels, feed.providers)
+    }
+    val regionalFallbackCatalog = remember(regionalDiscovery) {
+        MalayalamHomeFeedCoordinator.fromRegionalReleases(regionalDiscovery)
+    }
+    val malayalamFeed = remember(extensionCatalog, tmdbDiscovery, regionalFallbackCatalog) {
+        MalayalamHomeFeedCoordinator.composeFeed(
+            items = extensionCatalog + tmdbDiscovery + regionalFallbackCatalog,
+        )
+    }
+
+    var enrichedHeroes by remember(malayalamFeed.heroItems) { mutableStateOf(malayalamFeed.heroItems) }
+    LaunchedEffect(malayalamFeed.heroItems, isOnline) {
+        if (isOnline && malayalamFeed.heroItems.isNotEmpty()) {
+            enrichedHeroes = MalayalamHomeFeedCoordinator.enrichHeroMetadata(context, malayalamFeed.heroItems)
+        } else {
+            enrichedHeroes = malayalamFeed.heroItems
+        }
+    }
+
+    val adultOn by com.shintopc.cinova.online.OnlineSettings.adult.collectAsState()
+    val adultPrivate by com.shintopc.cinova.online.OnlineSettings.adultPrivate.collectAsState()
+    val onlineHistoryAll by com.shintopc.cinova.online.OnlineHistory.entries.collectAsState()
+    val continueWatchItems = remember(onlineHistoryAll, adultOn, adultPrivate) {
+        com.shintopc.cinova.online.OnlineHistory.forFeed(onlineHistoryAll, adultOn, adultPrivate)
+            .take(12)
+            .map { e ->
+                val item = e.toItem()
+                HomeContinueItem(
+                    id = e.key,
+                    title = e.name,
+                    subtitle = listOfNotNull(e.episodeLabel, e.api).joinToString(" · "),
+                    eyebrow = if (e.fraction >= 0.85f && e.episodeLabel != null) "Next Up" else "Resume",
+                    thumbnail = e.posterUrl,
+                    headers = e.posterHeaders,
+                    progress = e.fraction,
+                    onlineItem = item,
+                )
+            }
+    }
+
+    var tvFocusedHero by remember { mutableStateOf<HomeHeroItem?>(null) }
+
+    fun openCatalogItem(item: HomeCatalogItem) {
+        if (item.onlineItem != null) {
+            onOpenOnlineTitle(item.onlineItem)
+        } else {
+            com.shintopc.cinova.ui.screens.online.OnlineSearchPending.query = item.title
+            onOpenSearch()
+        }
+    }
+
+    fun openHeroItem(hero: HomeHeroItem) {
+        if (hero.onlineItem != null) {
+            onOpenOnlineTitle(hero.onlineItem)
+        } else {
+            com.shintopc.cinova.ui.screens.online.OnlineSearchPending.query = hero.title
+            onOpenSearch()
+        }
+    }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).testTag("home_screen_root")) {
+        val spec = remember(maxWidth, maxHeight, tvLayout) {
+            HomeLayoutSpec.from(maxWidth = maxWidth, maxHeight = maxHeight, isTv = tvLayout)
+        }
+        val listState = com.shintopc.cinova.ui.components.ScrollMemory.list("home")
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                isRefreshing = true
+                com.shintopc.cinova.web.TmdbDiscoveryService.clearCache()
+                com.shintopc.cinova.web.TraktDiscoveryService.clearCache()
+                refreshNonce++
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().testTag("home_list"),
-            contentPadding = PaddingValues(start = Gutter, end = Gutter, top = 2.dp, bottom = 170.dp),
+            modifier = Modifier.fillMaxSize().background(Color.Black).testTag("home_list"),
+            contentPadding = PaddingValues(top = if (tvLayout) 12.dp else 0.dp, bottom = spec.bottomContentPadding),
         ) {
-            item(key = "developer_banner", contentType = "developer_banner") {
-                DeveloperMarqueeBanner(Modifier.padding(top = 4.dp, bottom = 10.dp))
-            }
-
-            contextLine?.let { line -> item(key = "context", contentType = "context") { ContextLine(line) } }
-
-            // ---- Setup progress (until everything is ready or the card is dismissed) -----------
-            if (!setup.complete && !setupCardHidden) item(key = "setup", contentType = "setup") {
-                SetupCard(
-                    setup.count, setup.total, onOpen = { SetupGuide.show(checklist = true) }, onHide = { SetupGuide.hideCard(context) },
-                    onExplore = if (onboarding != SetupGuide.Onboarding.EXPLORED) ({ com.shintopc.cinova.ui.screens.extras.ExploreTour.start() }) else null,
+            val heroOverlay: @Composable () -> Unit = {
+                HeroOverlayHeader(
+                    onOpenSearch = onOpenSearch,
+                    onOpenProfiles = { onOpenShortcut(HomeShortcut.PROFILES) },
+                    onOpenSettings = onNavigateToSettings,
+                    profileName = currentProfileName ?: "Me",
+                    isWide = spec.isWide,
                 )
             }
 
-            // ---- 空間 Spaces: every feature in one grid ---------------------------------------------
-            if ("spaces" !in hidden) {
-                // One item for the whole grid, so the tour's spotlight frames every tile (not just row 1).
-                item(key = "spaces_grid", contentType = "spaces_grid") {
-                    Column(Modifier.fillMaxWidth().tourTarget("home_spaces_grid")) {
-                        features.chunked(spaceColumns).forEach { row ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).spacesRowFocus().testTag("home_spaces"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { f -> FeatureTile(f, Modifier.weight(1f)) }
-                                repeat(spaceColumns - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
-                // Round 9: the extra groups live in ONE item that grows with expandVertically, so
-                // the rows below glide down/up with it instead of items popping in one by one.
-                item(key = "spaces_more_block", contentType = "spaces_more_block") {
-                    val reducedMore = com.shintopc.cinova.ui.components.reducedMotion()
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = spacesExpanded,
-                        enter = if (reducedMore) androidx.compose.animation.fadeIn(androidx.compose.animation.core.snap()) else
-                            androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 260f), expandFrom = Alignment.Top) +
-                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 60)),
-                        exit = if (reducedMore) androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap()) else
-                            androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 320f), shrinkTowards = Alignment.Top) +
-                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)),
-                        label = "spacesMore",
-                    ) {
-                        Column(Modifier.fillMaxWidth().testTag("home_spaces_more_block")) {
-                            listOf("go" to ("移" to "Go to"), "settings" to ("設" to "Quick settings")).forEach { (gk, label) ->
-                                val list = if (gk == "go") moreGo else moreSettings
-                                SpacesGroupLabel(label.first, label.second)
-                                list.chunked(spaceColumns).forEach { row ->
-                                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).spacesRowFocus().testTag("home_spaces_more_row"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        row.forEach { f -> FeatureTile(f, Modifier.weight(1f)) }
-                                        repeat(spaceColumns - row.size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                item(key = "spaces_more", contentType = "spaces_more") {
-                    SpacesMoreButton(
-                        expanded = spacesExpanded,
-                        count = moreGo.size + moreSettings.size,
-                        preview = moreSettings.take(4),
-                        onClick = {
-                            val opening = !spacesExpanded
-                            spacesExpanded = opening
-                            // Tutor: the user did what the tour asked (open See more) — let the grid
-                            // unfold, then move on by itself, like a teacher who saw you get it.
-                            if (opening) scope.launch {
-                                kotlinx.coroutines.delay(650)
-                                com.shintopc.cinova.ui.screens.extras.ExploreTour.advanceIfAt("spaces_more")
-                            }
-                        },
-                    )
-                }
-            }
-
-            // ---- つづき Continue -----------------------------------------------------------------
-            item(key = "continue_header", contentType = "header") {
-                YuSection("つづき", "Continue", "Jump back in")
-            }
-            item(key = "continue_row", contentType = "continue") {
-                ContinueCard(
-                    modifier = Modifier.fillMaxWidth(), tag = "home_continue_video",
-                    eyebrow = "Video · last watched",
-                    title = resumeVideo?.title ?: "Nothing yet",
-                    subtitle = resumeVideo?.subtitle ?: "Watch a video to see it here",
-                    progress = { resumeVideo?.progress ?: 0f },
-                    onClick = resumeVideo?.onClick ?: onNavigateToVideos,
-                    kanji = "映",
-                    playIcon = if (resumeVideo == null) Icons.Default.VideoLibrary else Icons.Default.PlayArrow,
-                    playLabel = if (resumeVideo == null) "Open videos" else "Resume",
-                    playTag = "home_continue_video_play", onPlay = resumeVideo?.onClick ?: onNavigateToVideos,
-                ) {
-                    val v = resumeVideo
-                    when {
-                        v?.thumbnail == null -> EmptyArt(Icons.Default.Videocam)
-                        v.thumbnailHeaders.isNotEmpty() && v.thumbnail is String -> PosterImage(v.thumbnail, v.thumbnailHeaders, Modifier.fillMaxSize())
-                        else -> { EmptyArt(Icons.Default.Videocam); AsyncImage(model = v.thumbnail, contentDescription = v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    }
-                }
-            }
-
-            // ---- 新着 New episodes -----------------------------------------------------------------
-            if ("episodes" !in hidden) {
-                val latest = episodeCards.isEmpty() && arrivals.isNotEmpty()
-                item(key = "episodes_header", contentType = "header") {
-                    YuSection(
-                        "新着", if (latest) "Latest from your extensions" else "New episodes",
-                        when {
-                            freshSeries > 0 -> "New episodes are out"
-                            episodeCards.isNotEmpty() -> "Up next on your list"
-                            latest -> "Just released"
-                            else -> "New episodes"
-                        },
-                        action = if (episodeCards.isNotEmpty() || latest) "See all" else null, onAction = onOpenHues,
-                    )
-                }
-                item(key = "episodes", contentType = "episodes") {
-                    when {
-                        episodeCards.isNotEmpty() -> EpisodeCarousel(episodeCards) { onOpenOnlineTitle(it.bookmark.toItem()) }
-                        latest -> Column {
-                            val picks = arrivals.take(24)
-                            val slides = remember(picks) {
-                                picks.map { HeroSlide(it.key, it.name, it.posterUrl, it.posterHeaders, "Latest", fresh = false, line = it.type, meta = it.api, cta = "Open") }
-                            }
-                            HeroCarousel(slides, tag = "home_next_episodes") { i -> onOpenOnlineTitle(picks[i]) }
-                            Text(
-                                "Follow a series with reminders on and its new episodes show here first.",
-                                style = MaterialTheme.typography.bodySmall, color = p.textTertiary,
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp),
-                            )
-                        }
-                        feed.loading && huesCount > 0 -> SkeletonBlock(null, 184.dp, shape = RoundedCornerShape(24.dp))
-                        else -> EpisodesEmpty(hasSources = huesCount > 0, onFind = onOpenHues, onAddSources = onOpenHueStore)
-                    }
-                }
-            }
-
-            // ---- 新作 New arrivals (from extensions) -------------------------------------------------
-            if ("new" !in hidden && arrivals.isNotEmpty()) {
-                item(key = "new_header", contentType = "header") {
-                    YuSection("新作", "New arrivals", "Fresh from your extensions", action = "See all", onAction = onOpenHues)
-                }
-                item(key = "new_row", contentType = "row") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_new_arrivals")) {
-                        items(arrivals, key = { "na_" + it.key }) { item -> com.shintopc.cinova.ui.feed.FeedSlot("new_row") { PosterCard(item, onClick = { onOpenOnlineTitle(item) }, width = 108.dp, showSource = true) } }
-                    }
-                }
-            } else if ("new" !in hidden && channels.isEmpty() && !feed.loading && recentVideos.isNotEmpty()) {
-                // No extensions yet: the newest videos on this phone stand in.
-                val local = recentVideos.sortedByDescending { it.dateAdded }.take(12)
-                item(key = "new_header", contentType = "header") { YuSection("新作", "New arrivals", "Newest on this phone") }
-                item(key = "new_row", contentType = "row") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_new_arrivals")) {
-                        items(local, key = { "nv_${it.id}" }) { a ->
-                            SquareCard(a.title, a.folderName, "home_small_video_${a.id}", video = true, onClick = { onVideoClick(a, local) }) {
-                                TrackArtwork(artUri = null, key = a.id, size = 400.dp, cornerRadius = 0.dp, icon = Icons.Default.Movie, modifier = Modifier.fillMaxSize())
-                                AsyncImage(model = com.shintopc.cinova.ui.image.VideoThumb(a.uri), contentDescription = a.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ---- 人気 Most played --------------------------------------------------------------------
-            val playedVideos = played.filterIsInstance<Played.Video>()
-            if ("most" !in hidden && playedVideos.isNotEmpty()) {
-                item(key = "most_header", contentType = "header") {
-                    YuSection("人気", "Most played", "Your top videos", action = "See all", onAction = onNavigateToLibrary)
-                }
-                item(key = "most_row", contentType = "row") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_most_played")) {
-                        items(playedVideos, key = { "most_" + it.key }) { item ->
-                            val e = item.entry
-                            SquareCard(
-                                e.title,
-                                plays(e.count, e.subtitle),
-                                "home_most_${e.key}",
-                                video = true,
-                                onClick = {
-                                    when (e.kind) {
-                                        PlayCounts.Kind.DEVICE -> item.device?.let { onVideoClick(it, listOf(it)) }
-                                        PlayCounts.Kind.ONLINE -> {
-                                            val api = e.api
-                                            val url = e.url
-                                            if (api != null && url != null) onOpenOnlineTitle(OnlineItem(e.title, url, api, e.thumbnail, e.headers))
-                                        }
-                                        PlayCounts.Kind.YOUTUBE -> YtItem(e.id, "https://www.youtube.com/watch?v=${e.id}", e.title, e.subtitle, thumbnail = e.thumbnail).let { onPlayYouTube(it, listOf(it)) }
-                                    }
-                                },
-                                onRemove = { PlayCounts.remove(context, e.kind, e.id) },
-                            ) {
-                                // Painted art underneath, so a missing or slow thumbnail never leaves a blank tile.
-                                TrackArtwork(artUri = null, key = e.key, size = 400.dp, cornerRadius = 0.dp, icon = Icons.Default.Movie, modifier = Modifier.fillMaxSize())
-                                when (e.kind) {
-                                    PlayCounts.Kind.DEVICE -> AsyncImage(model = com.shintopc.cinova.ui.image.VideoThumb(e.thumbnail.orEmpty()), contentDescription = e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    PlayCounts.Kind.ONLINE -> PosterImage(e.thumbnail, e.headers, Modifier.fillMaxSize())
-                                    PlayCounts.Kind.YOUTUBE -> AsyncImage(model = e.thumbnail, contentDescription = e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ---- 乱 Yumix random: endless, grouped by extension ----------------------------------------
-            if ("random" !in hidden && channels.isNotEmpty()) {
-                item(key = "random_header", contentType = "header") {
-                    YuSection(
-                        "乱", "Cinova random", "Endless picks, by extension",
-                        modifier = Modifier.testTag("home_feed"),
-                        trailing = {
-                            GlassPill("Shuffle", onClick = { shuffleSeed = System.nanoTime(); HomeMemory.seed = shuffleSeed }, leading = Icons.Default.Shuffle, tag = "home_feed_shuffle", clickLabel = "Shuffle")
-                        },
-                    )
-                }
-                random.groups.forEach { g ->
-                    item(key = "rg_h_${shuffleSeed}_${g.key}", contentType = "random_group_header") {
-                        RandomGroupHeader(g.api, onSeeAll = g.row?.let { r -> { onOpenRow(r) } })
-                    }
-                    g.items.chunked(randomColumns).forEachIndexed { i, rowItems ->
-                        item(key = "rg_${shuffleSeed}_${g.key}_$i", contentType = "random_row") {
-                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                rowItems.forEach { item -> com.shintopc.cinova.ui.feed.FeedSlot("rg_${g.key}_$i") { PosterCard(item, onClick = { onOpenOnlineTitle(item) }, modifier = Modifier.weight(1f)) } }
-                                repeat(randomColumns - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
-                item(key = "random_more", contentType = "more") {
-                    when {
-                        random.loadingMore -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            repeat(randomColumns) { SkeletonBlock(null, 150.dp, Modifier.weight(1f), RoundedCornerShape(14.dp)) }
-                        }
-                        random.finished -> EndNote("That's everything your extensions have for now. Shuffle for a new mix.")
-                        else -> MoreButton("Load more") { scope.launch { random.more(channels, feed.providers) } }
-                    }
-                }
-            }
-
-            if (channels.isEmpty()) item(key = "empty_device") {
-                Box(Modifier.padding(top = 24.dp)) {
-                    if (contentMode == com.shintopc.cinova.profiles.Profiles.ContentMode.NSFW_ONLY) {
-                        EmptyMediaView(
-                            title = "No 18+ sources yet",
-                            subtitle = "Install 18+ extensions from Market to browse and watch here.",
-                            buttonText = "Open Market",
-                            onButtonClick = { onOpenShortcut(HomeShortcut.MARKET) },
+            // ---- A. Full-Bleed Cinematic Hero (Malayalam-first + Compact Overlay Header) ---------
+            if ("hero" !in hidden && enrichedHeroes.isNotEmpty()) {
+                item(key = "home_hero", contentType = "hero") {
+                    if (tvLayout) {
+                        TvCinematicHero(
+                            focusedItem = tvFocusedHero ?: enrichedHeroes.firstOrNull(),
+                            spec = spec,
+                            onPlay = { openHeroItem(it) },
+                            onDetails = { openHeroItem(it) },
+                            modifier = Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = 12.dp),
                         )
                     } else {
-                        EmptyMediaView(
-                            title = "No streaming sources yet",
-                            subtitle = "Add CloudStream, Stremio, or Nuvio repositories from Settings → Add Source, or watch YouTube & Live TV.",
-                            buttonText = "Add Source",
-                            onButtonClick = onOpenHueStore
+                        HomeHeroSection(
+                            items = enrichedHeroes,
+                            spec = spec,
+                            onPlay = { openHeroItem(it) },
+                            onDetails = { openHeroItem(it) },
+                            fullBleed = true,
+                            scrollOffsetPx = {
+                                if (listState.firstVisibleItemIndex == 0) {
+                                    listState.firstVisibleItemScrollOffset.toFloat()
+                                } else {
+                                    0f
+                                }
+                            },
+                            topOverlay = heroOverlay,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                            tag = "home_hero_carousel",
+                        )
+                    }
+                }
+            } else if (!tvLayout) {
+                item(key = "home_hero_fallback", contentType = "hero_skeleton") {
+                    Box(Modifier.fillMaxWidth()) {
+                        if (discoveryLoading || feed.loading) {
+                            HomeHeroSkeleton(spec = spec, modifier = Modifier.padding(bottom = 12.dp))
+                        } else {
+                            Spacer(Modifier.height(92.dp))
+                        }
+                        heroOverlay()
+                    }
+                }
+            }
+
+            item(key = "home_developer_credit", contentType = "developer_credit") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spec.horizontalGutter)
+                        .padding(top = 2.dp, bottom = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    com.shintopc.cinova.ui.screens.home.v2.DevelopedByShintoPc(
+                        fontSize = when {
+                            tvLayout -> 16.sp
+                            spec.isWide -> 14.sp
+                            else -> 13.sp
+                        },
+                        logoHeight = when {
+                            tvLayout -> 96.dp
+                            spec.isWide -> 84.dp
+                            else -> 72.dp
+                        },
+                        spacing = if (tvLayout) 14.dp else 10.dp,
+                        textColor = p.textSecondary,
+                    )
+                }
+            }
+
+            contextLine?.let { line ->
+                item(key = "context", contentType = "context") {
+                    Box(Modifier.padding(horizontal = spec.horizontalGutter)) { ContextLine(line) }
+                }
+            }
+
+            // ---- 1. Continue Watching ------------------------------------------------------------
+            if ("continue" !in hidden && (continueWatchItems.isNotEmpty() || resumeVideo != null || continueTrack != null)) {
+                item(key = "continue_watching", contentType = "continue") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "続き", overline = "RESUME", title = "Continue Watching", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeContinueWatchingSection(
+                            spec = spec,
+                            resumeVideo = resumeVideo,
+                            onOpenVideosFallback = onNavigateToVideos,
+                            continueTrack = continueTrack,
+                            isPlaying = isPlaying,
+                            audioProgress = {
+                                if (durationMs > 0L) (positionMs().toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                            },
+                            onResumeTrack = resumeTrack,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onOpenNowPlaying = onOpenNowPlaying,
+                            onOpenMusicFallback = onNavigateToMusic,
+                            continueItems = continueWatchItems,
+                            onContinueItemClick = { item -> item.onlineItem?.let(onOpenOnlineTitle) },
                         )
                     }
                 }
             }
+
+            // ---- 2. Malayalam Movies -------------------------------------------------------------
+            if ("ml_movies" !in hidden && malayalamFeed.malayalamMovies.isNotEmpty()) {
+                item(key = "ml_movies_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "映画", overline = "PRIMARY", title = "Malayalam Movies", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.malayalamMovies,
+                            spec = spec,
+                            onItemClick = ::openCatalogItem,
+                            onFocusItem = { item ->
+                                tvFocusedHero = malayalamFeed.heroItems.firstOrNull { it.id == item.id }
+                                    ?: HomeHeroItem(
+                                        id = item.id,
+                                        title = item.title,
+                                        badge = "Malayalam · Movie",
+                                        subtitle = listOfNotNull(item.year, item.sourceName).joinToString(" · ").ifBlank { null },
+                                        description = item.overview,
+                                        backdropUrl = item.backdropUrl ?: item.posterUrl,
+                                        posterUrl = item.posterUrl,
+                                        headers = item.headers,
+                                        rating = item.rating,
+                                        sourceName = item.sourceName,
+                                        onlineItem = item.onlineItem,
+                                    )
+                            },
+                            testTag = "shelf_malayalam_movies",
+                        )
+                    }
+                }
+            }
+
+            // ---- D. Malayalam Series -------------------------------------------------------------
+            if ("ml_series" !in hidden && malayalamFeed.malayalamSeries.isNotEmpty()) {
+                item(key = "ml_series_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "連続", overline = "SHOWS", title = "Malayalam Series", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.malayalamSeries,
+                            spec = spec,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_malayalam_series",
+                        )
+                    }
+                }
+            }
+
+            // ---- E. Latest Malayalam Movies ------------------------------------------------------
+            if ("ml_latest" !in hidden && malayalamFeed.latestMalayalamMovies.isNotEmpty()) {
+                item(key = "ml_latest_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "新作", overline = "NEW RELEASES", title = "Latest Malayalam Movies", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.latestMalayalamMovies,
+                            spec = spec,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_latest_malayalam_movies",
+                        )
+                    }
+                }
+            }
+
+            // ---- F. Popular Malayalam Movies -----------------------------------------------------
+            if ("ml_popular" !in hidden && malayalamFeed.popularMalayalamMovies.isNotEmpty()) {
+                item(key = "ml_popular_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "人気", overline = "TRENDING", title = "Popular Malayalam Movies", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.popularMalayalamMovies,
+                            spec = spec,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_popular_malayalam_movies",
+                        )
+                    }
+                }
+            }
+
+            // ---- F2. Latest Malayalam Series -----------------------------------------------------
+            if ("ml_series_latest" !in hidden && malayalamFeed.latestMalayalamSeries.isNotEmpty()) {
+                item(key = "ml_series_latest_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "新番", overline = "NEW SERIES", title = "Latest Malayalam Series", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.latestMalayalamSeries,
+                            spec = spec,
+                            profile = CarouselProfile.COMPACT,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_latest_malayalam_series",
+                        )
+                    }
+                }
+            }
+
+            // ---- G. Tamil Movies -----------------------------------------------------------------
+            if ("ta_movies" !in hidden && malayalamFeed.tamilMovies.isNotEmpty()) {
+                item(key = "ta_movies_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "南印", overline = "REGIONAL", title = "Tamil Movies", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.tamilMovies,
+                            spec = spec,
+                            profile = CarouselProfile.COMPACT,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_tamil_movies",
+                        )
+                    }
+                }
+            }
+
+            // ---- H. Hindi Movies -----------------------------------------------------------------
+            if ("hi_movies" !in hidden && malayalamFeed.hindiMovies.isNotEmpty()) {
+                item(key = "hi_movies_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "印語", overline = "REGIONAL", title = "Hindi Movies", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.hindiMovies,
+                            spec = spec,
+                            profile = CarouselProfile.COMPACT,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_hindi_movies",
+                        )
+                    }
+                }
+            }
+
+            // ---- I. Tamil Series -----------------------------------------------------------------
+            if ("ta_series" !in hidden && malayalamFeed.tamilSeries.isNotEmpty()) {
+                item(key = "ta_series_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "連続", overline = "SHOWS", title = "Tamil Series", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.tamilSeries,
+                            spec = spec,
+                            profile = CarouselProfile.COMPACT,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_tamil_series",
+                        )
+                    }
+                }
+            }
+
+            // ---- J. Hindi Series -----------------------------------------------------------------
+            if ("hi_series" !in hidden && malayalamFeed.hindiSeries.isNotEmpty()) {
+                item(key = "hi_series_sec", contentType = "shelf") {
+                    Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                        HomeSectionHeader(kana = "連続", overline = "SHOWS", title = "Hindi Series", topSpacing = 4.dp)
+                        Spacer(Modifier.height(8.dp))
+                        HomeCatalogShelf(
+                            items = malayalamFeed.hindiSeries,
+                            spec = spec,
+                            profile = CarouselProfile.COMPACT,
+                            onItemClick = ::openCatalogItem,
+                            testTag = "shelf_hindi_series",
+                        )
+                    }
+                }
+            }
+
+            // ---- K. Hybrid TMDB + Trakt Discovery Shelves ----------------------------------------
+            val extraDiscoveryShelves = listOf(
+                Triple("trending_movies", "TRENDING" to "Trending Movies", hybridShelves.trendingMovies),
+                Triple("trending_series", "TRENDING" to "Trending TV Series", hybridShelves.trendingSeries),
+                Triple("latest_english", "NEW RELEASES" to "Latest English Movies", hybridShelves.latestEnglishMovies),
+                Triple("upcoming_movies", "COMING SOON" to "Upcoming Movies", hybridShelves.upcomingMovies),
+                Triple("popular_movies", "POPULAR" to "Popular Movies", hybridShelves.popularMovies),
+                Triple("anticipated_movies", "ANTICIPATED" to "Anticipated Movies", hybridShelves.anticipatedMovies),
+                Triple("popular_series", "POPULAR" to "Popular TV Series", hybridShelves.popularSeries),
+            )
+            extraDiscoveryShelves.forEach { (key, headerPair, shelfItems) ->
+                if (key !in hidden && shelfItems.isNotEmpty()) {
+                    item(key = "hybrid_${key}_sec", contentType = "shelf") {
+                        Column(Modifier.padding(horizontal = spec.horizontalGutter).padding(bottom = spec.sectionGap)) {
+                            HomeSectionHeader(
+                                kana = "発見",
+                                overline = headerPair.first,
+                                title = headerPair.second,
+                                topSpacing = 4.dp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            HomeCatalogShelf(
+                                items = shelfItems,
+                                spec = spec,
+                                profile = if (key == "latest_english") CarouselProfile.COMPACT else CarouselProfile.STANDARD,
+                                onItemClick = ::openCatalogItem,
+                                testTag = "shelf_$key",
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (malayalamFeed.isEmpty && !discoveryLoading && !feed.loading) {
+                item(key = "home_empty", contentType = "empty") {
+                    Box(Modifier.padding(horizontal = spec.horizontalGutter)) {
+                        EmptyMediaView(
+                            title = if (!isOnline) "You're offline" else "No Malayalam, Tamil, or Hindi titles loaded yet",
+                            subtitle = if (!isOnline) {
+                                "Local music and downloaded videos remain available in Library."
+                            } else {
+                                "Use Search to discover any title, or add sources in Settings."
+                            },
+                            buttonText = if (isOnline) "Search" else "Open Library",
+                            onButtonClick = if (isOnline) onOpenSearch else onNavigateToLibrary,
+                        )
+                    }
+                }
+            }
+
             item(key = "end") {
-                Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    GlassPill("Customize home", onClick = { customizing = true }, leading = Icons.Default.Tune, tag = "home_customize")
+                Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "CINOVA · You're all caught up.", style = MaterialTheme.typography.bodySmall, color = p.textTertiary,
-                        modifier = Modifier.padding(top = 12.dp).testTag("home_end"),
+                        "CINOVA · Malayalam-first discovery", style = MaterialTheme.typography.bodySmall, color = p.textTertiary,
+                        modifier = Modifier.padding(top = 4.dp).testTag("home_end"),
                     )
                 }
             }
         }
-    }
-
-    if (customizing) {
-        ModalBottomSheet(onDismissRequest = { customizing = false }, containerColor = p.surfaceContainerHigh, dragHandle = com.shintopc.cinova.ui.components.sheetDragHandle()) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp).testTag("home_customize_sheet")) {
-                Text("Customize home", style = SectionTitleStyle, color = p.textPrimary)
-                Text("Turn sections on or off. Continue always stays at the top.", style = MaterialTheme.typography.bodySmall, color = p.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-                HomeLayout.sections.forEach { (key, label) ->
-                    val on = key !in hidden
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Switch) { HomeLayout.toggle(context, key) }.testTag("home_customize_$key").padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(label, style = MaterialTheme.typography.bodyLarge, color = p.textPrimary, modifier = Modifier.weight(1f))
-                        Switch(checked = on, onCheckedChange = { HomeLayout.toggle(context, key) }, colors = com.shintopc.cinova.ui.theme.yumeSwitchColors())
-                    }
-                }
-            }
         }
     }
 }
 
-private fun plays(n: Int, who: String): String = when {
-    n <= 0 -> who
-    who.isBlank() -> if (n == 1) "1 play" else "$n plays"
-    else -> (if (n == 1) "1 play" else "$n plays") + " · " + who
-}
-
-// ---- Setup card (one compact row) -------------------------------------------------------------
-
-@Composable
-private fun SetupCard(done: Int, total: Int, onOpen: () -> Unit, onHide: () -> Unit, onExplore: (() -> Unit)? = null) {
-    val p = LocalMtPalette.current
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape)
-            .background(p.accent.copy(alpha = if (p.isDark) 0.12f else 0.09f))
-            .border(1.dp, p.accent.copy(alpha = 0.28f), shape)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .testTag("home_setup_card")
-            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val accent = p.accent
-        val track = p.textPrimary.copy(alpha = 0.12f)
-        Box(Modifier.size(36.dp).drawBehind {
-            val w = 4.dp.toPx()
-            drawArc(track, 0f, 360f, false, style = Stroke(w))
-            drawArc(accent, -90f, 360f * (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f), false, style = Stroke(w, cap = StrokeCap.Round))
-        }, contentAlignment = Alignment.Center) {
-            Text("$done", color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Finish setting up", style = MaterialTheme.typography.titleSmall, color = p.textPrimary)
-            Text("$done of $total ready · sources, DNS, alerts", style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (onExplore != null) {
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(p.accent.copy(alpha = 0.16f))
-                    .clickable(role = Role.Button, onClickLabel = "Take the 1-minute tour", onClick = onExplore).testTag("home_setup_explore")
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Default.Explore, null, tint = p.accent, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Tour", color = p.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-        }
-        Box(
-            Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Hide setup card", onClick = onHide).testTag("home_setup_hide"),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.Close, "Hide", tint = p.textTertiary, modifier = Modifier.size(18.dp)) }
-    }
-}
-
-// ---- Continue cards (the v1.5 two-up layout, tightened) ---------------------------------------
-
-@Composable
-private fun ContinueCard(
-    modifier: Modifier,
-    tag: String,
-    eyebrow: String,
-    title: String,
-    subtitle: String,
-    progress: () -> Float,
-    onClick: () -> Unit,
-    kanji: String,
-    playIcon: ImageVector,
-    playLabel: String,
-    playTag: String,
-    onPlay: () -> Unit,
-    art: @Composable BoxScope.() -> Unit,
-) {
-    val p = LocalMtPalette.current
-    val shape = RoundedCornerShape(20.dp)
-    val track = p.textPrimary.copy(alpha = 0.10f)
-    val accent = p.accent
-    Column(
-        modifier.clip(shape).background(tileFill()).border(1.dp, p.textPrimary.copy(alpha = 0.06f), shape)
-            .clickable(onClick = onClick).a11yLabel(eyebrow, title, subtitle).testTag(tag).padding(10.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.25f).clip(RoundedCornerShape(14.dp)).background(p.textPrimary.copy(alpha = 0.05f))) {
-            art()
-            KanjiMark(kanji, Modifier.align(Alignment.BottomStart).padding(start = 6.dp), size = 44.sp, alpha = 0.10f)
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).minimumInteractiveComponentSize().size(42.dp).clip(CircleShape).background(p.accent)
-                    .clickable(role = Role.Button, onClick = onPlay).semantics { contentDescription = playLabel }.testTag(playTag),
-                contentAlignment = Alignment.Center,
-            ) { Icon(playIcon, null, tint = p.onAccent, modifier = Modifier.size(22.dp)) }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(eyebrow.uppercase(), color = p.textTertiary, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(2.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(3.dp).drawBehind {
-            val r = CornerRadius(size.height / 2)
-            drawRoundRect(track, cornerRadius = r)
-            val v = progress().coerceIn(0f, 1f)
-            if (v > 0f) drawRoundRect(accent, size = Size(size.width * v, size.height), cornerRadius = r)
-        })
-    }
-}
-
-@Composable
-private fun EmptyArt(icon: ImageVector) {
-    val p = LocalMtPalette.current
-    Box(Modifier.fillMaxSize().background(p.textPrimary.copy(alpha = 0.04f)), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = p.textTertiary, modifier = Modifier.size(28.dp))
-    }
-}
-
-// ---- Spaces ---------------------------------------------------------------------------------
-
-/**
- * A space as a seal (印): a squircle in the space's own Japanese colour with the icon in
- * white, its kanji faintly stamped behind, and the name underneath. No card around it, so
- * the grid breathes; a press sinks the seal a little.
- */
-/**
- * TV-3 (NBUG-2b): a Spaces row that is not full (on TV the second row is Sources, Downloads and empty
- * space) let D-pad Right jump to the row above (Downloads → YT Music, run 43949571344), so a remote user
- * moving right and pressing Center opened YouTube Music. Right at the end of a row now stays put, as in
- * Leanback rows; Left still leaves the row (to the TV rail), Up and Down still change rows.
- */
-private fun Modifier.spacesRowFocus(): Modifier = this
-    .focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) cancelFocusChange() } }
-    .focusGroup()
+enum class HomeShortcut { PROFILES, STATS, UPCOMING, SEARCH, MY_LIST, HISTORY, MARKET, WEBSITES, SOURCE_HEALTH, TOGETHER, THEME, DNS, NETWORK, TRACKING, PLAYER, NAV_BAR, PRIVACY, BACKUP, SETTINGS }
 
 @Composable
 fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
@@ -1008,353 +944,6 @@ fun DeveloperMarqueeBanner(modifier: Modifier = Modifier) {
                     alpha = if (reduced) 0.7f else chevronAlphaState.value
                 },
         )
-    }
-}
-
-@Composable
-private fun FeatureTile(f: Feature, modifier: Modifier) {
-    val p = LocalMtPalette.current
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val reduced = com.shintopc.cinova.ui.components.reducedMotion()
-    val scaleState = androidx.compose.animation.core.animateFloatAsState(
-        if (pressed && !reduced) 0.92f else 1f,
-        androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "seal",
-    )
-    val seal = remember { RoundedCornerShape(20.dp) }
-    val tileGradient = remember(f.hue) {
-        Brush.linearGradient(listOf(lerp(f.hue, Color.White, 0.18f), f.hue, lerp(f.hue, Color.Black, 0.28f)))
-    }
-    val highlightGradient = remember {
-        Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.45f to Color.Transparent)
-    }
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = "Open ${f.title}", onClick = f.onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "${f.title}, ${f.status}" }
-            .padding(vertical = 4.dp)
-            .testTag(f.tag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier
-                .size(58.dp)
-                .graphicsLayer {
-                    val s = scaleState.value
-                    scaleX = s
-                    scaleY = s
-                }
-                .clip(seal)
-                .background(tileGradient)
-                .border(1.dp, f.hue.copy(alpha = 0.35f), seal),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                f.kanji, color = Color.White.copy(alpha = 0.20f), fontSize = 34.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 8.dp).clearAndSetSemantics { },
-            )
-            Box(Modifier.matchParentSize().background(highlightGradient))
-            Icon(f.icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
-            f.badge?.let {
-                Text(
-                    it, color = f.hue, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 5.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(f.title, color = p.textPrimary, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(f.status, color = p.textTertiary, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-    }
-}
-
-/** Round 8: the extra Spaces shortcuts (mapped to pages / Settings categories by the host). */
-enum class HomeShortcut { PROFILES, STATS, UPCOMING, SEARCH, MY_LIST, HISTORY, MARKET, WEBSITES, SOURCE_HEALTH, TOGETHER, THEME, DNS, NETWORK, TRACKING, PLAYER, NAV_BAR, PRIVACY, BACKUP, SETTINGS }
-
-@Composable
-private fun SpacesGroupLabel(kanji: String, title: String, modifier: Modifier = Modifier) {
-    val p = LocalMtPalette.current
-    Row(modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(kanji, color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.clearAndSetSemantics { })
-        Spacer(Modifier.width(8.dp))
-        Text(title.uppercase(), color = p.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.semantics { heading() })
-    }
-}
-
-/**
- * "See more / See less" for Spaces: a full-width quiet pill (48 dp+ touch target) that previews
- * what's inside (a few of the hidden glyphs) and says how many shortcuts it holds. The chevron
- * turns on toggle.
- */
-@Composable
-private fun SpacesMoreButton(expanded: Boolean, count: Int, preview: List<Feature>, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val p = LocalMtPalette.current
-    val reduced = com.shintopc.cinova.ui.components.reducedMotion()
-    val turn by androidx.compose.animation.core.animateFloatAsState(
-        if (expanded) 180f else 0f,
-        if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 420f), label = "spacesChevron",
-    )
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp)
-            .heightIn(min = 52.dp)
-            .clip(shape)
-            .background(p.textPrimary.copy(alpha = if (p.isDark) 0.06f else 0.05f))
-            .border(1.dp, p.textPrimary.copy(alpha = 0.08f), shape)
-            .clickable(role = Role.Button, onClickLabel = if (expanded) "Show fewer spaces" else "Show all spaces", onClick = onClick)
-            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag("home_spaces_more")
-            .tourTarget("home_spaces_more"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = !expanded,
-            enter = if (reduced) androidx.compose.animation.fadeIn(androidx.compose.animation.core.snap()) else androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, 80)),
-            exit = if (reduced) androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap()) else androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
-            label = "spacesPreview",
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                preview.forEach { f ->
-                    Box(
-                        Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(f.hue).border(1.5.dp, p.background, RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(f.icon, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            }
-        }
-        androidx.compose.animation.AnimatedContent(
-            expanded, Modifier.weight(1f),
-            transitionSpec = {
-                if (reduced) androidx.compose.animation.fadeIn(androidx.compose.animation.core.snap()) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap())
-                else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, 60)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { if (targetState) it / 3 else -it / 3 }) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110))
-            },
-            label = "spacesMoreText",
-        ) { open ->
-            Column {
-                Text(if (open) "See less" else "See more", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(
-                    if (open) "Fold the extra shortcuts away" else "$count more · theme, DNS, tracking, network…",
-                    color = p.textTertiary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Icon(Icons.Default.ExpandMore, null, tint = p.textSecondary, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn })
-    }
-}
-
-// ---- 気分 Mood of the hour ----------------------------------------------------------------------
-
-@Composable
-private fun MoodSection(
-    onPlay: (YtItem, List<YtItem>) -> Unit,
-    online: Boolean,
-    onOffline: () -> Unit,
-    channels: List<Pair<String, List<OnlineRow>>>,
-    onOpenTitle: (OnlineItem) -> Unit,
-) {
-    val context = LocalContext.current
-    val p = LocalMtPalette.current
-    val topics = remember { com.shintopc.cinova.youtube.YtTopics.load(context, music = true).take(8) }
-    val hourMood = remember { HomeMoods.forHour(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
-    // The mood picks itself: the hour's mood, or now and then one of your topics, chosen once each
-    // time Home opens. The songs inside are shuffled too, so Home never looks the same twice.
-    var moodKey by rememberSaveable { mutableStateOf(HomeMoods.autoPick(hourMood, topics, java.util.Random(System.nanoTime())).key) }
-    val mood = remember(moodKey) { HomeMoods.all.firstOrNull { it.key == moodKey } ?: moodKey.removePrefix("topic:").let(HomeMoods::fromTopic) }
-    var seed by rememberSaveable { mutableStateOf(System.nanoTime()) }
-    var tick by remember { mutableIntStateOf(0) }
-    var songs by remember { mutableStateOf<List<YtItem>?>(null) }
-    var videos by remember { mutableStateOf<List<YtItem>>(emptyList()) }
-    var failed by remember { mutableStateOf(false) }
-    // Unit tests have no network: don't start a real request there.
-    val autoLoad = remember { android.os.Build.FINGERPRINT != "robolectric" }
-    LaunchedEffect(mood, tick) {
-        if (!autoLoad && tick == 0) { songs = emptyList(); return@LaunchedEffect }
-        songs = null; failed = false; videos = emptyList()
-        val r = kotlinx.coroutines.withTimeoutOrNull(20_000) {
-            runCatching {
-                YouTube.feed(context, com.shintopc.cinova.youtube.YtFeed(com.shintopc.cinova.youtube.YtFeed.Kind.QUERY, mood.musicQuery, mood.title, "Mood", true)).items
-            }.getOrNull()
-        }
-        if (r == null) { failed = true; songs = emptyList() } else songs = r.distinctBy { it.id }.map { it.copy(music = true) }.shuffled(java.util.Random(seed)).take(14)
-        videos = kotlinx.coroutines.withTimeoutOrNull(20_000) {
-            runCatching {
-                YouTube.feed(context, com.shintopc.cinova.youtube.YtFeed(com.shintopc.cinova.youtube.YtFeed.Kind.QUERY, mood.videoQuery, mood.title, "Mood", false)).items
-            }.getOrNull()
-        }.orEmpty().filterNot { it.live }.distinctBy { it.id }.shuffled(java.util.Random(seed)).take(10)
-    }
-    val picks = remember(mood, channels, seed) { HomeMoods.extensionPicks(mood, channels, seed) }
-
-    Column(Modifier.fillMaxWidth().testTag("home_moods")) {
-        YuSection(
-            "気分", if (mood.key == hourMood.key) "Mood of the hour" else "Mood", mood.title,
-        )
-        // Mood card: the kanji and a one-line description.
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tileFill()).padding(horizontal = 14.dp, vertical = 10.dp)
-                .testTag("home_mood_${mood.key.substringBefore(':')}"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(mood.kanji, color = p.accent, fontSize = 30.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(mood.line, style = MaterialTheme.typography.bodyMedium, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Songs · videos · picks from your extensions", style = MaterialTheme.typography.bodySmall, color = p.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (!online) {
-            HintRow(Icons.Default.CloudOff, "Moods need the internet", "Your own songs still play offline.", "My music", onOffline, tag = "home_moods_offline")
-            return@Column
-        }
-        val list = songs
-        when {
-            list == null -> Row(horizontalArrangement = Arrangement.spacedBy(RowGap)) { repeat(3) { SkeletonBlock(120.dp, 120.dp, shape = RoundedCornerShape(14.dp)) } }
-            list.isEmpty() && videos.isEmpty() && picks.isEmpty() -> HintRow(
-                Icons.Default.Album,
-                if (failed) "Couldn't load ${mood.title}" else "Tap to load this mood",
-                if (failed) "Check your connection, then try again." else "Songs and videos come from YouTube.",
-                if (failed) "Try again" else "Load", onClick = { tick++ }, tag = "home_moods_retry",
-            )
-            else -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (list.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_mood_songs")) {
-                    items(list, key = { "ms_" + it.id }) { yt -> YtCard(yt, square = true) { onPlay(yt, list) } }
-                }
-                if (list.isEmpty()) HintRow(Icons.Default.Album, if (failed) "Songs didn't load" else "Load songs for this mood", "From YouTube Music.", if (failed) "Try again" else "Load", onClick = { tick++ }, tag = "home_moods_retry")
-                if (videos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth()) {
-                    items(videos, key = { "mv_" + it.id }) { yt -> YtCard(yt, square = false) { onPlay(yt, videos) } }
-                }
-                if (picks.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxWidth().testTag("home_mood_extensions")) {
-                    items(picks, key = { "mx_" + it.key }) { item -> com.shintopc.cinova.ui.feed.FeedSlot("mood_row") { PosterCard(item, onClick = { onOpenTitle(item) }, width = 96.dp, showSource = true) } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HintRow(icon: ImageVector, title: String, text: String, action: String, onClick: () -> Unit, tag: String) {
-    val p = LocalMtPalette.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tileFill())
-            .clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(p.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = p.accent, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = p.textPrimary)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(action, color = p.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-    }
-}
-
-// ---- Yumix random -----------------------------------------------------------------------------
-
-@Composable
-private fun RandomGroupHeader(api: String, onSeeAll: (() -> Unit)?) {
-    val p = LocalMtPalette.current
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp).testTag("home_random_group"), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(p.accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Text(api.take(1).uppercase(), color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(api, style = MaterialTheme.typography.titleSmall, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (onSeeAll != null) Text(
-            "More", color = p.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
-            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClickLabel = "More from $api", onClick = onSeeAll).padding(horizontal = 10.dp, vertical = 8.dp),
-        )
-    }
-}
-
-@Composable
-private fun MoreButton(label: String, onClick: () -> Unit) {
-    val p = LocalMtPalette.current
-    Box(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
-            .border(1.dp, p.textPrimary.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
-            .clickable(role = Role.Button, onClick = onClick).testTag("home_random_more"),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = p.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
-}
-
-@Composable
-private fun EndNote(text: String) {
-    val p = LocalMtPalette.current
-    Text(text, style = MaterialTheme.typography.bodySmall, color = p.textTertiary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-}
-
-// ---- Cards ----------------------------------------------------------------------------------
-
-private fun formatMs(ms: Long): String {
-    if (ms <= 0) return "—"
-    val s = ms / 1000
-    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
-}
-
-/** A 120dp square card (songs, device videos, most-played videos). */
-@Composable
-private fun SquareCard(
-    title: String, subtitle: String, tag: String, video: Boolean = false, highlight: Boolean = false,
-    onClick: () -> Unit, onRemove: (() -> Unit)? = null, art: @Composable BoxScope.() -> Unit,
-) {
-    val p = LocalMtPalette.current
-    Column(Modifier.width(120.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).testTag(tag).padding(bottom = 10.dp)) {
-        Box(Modifier.size(120.dp).clip(RoundedCornerShape(14.dp)).background(p.textPrimary.copy(alpha = 0.06f))) {
-            art()
-            Box(
-                Modifier.align(Alignment.BottomStart).padding(6.dp).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (video) Icons.Default.PlayArrow else Icons.Default.MusicNote, if (video) "Video" else "Song", tint = Color.White, modifier = Modifier.size(14.dp)) }
-            if (onRemove != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .clickable(role = Role.Button, onClickLabel = "Remove $title", onClick = onRemove)
-                        .testTag("${tag}_remove"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Close, "Remove $title", tint = Color.White, modifier = Modifier.size(14.dp))
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, color = if (highlight) p.accent else p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun YtCard(item: YtItem, square: Boolean, onClick: () -> Unit) {
-    val p = LocalMtPalette.current
-    val width = if (square) 120.dp else 200.dp
-    Column(Modifier.width(width).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).testTag("home_feed_yt_${item.id}").feedCard("home", item.id).padding(bottom = 10.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 16f / 9f).clip(RoundedCornerShape(14.dp)).background(p.textPrimary.copy(alpha = 0.06f))) {
-            TrackArtwork(artUri = null, key = item.id, size = 400.dp, cornerRadius = 0.dp, icon = if (square) Icons.Default.MusicNote else Icons.Default.SmartDisplay, modifier = Modifier.fillMaxSize())
-            AsyncImage(model = item.thumbnail, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (!square && item.durationSec > 0) Text(
-                formatMs(item.durationSec * 1000), color = Color.White, fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(item.title, style = MaterialTheme.typography.titleSmall, color = p.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(item.channel, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -27,11 +27,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -132,6 +134,9 @@ fun MTTopBar(
     searchDescription: String = "Search your library",
     /** TV-4 (ADR-036): runs the committed library query as an online Yumix search; null = no button. */
     onSearchOnline: ((String) -> Unit)? = null,
+    /** Profile pill placed above Settings on the right side (Home tab). */
+    profileName: String? = null,
+    onProfileClick: (() -> Unit)? = null,
 ) {
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     // The text last committed; suggestions hide until the user types something new.
@@ -303,6 +308,14 @@ fun MTTopBar(
                             contentDescription = "Open Settings",
                             onClick = onSettingsClick,
                             modifier = Modifier.testTag("topbar_settings_action")
+                        )
+                    }
+                    if (onProfileClick != null && !showBackButton && !com.shintopc.cinova.ui.tv.LocalTvMode.current) {
+                        TopAction(
+                            icon = Icons.Default.AccountCircle,
+                            contentDescription = "Profile",
+                            onClick = onProfileClick,
+                            modifier = Modifier.testTag("topbar_profile_action")
                         )
                     }
                 }

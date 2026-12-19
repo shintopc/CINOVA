@@ -32,3 +32,6 @@ Third-party code included in this repository:
   - Libraries used at runtime (not vendored): quickjs-kt (Apache-2.0, https://github.com/dokar3/quickjs-kt),
     smbj (Apache-2.0, https://github.com/hierynomus/smbj), NanoHTTPD (BSD-3-Clause),
     RxJava 1 (Apache-2.0), Injekt (MIT, https://github.com/mihonapp/injekt), Jsoup (MIT), OkHttp (Apache-2.0).
+  - TorrentSearch (app/src/main/java/com/shintopc/cinova/torrenthub/) —
+    MIT License — https://github.com/prajwalch/TorrentSearch — Copyright (c) 2026 Prajwal Chapagain.
+    Models, provider interfaces, Torznab XML parser, search manager, and utility classes adapted for CINOVA.

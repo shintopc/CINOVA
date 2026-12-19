@@ -31,6 +31,7 @@ object SourceHub {
         SMB("SMB share"), WEBDAV("WebDAV"), YUMEIRO("CINOVA"),
         // ADR-047: script ecosystems run through sources/ecosystem (one registry, one adapter each).
         VEGA("Vega"), NUVIO("Nuvio"), SKYSTREAM("SkyStream"),
+        HIKARI("Hikari"), ZANGETSU("Zangetsu"),
     }
 
     data class State(
@@ -42,11 +43,19 @@ object SourceHub {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    /** Ecosystem of every bridged MainAPI, by provider name. */
+    /** Ecosystem of every bridged MainAPI, by instance identity (survives uniqueName renames) and name. */
+    private val ecosystemsByInstance = java.util.Collections.synchronizedMap(java.util.IdentityHashMap<MainAPI, Ecosystem>())
     private val ecosystems = java.util.concurrent.ConcurrentHashMap<String, Ecosystem>()
 
     fun publishVideo(bridge: String, ecosystem: Ecosystem, apis: List<MainAPI>) {
-        apis.forEach { ecosystems[it.name] = ecosystem }
+        _state.value.video[bridge]?.forEach { old ->
+            ecosystemsByInstance.remove(old)
+            ecosystems.remove(old.name)
+        }
+        apis.forEach {
+            ecosystemsByInstance[it] = ecosystem
+            ecosystems[it.name] = ecosystem
+        }
         _state.update { it.copy(video = it.video + (bridge to apis), generation = it.generation + 1) }
         runCatching { ExtensionManager.bumpGeneration() }
     }
@@ -56,6 +65,10 @@ object SourceHub {
     }
 
     fun remove(bridge: String) {
+        _state.value.video[bridge]?.forEach { old ->
+            ecosystemsByInstance.remove(old)
+            ecosystems.remove(old.name)
+        }
         _state.update { it.copy(video = it.video - bridge, manga = it.manga - bridge, generation = it.generation + 1) }
         runCatching { ExtensionManager.bumpGeneration() }
     }
@@ -67,7 +80,8 @@ object SourceHub {
     fun manga(id: String): MangaProvider? = mangaProviders().firstOrNull { it.id == id }
 
     /** Ecosystem of [api]; CloudStream when it isn't bridged. */
-    fun ecosystemOf(api: MainAPI): Ecosystem = ecosystems[api.name] ?: Ecosystem.CLOUDSTREAM
+    fun ecosystemOf(api: MainAPI): Ecosystem =
+        ecosystemsByInstance[api] ?: ecosystems[api.name] ?: Ecosystem.CLOUDSTREAM
 
     /** Unique provider name: adds the language or a counter when two sources share a name. */
     fun uniqueName(base: String, lang: String?, taken: Set<String>): String {

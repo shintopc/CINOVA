@@ -79,6 +79,10 @@ import com.shintopc.cinova.online.OnlineHistory
 import com.shintopc.cinova.online.OnlineItem
 import com.shintopc.cinova.online.download.OnlineDownloads
 import com.shintopc.cinova.ui.screens.downloads.downloadSections
+import com.shintopc.cinova.ui.screens.home.v2.CarouselProfile
+import com.shintopc.cinova.ui.screens.home.v2.HomeLayoutSpec
+import com.shintopc.cinova.ui.screens.home.v2.HomeSectionHeader
+import com.shintopc.cinova.ui.screens.home.v2.ParallaxCarouselRow
 import com.shintopc.cinova.ui.screens.online.ContinueRow
 import com.shintopc.cinova.ui.screens.online.OnlineChip
 import com.shintopc.cinova.ui.screens.online.PosterImage
@@ -125,7 +129,7 @@ fun VideoLibraryContent(
     val openFolders = remember { androidx.compose.runtime.mutableStateListOf<String>() }
 
     LazyVerticalGrid(
-        GridCells.Adaptive(108.dp), modifier.fillMaxSize().testTag("video_library"),
+        GridCells.Adaptive(108.dp), modifier.fillMaxSize().background(Color.Black).testTag("video_library"),
         state = com.shintopc.cinova.ui.components.ScrollMemory.grid("video_library:" + (status ?: "")),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 160.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -136,9 +140,19 @@ fun VideoLibraryContent(
         }
         if (deviceContinue.isNotEmpty()) item("devcont", span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                LibHeader("On this device")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(deviceContinue.take(15), key = { it.id }) { v -> DeviceCard(v) { onPlayVideo(v) } }
+                LibHeader("On this device", kana = "端末", overline = "LOCAL")
+                val spec = remember { HomeLayoutSpec.from(400.dp, 800.dp, isTv = false) }
+                ParallaxCarouselRow(
+                    items = deviceContinue.take(15),
+                    keyOf = { it.id },
+                    profile = CarouselProfile.STANDARD,
+                    spec = spec,
+                    itemWidth = 180.dp,
+                    autoScrollEnabled = false,
+                    showIndicator = deviceContinue.size > 1,
+                    testTag = "video_library_device_carousel",
+                ) { v, _, _ ->
+                    DeviceCard(v) { onPlayVideo(v) }
                 }
             }
         }
@@ -235,7 +249,7 @@ private fun BookmarkCard(b: OnlineBookmarks.Bookmark, onClick: () -> Unit) {
 
 @Composable
 private fun EmptyCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, action: String?, onAction: (() -> Unit)?) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DarkSurfaceContainer).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF0A0A0C)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = SpotifyGreen, modifier = Modifier.size(34.dp))
         Spacer(Modifier.height(8.dp))
         Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -250,16 +264,29 @@ private fun EmptyCard(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 }
 
 @Composable
-private fun LibHeader(title: String, subtitle: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)) {
-        Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        subtitle?.let { Text(it, color = TextTertiary, fontSize = 11.sp, maxLines = 1) }
-    }
+private fun LibHeader(
+    title: String,
+    subtitle: String? = null,
+    kana: String = when (title) {
+        "On this device" -> "端末"
+        "Downloads" -> "保存"
+        "My List" -> "一覧"
+        else -> "映像"
+    },
+    overline: String = subtitle?.uppercase() ?: "LIBRARY",
+) {
+    HomeSectionHeader(
+        kana = kana,
+        overline = overline,
+        title = title,
+        topSpacing = 12.dp,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
 }
 
 @Composable
 fun LibraryTopBar(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = TextPrimary) }
         Text(title, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }

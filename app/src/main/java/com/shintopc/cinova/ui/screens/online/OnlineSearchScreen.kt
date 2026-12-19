@@ -7,6 +7,8 @@ package com.shintopc.cinova.ui.screens.online
 
 import com.shintopc.cinova.ui.components.Suggestion.Kind as SuggestionKind
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,11 +56,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,7 +98,12 @@ private object OnlineSearchMemory {
 
 /** Searches every enabled extension at once; results appear per source as they arrive. */
 @Composable
-fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, onOpenExtensions: () -> Unit) {
+fun OnlineSearchScreen(
+    onBack: () -> Unit,
+    onOpenTitle: (OnlineItem) -> Unit,
+    onOpenExtensions: () -> Unit,
+    onSearchTorrents: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val engine by ExtensionManager.state.collectAsState()
@@ -156,24 +165,31 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
         SearchHistory.add(context, submitted); history.clear(); history.addAll(SearchHistory.load(context))
         val q = submitted
         val started = mutableSetOf<String>()
+        val jobs = mutableMapOf<String, kotlinx.coroutines.Job>()
         kotlinx.coroutines.coroutineScope {
             androidx.compose.runtime.snapshotFlow { latestProviders.value }.collect { now ->
                 val step = com.shintopc.cinova.online.SearchJoin.plan(started, now.map { it.name })
-                step.drop.forEach { results.remove(it); started.remove(it) }
+                step.drop.forEach { name ->
+                    jobs.remove(name)?.cancel()
+                    results.remove(name)
+                    started.remove(name)
+                }
                 val batch = now.filter { it.name in step.start }
                 if (batch.isEmpty()) return@collect
                 started += step.start
-                batch.forEach { results[it.name] = ProviderResult.Searching }
-                launch {
-                    OnlineRepository.search(q, batch, retry = attempt > 0).collect { u ->
-                        if (u.api !in started) return@collect
-                        results[u.api] = if (u.error != null) ProviderResult.Failed(u.error)
-                            else ProviderResult.Done(u.items.filter {
-                                com.shintopc.cinova.online.AdultContent.allowItem(u.api, it.name, it.type, feed = false, adultOn = adultOn, adultPrivate = adultPrivate, mode = contentMode)
-                            })
-                        if (results.values.none { it is ProviderResult.Searching }) {
-                            OnlineSearchMemory.key = "$q|" + results.keys.sorted().joinToString(",")
-                            OnlineSearchMemory.results = results.toMap()
+                batch.forEach { api ->
+                    results[api.name] = ProviderResult.Searching
+                    jobs[api.name] = launch {
+                        OnlineRepository.search(q, listOf(api), retry = attempt > 0).collect { u ->
+                            if (u.api !in started) return@collect
+                            results[u.api] = if (u.error != null) ProviderResult.Failed(u.error)
+                                else ProviderResult.Done(u.items.filter {
+                                    com.shintopc.cinova.online.AdultContent.allowItem(u.api, it.name, it.type, feed = false, adultOn = adultOn, adultPrivate = adultPrivate, mode = contentMode)
+                                })
+                            if (results.values.none { it is ProviderResult.Searching }) {
+                                OnlineSearchMemory.key = "$q|" + results.keys.sorted().joinToString(",")
+                                OnlineSearchMemory.results = results.toMap()
+                            }
                         }
                     }
                 }
@@ -198,6 +214,34 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
             ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus).testTag("online_search_input"),
         )
+        val activeTorrentQuery = submitted.ifBlank { text }.trim()
+        if (onSearchTorrents != null && activeTorrentQuery.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SpotifyGreen.copy(alpha = 0.14f))
+                    .clickable {
+                        keyboard?.hide()
+                        onSearchTorrents(activeTorrentQuery)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                    .testTag("online_search_torrents_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(16.dp))
+                Text(
+                    text = "Search \"$activeTorrentQuery\" in Torrents",
+                    color = SpotifyGreen,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         val searching = results.values.count { it is ProviderResult.Searching }
@@ -245,7 +289,7 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
             )
         }
         when {
-            !engine.ready -> PosterGridSkeleton(rows = 3)
+            !engine.ready && providers.isEmpty() -> PosterGridSkeleton(rows = 3)
             providers.isEmpty() -> StateMessage(
                 Icons.Default.Extension, "No sources to search", "Install or turn on an extension first.",
                 primary = "Extensions" to onOpenExtensions, testTag = "online_search_no_sources",
@@ -283,6 +327,17 @@ fun OnlineSearchScreen(onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, on
                         }
                     failed != null -> StateMessage(Icons.Default.SearchOff, "$filter couldn't search", failed, tint = WarnColor,
                         primary = "Retry" to { attempt++ }, testTag = "online_search_failed")
+                    shown.isEmpty() && results.values.any { it is ProviderResult.Failed } -> {
+                        val failCount = results.values.count { it is ProviderResult.Failed }
+                        StateMessage(
+                            Icons.Default.SearchOff,
+                            "No results for “$submitted”",
+                            "$failCount source${if (failCount == 1) "" else "s"} failed or timed out.",
+                            tint = WarnColor,
+                            primary = "Retry" to { attempt++ },
+                            testTag = "online_search_failed_all",
+                        )
+                    }
                     shown.isEmpty() -> StateMessage(Icons.Default.SearchOff, "No results for “$submitted”", "Try another spelling or a shorter title.", testTag = "online_search_empty")
                     else -> {
                         if (searching > 0) Text("Still searching $searching source${if (searching == 1) "" else "s"}…", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))

@@ -38,7 +38,12 @@ object ExtensionPopups {
     private const val PREFS = "extension_popups"
     const val PERIOD_MS = 7L * 24 * 60 * 60 * 1000
 
-    enum class Mode(val label: String) { SHOW("Show"), QUIET("Quiet"), BLOCK_PROMOTIONAL("Block promotional") }
+    enum class Mode(val label: String, val description: String) {
+        SHOW("Show", "Every window an extension opens is shown."),
+        QUIET("Quiet", "Logins and choices are shown. Donation and promo messages wait in a quiet note, at most once a week per extension, never during a video."),
+        BLOCK_PROMOTIONAL("Block promotional", "Logins and choices are shown. Donation and promo messages are not shown."),
+        BLOCK_ALL("Block all", "All extension dialogs, quiet notes, and non-critical messages are blocked."),
+    }
     enum class Kind { FUNCTIONAL, PROMOTIONAL }
     enum class Action { SHOW_FRAMED, HOLD_AND_CARD, HOLD_DEFERRED, DROP }
 
@@ -85,8 +90,17 @@ object ExtensionPopups {
         }, "ext-popups-prefs").apply { isDaemon = true }.start()
     }
 
+    internal fun setModeForTests(mode: Mode) { _mode.value = mode }
+
     fun setMode(context: Context, mode: Mode) {
         _mode.value = mode
+        if (mode == Mode.BLOCK_ALL) {
+            val currentHeld = _held.value
+            _held.value = emptyList()
+            currentHeld.forEach { dropCard(it) }
+            deferred.clear()
+            PluginNotifications.clear()
+        }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", mode.name).apply()
     }
 
@@ -125,6 +139,7 @@ object ExtensionPopups {
      * typing waits behind a card ("Show" opens it) instead; at any other time it opens as before.
      */
     fun decide(kind: Kind, mode: Mode, playerOnScreen: Boolean, rateOk: Boolean, userTyping: Boolean = false): Action = when {
+        mode == Mode.BLOCK_ALL -> Action.DROP
         mode == Mode.SHOW -> Action.SHOW_FRAMED
         kind == Kind.FUNCTIONAL && userTyping -> Action.HOLD_AND_CARD
         kind == Kind.FUNCTIONAL -> Action.SHOW_FRAMED

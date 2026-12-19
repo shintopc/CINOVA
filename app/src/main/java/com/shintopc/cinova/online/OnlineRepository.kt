@@ -149,6 +149,8 @@ data class OnlineLink(
     val raw: ExtractorLink? = null,
     /** Separate audio files that play together with this video (url → headers). */
     val audioTracks: List<Pair<String, Map<String, String>>> = emptyList(),
+    /** Provider/extension name that resolved this link (used for attribution & interceptors). */
+    val providerApi: String? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is OnlineLink && other.url == url && other.name == name && other.source == source &&
         other.referer == referer && other.quality == quality && other.isHls == isHls && other.isDash == isDash && other.headers == headers
@@ -215,7 +217,7 @@ object OnlineRepository {
     val previews = ConcurrentHashMap<String, OnlineItem>()
 
     /** Forgets loaded pages (memory and the copy saved on the phone): settings or extensions changed. */
-    fun clearCaches() { homeCache.clear(); detailCache.clear(); searchCache.clear(); runCatching { com.shintopc.cinova.cache.DataCache.invalidateAll() } }
+    fun clearCaches() { homeCache.clear(); detailCache.clear(); searchCache.clear(); rawSearchCache.clear(); runCatching { com.shintopc.cinova.cache.DataCache.invalidateAll() } }
 
     /**
      * SPD-2 (ADR-038): an extension was installed or updated in the background. Before, this used [clearCaches],
@@ -225,7 +227,7 @@ object OnlineRepository {
      */
     fun refreshAfterExtensionChange() {
         staleBefore = System.currentTimeMillis()
-        homeCache.clear(); detailCache.clear(); searchCache.clear()
+        homeCache.clear(); detailCache.clear(); searchCache.clear(); rawSearchCache.clear()
     }
     @Volatile private var staleBefore = 0L
 
@@ -420,13 +422,22 @@ object OnlineRepository {
         val ordered = if (speed) ExtensionSpeed.order(apis, { it.name }, null, { ExtensionSpeed.stat(searchKey(it)) }, System.currentTimeMillis()) else apis
         for (api in ordered) {
             launch {
+                val t0 = System.currentTimeMillis()
                 // SPEED-2: a saved answer is sent at once, without waiting for a permit behind slow live searches.
-                cachedSearch(api, q)?.let { send(SearchUpdate(api.name, it)); return@launch }
+                cachedSearch(api, q)?.let {
+                    SearchDiagnostics.record(api, t0, resultCount = it.size, cacheHit = true)
+                    send(SearchUpdate(api.name, it))
+                    return@launch
+                }
                 // FE-S3 (lowram run 44884969625: a repeated search waited 15 s for a site that had just timed out): a site
                 // that failed this query in the last 2 minutes answers with that failure at once; Retry asks again.
                 val failKey = "${api.name}|${q.lowercase()}"
                 if (failMemory && !retry) searchFails[failKey]?.takeIf { System.currentTimeMillis() - it.at < SEARCH_FAIL_MS }
-                    ?.let { send(SearchUpdate(api.name, emptyList(), it.value)); return@launch }
+                    ?.let {
+                        SearchDiagnostics.record(api, t0, error = it.value, cacheHit = true)
+                        send(SearchUpdate(api.name, emptyList(), it.value))
+                        return@launch
+                    }
                 val update = parallel.withPermit {
                     val started = System.currentTimeMillis()
                     runCatching {
@@ -436,10 +447,16 @@ object OnlineRepository {
                     }.fold(
                         { if (speed) ExtensionSpeed.record(searchKey(api.name), System.currentTimeMillis() - started, ok = true)
                           searchFails.remove(failKey)
+                          SearchDiagnostics.record(api, started, resultCount = it.size)
                           SearchUpdate(api.name, it) },
-                        { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it
+                        { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) {
+                              SearchDiagnostics.record(api, started, cancelled = true)
+                              throw it
+                          }
                           if (speed) ExtensionSpeed.record(searchKey(api.name), System.currentTimeMillis() - started, ok = false)
                           val msg = OnlineErrors.friendly(it)
+                          val timedOut = it is kotlinx.coroutines.TimeoutCancellationException
+                          SearchDiagnostics.record(api, started, timedOut = timedOut, error = msg)
                           if (failMemory) { if (searchFails.size > 256) searchFails.clear(); searchFails[failKey] = Timed(System.currentTimeMillis(), msg) }
                           SearchUpdate(api.name, emptyList(), msg) },
                     )
@@ -450,9 +467,33 @@ object OnlineRepository {
     }.flowOn(Dispatchers.IO + PriorityGate.Lane(PriorityGate.PICKED)) // FE-2c: the user is waiting for a search.
 
     private val searchCache = ConcurrentHashMap<String, Timed<List<OnlineItem>>>()
+    private val rawSearchCache = ConcurrentHashMap<String, Timed<List<SearchResponse>>>()
     /** FE-S3: memory only, 2 minutes: a site that just failed a query is not asked again until Retry. */
     private val searchFails = ConcurrentHashMap<String, Timed<String>>()
     private const val SEARCH_FAIL_MS = 2 * 60_000L
+
+    /** Searches [api] for [query] returning raw [SearchResponse] entries (with year/type metadata), cached in memory. */
+    suspend fun searchRaw(api: MainAPI, query: String): List<SearchResponse> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val key = "${api.name}|${q.lowercase()}"
+        rawSearchCache[key]?.takeIf { System.currentTimeMillis() - it.at < SEARCH_CACHE_MS }?.let { return it.value }
+        return withContext(Dispatchers.IO + PriorityGate.Lane(PriorityGate.PICKED)) {
+            parallel.withPermit {
+                warmCheck(api)
+                val results = withContext(ProviderBase(runCatching { api.mainUrl }.getOrDefault(""))) {
+                    ExtensionCall.bounded(SEARCH_TIMEOUT) {
+                        try {
+                            api.search(q, 1)?.items
+                        } catch (_: NotImplementedError) { null } ?: api.search(q).orEmpty()
+                    }
+                }.distinctBy { it.url }
+                if (rawSearchCache.size > 128) rawSearchCache.clear()
+                rawSearchCache[key] = Timed(System.currentTimeMillis(), results)
+                results
+            }
+        }
+    }
 
     private fun searchKey(api: String) = "search|$api"
 
@@ -597,7 +638,7 @@ object OnlineRepository {
                     api.loadLinks(
                         data, false,
                         { sub -> UrlFix.normalize(sub.url, base).takeIf { UrlFix.isHttp(it) }?.let { trySend(LinkEvent.Subtitle(OnlineSubtitle(sub.lang.ifBlank { "Unknown" }, it, sub.headers.orEmpty()))) } },
-                        { link -> trySend(mapLink(link, base)) },
+                        { link -> trySend(mapLink(link, base, api.name)) },
                     )
                 }
             }
@@ -612,13 +653,13 @@ object OnlineRepository {
         awaitClose { job.cancel() }
     }
 
-    internal fun mapLink(link: ExtractorLink, base: String? = null): LinkEvent {
+    internal fun mapLink(link: ExtractorLink, base: String? = null, providerApi: String? = null): LinkEvent {
         val url = if (link.type == ExtractorLinkType.TORRENT || link.type == ExtractorLinkType.MAGNET) link.url
             else UrlFix.normalize(link.url, link.referer.takeIf { UrlFix.isHttp(it) } ?: base)
-        return mapLinkFixed(link, url)
+        return mapLinkFixed(link, url, providerApi)
     }
 
-    private fun mapLinkFixed(link: ExtractorLink, url: String): LinkEvent = when {
+    private fun mapLinkFixed(link: ExtractorLink, url: String, providerApi: String? = null): LinkEvent = when {
         // Protected streams aren't played: this app doesn't bypass DRM.
         link is DrmExtractorLink -> LinkEvent.Skipped("DRM-protected source skipped")
         link.type == ExtractorLinkType.TORRENT || link.type == ExtractorLinkType.MAGNET -> LinkEvent.Skipped("Torrent source skipped", link.url)
@@ -632,6 +673,7 @@ object OnlineRepository {
                 raw = link,
                 audioTracks = runCatching { link.audioTracks }.getOrNull().orEmpty()
                     .map { UrlFix.normalize(it.url, url) to it.headers.orEmpty() }.filter { UrlFix.isHttp(it.first) },
+                providerApi = providerApi,
             )
         )
     }

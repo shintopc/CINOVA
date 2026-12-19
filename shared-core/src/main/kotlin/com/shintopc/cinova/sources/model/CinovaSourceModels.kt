@@ -128,6 +128,12 @@ data class CinovaSearchQuery(
     val mediaType: CinovaMediaType? = null,
     val language: String? = null,
     val page: Int = 1,
+    val tmdbId: Int? = null,
+    val imdbId: String? = null,
+    val year: Int? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val episodeTitle: String? = null,
 )
 
 data class CinovaSearchResult(

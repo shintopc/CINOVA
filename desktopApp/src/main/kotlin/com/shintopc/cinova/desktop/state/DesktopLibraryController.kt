@@ -156,10 +156,77 @@ class DesktopLibraryController(
         val store = historyProvider()
         store.ensureLoaded(file)
         val prog = store.progressOf(api, playData) ?: return 0L
-        if (prog.durationMs > 0L && prog.positionMs >= (prog.durationMs * OnlineHistoryStore.DONE_FRACTION).toLong()) {
-            return 0L
-        }
+        if (prog.finished) return 0L
         return prog.positionMs.coerceAtLeast(0L)
+    }
+
+    fun progressFor(api: String, playData: String): OnlineHistoryStore.Progress? {
+        val file = historyFileProvider() ?: return null
+        val store = historyProvider()
+        store.ensureLoaded(file)
+        return store.progressOf(api, playData)
+    }
+
+    fun historyEntryFor(api: String, url: String): OnlineHistoryStore.Entry? {
+        val file = historyFileProvider() ?: return null
+        val store = historyProvider()
+        store.ensureLoaded(file)
+        return store.entry(api, url)
+    }
+
+    fun markEpisodeWatched(
+        seriesId: String,
+        seriesTitle: String,
+        posterUrl: String?,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        runtimeMinutes: Int? = null,
+    ) {
+        val file = historyFileProvider() ?: return
+        val store = historyProvider()
+        store.ensureLoaded(file)
+        val durationMs = ((runtimeMinutes ?: 45).coerceAtLeast(1)) * 60_000L
+        val epData = "$seriesId:s$seasonNumber:e$episodeNumber"
+        val epLabel = "S$seasonNumber E$episodeNumber"
+        store.record(
+            targetFile = file,
+            api = "tmdb",
+            url = seriesId,
+            name = seriesTitle,
+            posterUrl = posterUrl,
+            posterHeaders = emptyMap(),
+            type = "TvSeries",
+            versionName = "",
+            playData = epData,
+            episodeLabel = epLabel,
+            isEpisode = true,
+            positionMs = durationMs,
+            durationMs = durationMs,
+            adult = false,
+        )
+        store.flush()
+        refresh()
+        statusMessage = "Marked $epLabel watched."
+    }
+
+    fun markEpisodeUnwatched(
+        seriesId: String,
+        seasonNumber: Int,
+        episodeNumber: Int,
+    ) {
+        val file = historyFileProvider() ?: return
+        val store = historyProvider()
+        store.ensureLoaded(file)
+        val epData = "$seriesId:s$seasonNumber:e$episodeNumber"
+        val key = store.progressKey("tmdb", epData)
+        store.clearWhere(
+            targetFile = file,
+            removeEntry = { it.api == "tmdb" && it.episodeData == epData },
+            removeProgressKey = { it == key },
+        )
+        store.flush()
+        refresh()
+        statusMessage = "Marked S$seasonNumber E$episodeNumber unwatched."
     }
 
     fun removeHistoryEntry(api: String, url: String) {

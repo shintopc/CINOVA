@@ -114,14 +114,14 @@ fun DesktopContentHost(
                     subtitle = if (state.tmdb.hasApiKey) "Live from TMDB" else "Configure TMDB API key in Settings → General",
                     items = with(state.tmdb) { (trendingMovies + popularMovies).distinctBy { it.id }.map { it.toDesktopCard() } },
                     animationsEnabled = animEnabled,
-                    onItemClick = state::selectItem,
+                    onItemClick = state::openDetails,
                 )
                 DesktopRoute.SERIES -> DesktopCatalogScreen(
                     title = "Popular Series",
                     subtitle = if (state.tmdb.hasApiKey) "Live from TMDB" else "Configure TMDB API key in Settings → General",
                     items = with(state.tmdb) { (trendingSeries + popularSeries).distinctBy { it.id }.map { it.toDesktopCard() } },
                     animationsEnabled = animEnabled,
-                    onItemClick = state::selectItem,
+                    onItemClick = state::openDetails,
                 )
                 DesktopRoute.SEARCH -> DesktopUnifiedSearchScreen(state)
                 DesktopRoute.SETTINGS -> DesktopSettingsScreen(state)
@@ -131,6 +131,7 @@ fun DesktopContentHost(
                 DesktopRoute.SMB -> DesktopHomeServersScreen(state)
                 DesktopRoute.TORRENTS -> DesktopTorrentsScreen(state)
                 DesktopRoute.WATCHLIST -> DesktopWatchlistScreen(state)
+                DesktopRoute.DETAILS -> DesktopMediaDetailsScreen(state)
             }
         }
     }
@@ -272,7 +273,7 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
                         state.updateSearch(heroCard.title)
                         state.navigate(DesktopRoute.SEARCH)
                     },
-                    onMoreDetails = { state.selectItem(heroCard) },
+                    onMoreDetails = { state.openDetails(heroCard) },
                     animationsEnabled = animEnabled,
                 )
             }
@@ -324,52 +325,52 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
 
         if (continueCards.isNotEmpty()) {
             item("continue_watching") {
-                ContentCarousel("Continue Watching", "Pick up where you left off", continueCards, state::selectItem, wideCards = true, animationsEnabled = animEnabled)
+                ContentCarousel("Continue Watching", "Pick up where you left off", continueCards, state::openDetails, wideCards = true, animationsEnabled = animEnabled)
             }
         }
         if (watchlistCards.isNotEmpty()) {
             item("my_watchlist") {
-                ContentCarousel("My Watchlist", "Saved movies & series", watchlistCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("My Watchlist", "Saved movies & series", watchlistCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (trendingMoviesCards.isNotEmpty()) {
             item("trending_movies") {
-                ContentCarousel("Trending Movies", "Live from TMDB", trendingMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Trending Movies", "Live from TMDB", trendingMoviesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (trendingSeriesCards.isNotEmpty()) {
             item("trending_series") {
-                ContentCarousel("Trending Series", "Live from TMDB", trendingSeriesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Trending Series", "Live from TMDB", trendingSeriesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (latestMoviesCards.isNotEmpty()) {
             item("latest_movies") {
-                ContentCarousel("Latest Movies", "Now playing in theaters", latestMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Latest Movies", "Now playing in theaters", latestMoviesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (upcomingMoviesCards.isNotEmpty()) {
             item("upcoming_movies") {
-                ContentCarousel("Upcoming Movies", "Coming soon", upcomingMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Upcoming Movies", "Coming soon", upcomingMoviesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (popularMoviesCards.isNotEmpty()) {
             item("popular_movies") {
-                ContentCarousel("Popular Movies", "Audience favorites", popularMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Popular Movies", "Audience favorites", popularMoviesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (popularSeriesCards.isNotEmpty()) {
             item("popular_series") {
-                ContentCarousel("Popular Series", "Live from TMDB", popularSeriesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Popular Series", "Live from TMDB", popularSeriesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (topRatedMoviesCards.isNotEmpty()) {
             item("top_rated_movies") {
-                ContentCarousel("Top Rated Movies", "Highest rated", topRatedMoviesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Top Rated Movies", "Highest rated", topRatedMoviesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
         if (topRatedSeriesCards.isNotEmpty()) {
             item("top_rated_series") {
-                ContentCarousel("Top Rated Series", "Highest rated", topRatedSeriesCards, state::selectItem, animationsEnabled = animEnabled)
+                ContentCarousel("Top Rated Series", "Highest rated", topRatedSeriesCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
 

@@ -33,4 +33,5 @@ enum class DesktopRoute(
     SMB("Home Servers", "SMB, Jellyfin, Emby, Plex & WebDAV", Icons.Default.FolderShared, "Ctrl+0"),
     TORRENTS("Torrents", "Search pure-HTTP torrent providers & magnets", Icons.Default.CloudDownload, "Ctrl+T"),
     WATCHLIST("Watchlist", "Saved movies, series & continue watching", Icons.Default.Bookmark, "Ctrl+W"),
+    DETAILS("Details", "Media details, seasons, episodes & streams", Icons.Default.Movie, ""),
 }

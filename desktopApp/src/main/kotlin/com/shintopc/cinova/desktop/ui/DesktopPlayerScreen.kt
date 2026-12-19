@@ -34,11 +34,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.shintopc.cinova.desktop.components.GlassButton
+import com.shintopc.cinova.desktop.components.GlassPanel
 import com.shintopc.cinova.desktop.player.DesktopPlayerPane
 import com.shintopc.cinova.desktop.player.PlaybackRequest
 import com.shintopc.cinova.desktop.state.DesktopAppState
+import com.shintopc.cinova.desktop.state.MediaDetailsTarget
 import com.shintopc.cinova.desktop.state.PlaybackMetadata
 import com.shintopc.cinova.desktop.theme.CinovaColors
+import com.shintopc.cinova.sources.model.CinovaMediaType
 import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
@@ -171,6 +175,55 @@ fun DesktopPlayerScreen(state: DesktopAppState) {
 
                 inputError?.let { msg ->
                     Text(msg, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF6B6B))
+                }
+            }
+        }
+
+        state.mediaDetails.nextEpisodePrompt?.let { prompt ->
+            GlassPanel(
+                modifier = Modifier.fillMaxWidth(),
+                elevated = true,
+                borderColor = CinovaColors.OrangePrimary.copy(alpha = 0.55f),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Up Next · ${prompt.seriesTitle}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CinovaColors.TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "S${prompt.nextSeason} E${prompt.nextEpisode} · ${prompt.nextTitle}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CinovaColors.TextSecondary,
+                        )
+                    }
+                    GlassButton(
+                        onClick = {
+                            state.mediaDetails.dismissNextEpisodePrompt()
+                            state.openDetails(
+                                MediaDetailsTarget(
+                                    tmdbId = prompt.seriesId,
+                                    mediaType = CinovaMediaType.SERIES,
+                                    fallbackTitle = prompt.seriesTitle,
+                                ),
+                            )
+                            state.mediaDetails.selectSeason(prompt.nextSeason)
+                        },
+                        primary = true,
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFF0C0D10), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Play Next Episode", color = Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = state.mediaDetails::dismissNextEpisodePrompt) {
+                        Text("Dismiss")
+                    }
                 }
             }
         }

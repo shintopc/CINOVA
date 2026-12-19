@@ -199,7 +199,7 @@ fun DesktopSidebar(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = if (collapsed) Alignment.CenterHorizontally else Alignment.Start,
         ) {
-            DesktopRoute.entries.forEach { route ->
+            DesktopRoute.entries.filter { it != DesktopRoute.DETAILS }.forEach { route ->
                 val navItem: @Composable () -> Unit = {
                     SidebarNavItem(
                         route = route,

@@ -108,7 +108,7 @@ fun DesktopWatchlistScreen(state: DesktopAppState) {
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(CinovaColors.Surface)
                                 .border(1.dp, CinovaColors.GlassBorder, RoundedCornerShape(10.dp))
-                                .clickable { state.selectItem(card) }
+                                .clickable { state.openDetails(card) }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -173,8 +173,13 @@ fun DesktopWatchlistScreen(state: DesktopAppState) {
                                 }
                                 GlassButton(
                                     onClick = {
-                                        state.updateSearch(e.name)
-                                        state.navigate(DesktopRoute.SEARCH)
+                                        val card = with(lib) { e.toDesktopCard() }
+                                        if (e.url.startsWith("tmdb:")) {
+                                            state.openDetails(card)
+                                        } else {
+                                            state.updateSearch(e.name)
+                                            state.navigate(DesktopRoute.SEARCH)
+                                        }
                                     },
                                     primary = true,
                                 ) {

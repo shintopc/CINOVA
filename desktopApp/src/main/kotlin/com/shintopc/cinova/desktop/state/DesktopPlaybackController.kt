@@ -55,6 +55,9 @@ class DesktopPlaybackController {
     /** Optional hook invoked periodically during playback and forced on pause/stop/ended/detach. */
     var onProgressTick: ((metadata: PlaybackMetadata, positionMs: Long, durationMs: Long, force: Boolean) -> Unit)? = null
 
+    /** Optional hook invoked when playback genuinely reaches [PlaybackState.ENDED]. */
+    var onPlaybackEnded: ((metadata: PlaybackMetadata) -> Unit)? = null
+
     private fun emitProgress(force: Boolean) {
         val meta = metadata ?: return
         if (meta.isLive) return
@@ -84,6 +87,9 @@ class DesktopPlaybackController {
                     }
                     if (event.state in setOf(PlaybackState.PAUSED, PlaybackState.STOPPED, PlaybackState.ENDED)) {
                         emitProgress(force = true)
+                    }
+                    if (event.state == PlaybackState.ENDED) {
+                        metadata?.let { meta -> if (!meta.isLive) onPlaybackEnded?.invoke(meta) }
                     }
                 }
                 is PlaybackEvent.SnapshotChanged -> {

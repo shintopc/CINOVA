@@ -10,6 +10,7 @@ import com.shintopc.cinova.desktop.network.DesktopNetwork
 import com.shintopc.cinova.desktop.player.PlaybackRequest
 import com.shintopc.cinova.desktop.storage.DesktopStorage
 import com.shintopc.cinova.network.createDefaultHttpClientProvider
+import com.shintopc.cinova.sources.discovery.TmdbDesktopClient
 import com.shintopc.cinova.sources.extractor.ExtractorResult
 import com.shintopc.cinova.sources.extractor.JvmExtractorEngine
 import com.shintopc.cinova.sources.javascript.GraalJsRuntimeEngine
@@ -70,10 +71,21 @@ class DesktopAppState(
     val uiPrefs = DesktopUiPreferences()
     val tmdb = DesktopTmdbController()
     val library = DesktopLibraryController()
+    val mediaDetails = DesktopMediaDetailsController(
+        tmdbClientProvider = {
+            TmdbDesktopClient(DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider())
+        },
+        apiKeyProvider = tmdb::currentApiKey,
+        orchestratorProvider = { orchestrator },
+    )
+    private var previousRoute: DesktopRoute = DesktopRoute.HOME
 
     init {
         playback.onProgressTick = { meta, pos, dur, force ->
             library.recordProgress(meta, pos, dur, force)
+        }
+        playback.onPlaybackEnded = { meta ->
+            mediaDetails.onPlaybackEnded(meta)
         }
     }
 
@@ -109,7 +121,11 @@ class DesktopAppState(
         return loader.syncInto(orchestrator).also { lastPluginReport = it }
     }
 
-    suspend fun resolveAndPlayStream(stream: CinovaStream, title: String): String? {
+    suspend fun resolveAndPlayStream(
+        stream: CinovaStream,
+        title: String,
+        metadataOverride: PlaybackMetadata? = null,
+    ): String? {
         val directLower = stream.url.substringBefore('?').lowercase()
         val isDirect = directLower.endsWith(".mp4") || directLower.endsWith(".m3u8") ||
             directLower.endsWith(".mkv") || directLower.endsWith(".webm") || directLower.endsWith(".ts")
@@ -129,17 +145,21 @@ class DesktopAppState(
                 is ExtractorResult.Failure -> return res.reason
             }
         }
+        val subtitleLabel = "${stream.ecosystem.label} · ${stream.sourceName} · ${stream.quality}"
+        val meta = metadataOverride?.copy(
+            subtitle = metadataOverride.subtitle.ifBlank { subtitleLabel },
+        ) ?: PlaybackMetadata(
+            title = title,
+            subtitle = subtitleLabel,
+            isLive = finalUrl.contains(".m3u8", ignoreCase = true),
+        )
         playback.open(
             request = PlaybackRequest(
                 url = finalUrl,
                 headers = finalHeaders,
                 userAgent = stream.userAgent,
             ),
-            metadata = PlaybackMetadata(
-                title = title,
-                subtitle = "${stream.ecosystem.label} · ${stream.sourceName} · ${stream.quality}",
-                isLive = finalUrl.contains(".m3u8", ignoreCase = true),
-            ),
+            metadata = meta,
         )
         navigate(DesktopRoute.PLAYER)
         return null
@@ -185,8 +205,38 @@ class DesktopAppState(
         get() = (trendingMovies + popularSeries + continueWatching).distinctBy { it.id }
 
     fun navigate(route: DesktopRoute) {
+        if (route != DesktopRoute.DETAILS && currentRoute == DesktopRoute.DETAILS) {
+            mediaDetails.cancelAllJobs()
+        }
+        if (route != currentRoute && route != DesktopRoute.DETAILS) {
+            previousRoute = currentRoute
+        }
         currentRoute = route
         selectedItem = null
+    }
+
+    fun openDetails(item: DesktopMediaItem) {
+        val target = DesktopMediaDetailsController.parseTarget(item)
+        if (target != null) {
+            openDetails(target)
+        } else {
+            selectItem(item)
+        }
+    }
+
+    fun openDetails(target: MediaDetailsTarget) {
+        if (currentRoute != DesktopRoute.DETAILS) {
+            previousRoute = currentRoute
+        }
+        currentRoute = DesktopRoute.DETAILS
+        selectedItem = null
+        mediaDetails.open(target)
+    }
+
+    fun navigateBack() {
+        mediaDetails.cancelAllJobs()
+        val dest = if (previousRoute == DesktopRoute.DETAILS) DesktopRoute.HOME else previousRoute
+        currentRoute = dest
     }
 
     fun updateSearch(query: String) {

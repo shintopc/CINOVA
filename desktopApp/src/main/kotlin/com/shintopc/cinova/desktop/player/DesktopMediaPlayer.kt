@@ -25,6 +25,8 @@ data class PlaybackSnapshot(
     val hardwareDecoder: String? = null,
     val aspectRatio: String? = null,
     val hardwareDecodingMode: String = "auto-safe",
+    val playbackSpeed: Double = 1.0,
+    val scaleMode: String = "fit",
     val tracks: List<MediaTrack> = emptyList(),
 )
 
@@ -56,6 +58,12 @@ interface DesktopMediaPlayer {
     fun setAudioDelay(delayMs: Long) = Unit
     fun seekRelative(deltaMs: Long) = Unit
     fun setAspectRatio(ratio: String?) = Unit
+    fun setScaleMode(mode: String) = Unit
+    fun setPlaybackSpeed(speed: Double) = Unit
+    fun setSubtitleFontSize(size: Int) = Unit
+    fun setSubtitlePosition(positionPercent: Int) = Unit
+    fun frameStepForward() = Unit
+    fun frameStepBackward() = Unit
     fun setHardwareDecoding(mode: String) = Unit
     fun setFullscreen(fullscreen: Boolean) = Unit
     fun observe(listener: (PlaybackEvent) -> Unit)

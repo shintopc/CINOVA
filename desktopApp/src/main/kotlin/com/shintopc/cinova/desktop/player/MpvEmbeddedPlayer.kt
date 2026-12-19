@@ -221,12 +221,35 @@ class MpvEmbeddedPlayer(
     override fun disableSubtitles() { command("set", "sid", "no"); refreshSnapshot(includeTracks = true) }
     override fun loadSubtitleFile(path: String) {
         val file = File(path).absoluteFile
-        if (!file.isFile) { reportError(PlaybackError(-14, "Subtitle file was not found.")); return }
+        val validationError = com.shintopc.cinova.subtitles.SubtitleValidator.validateLocalFile(file)
+        if (validationError != null) {
+            reportError(PlaybackError(-14, validationError))
+            return
+        }
         command("sub-add", file.path, "select")
     }
     override fun setSubtitleDelay(delayMs: Long) { command("set", "sub-delay", (delayMs / 1000.0).toString()) }
     override fun setAudioDelay(delayMs: Long) { command("set", "audio-delay", (delayMs / 1000.0).toString()) }
     override fun setAspectRatio(ratio: String?) { command("set", "video-aspect-override", ratio ?: "no") }
+    override fun setScaleMode(mode: String) {
+        when (mode.lowercase()) {
+            "fill" -> { command("set", "panscan", "0"); command("set", "keepaspect", "no") }
+            "crop" -> { command("set", "keepaspect", "yes"); command("set", "panscan", "1.0") }
+            "original" -> { command("set", "keepaspect", "yes"); command("set", "panscan", "0"); command("set", "video-zoom", "0") }
+            else -> { command("set", "keepaspect", "yes"); command("set", "panscan", "0") }
+        }
+    }
+    override fun setPlaybackSpeed(speed: Double) {
+        command("set", "speed", speed.coerceIn(0.25, 4.0).toString())
+    }
+    override fun setSubtitleFontSize(size: Int) {
+        command("set", "sub-font-size", size.coerceIn(16, 96).toString())
+    }
+    override fun setSubtitlePosition(positionPercent: Int) {
+        command("set", "sub-pos", positionPercent.coerceIn(50, 100).toString())
+    }
+    override fun frameStepForward() { command("frame-step") }
+    override fun frameStepBackward() { command("frame-back-step") }
     override fun setHardwareDecoding(mode: String) {
         val safe = mode.takeIf { it in setOf("auto-safe", "auto", "no") } ?: "auto-safe"
         command("set", "hwdec", safe)

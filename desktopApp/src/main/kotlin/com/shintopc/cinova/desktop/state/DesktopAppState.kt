@@ -87,7 +87,9 @@ class DesktopAppState(
             library.recordProgress(meta, pos, dur, force)
         }
         playback.onPlaybackEnded = { meta ->
-            mediaDetails.onPlaybackEnded(meta)
+            if (uiPrefs.showNextEpisodePrompt || uiPrefs.autoplayNextEpisode) {
+                mediaDetails.onPlaybackEnded(meta)
+            }
         }
     }
 

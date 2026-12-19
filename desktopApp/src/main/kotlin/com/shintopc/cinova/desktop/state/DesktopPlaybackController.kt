@@ -47,10 +47,28 @@ class DesktopPlaybackController {
         private set
     var audioDelayMs by mutableStateOf(0L)
         private set
+    var playbackSpeed by mutableStateOf(1.0)
+        private set
+    var scaleMode by mutableStateOf("fit")
+        private set
+    var aspectRatio by mutableStateOf<String?>(null)
+        private set
+    var subtitleFontSize by mutableStateOf(44)
+        private set
+    var subtitlePosition by mutableStateOf(95)
+        private set
+    var subtitlesEnabled by mutableStateOf(true)
+        private set
 
     private var player: DesktopMediaPlayer? = null
     private var reconnectInProgress = false
     private var resumeSeekApplied = false
+    private var lastSelectedSubTrackId: Int? = null
+
+    companion object {
+        val PLAYBACK_SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
+        val SCALE_MODES = listOf("fit", "fill", "crop", "original")
+    }
 
     /** Optional hook invoked periodically during playback and forced on pause/stop/ended/detach. */
     var onProgressTick: ((metadata: PlaybackMetadata, positionMs: Long, durationMs: Long, force: Boolean) -> Unit)? = null
@@ -157,14 +175,78 @@ class DesktopPlaybackController {
     fun setVolume(value: Int) = player?.setVolume(value.coerceIn(0, 100)) ?: Unit
     fun setMuted(value: Boolean) = player?.setMute(value) ?: Unit
     fun selectAudioTrack(track: MediaTrack) { if (track.type == "audio") player?.selectAudioTrack(track.id) }
-    fun selectSubtitleTrack(track: MediaTrack) { if (track.type == "sub") player?.selectSubtitleTrack(track.id) }
-    fun disableSubtitles() = player?.disableSubtitles() ?: Unit
-    fun loadSubtitleFile(path: String) = player?.loadSubtitleFile(path) ?: Unit
-    fun setAspectRatio(ratio: String?) = player?.setAspectRatio(ratio) ?: Unit
+    fun cycleAudioTrack() {
+        val audioTracks = snapshot.tracks.filter { it.type == "audio" }
+        if (audioTracks.size <= 1) return
+        val currentIdx = audioTracks.indexOfFirst { it.selected }
+        val next = audioTracks[(currentIdx + 1) % audioTracks.size]
+        selectAudioTrack(next)
+    }
+    fun selectSubtitleTrack(track: MediaTrack) {
+        if (track.type == "sub") {
+            lastSelectedSubTrackId = track.id
+            subtitlesEnabled = true
+            player?.selectSubtitleTrack(track.id)
+        }
+    }
+    fun disableSubtitles() {
+        subtitlesEnabled = false
+        player?.disableSubtitles()
+    }
+    fun toggleSubtitles() {
+        if (subtitlesEnabled) {
+            val active = snapshot.tracks.firstOrNull { it.type == "sub" && it.selected }
+            if (active != null) lastSelectedSubTrackId = active.id
+            disableSubtitles()
+        } else {
+            val targetId = lastSelectedSubTrackId
+                ?: snapshot.tracks.firstOrNull { it.type == "sub" }?.id
+                ?: return
+            lastSelectedSubTrackId = targetId
+            subtitlesEnabled = true
+            player?.selectSubtitleTrack(targetId)
+        }
+    }
+    fun loadSubtitleFile(path: String) {
+        subtitlesEnabled = true
+        player?.loadSubtitleFile(path)
+    }
+    fun updateAspectRatio(ratio: String?) {
+        aspectRatio = ratio
+        player?.setAspectRatio(ratio)
+    }
+    fun updateScaleMode(mode: String) {
+        val safe = mode.lowercase().takeIf { it in SCALE_MODES } ?: "fit"
+        scaleMode = safe
+        player?.setScaleMode(safe)
+    }
+    fun updatePlaybackSpeed(speed: Double) {
+        val clamped = (Math.round(speed.coerceIn(0.5, 2.0) * 100.0) / 100.0)
+        playbackSpeed = clamped
+        player?.setPlaybackSpeed(clamped)
+    }
+    fun adjustPlaybackSpeed(delta: Double) = updatePlaybackSpeed(playbackSpeed + delta)
+    fun resetPlaybackSpeed() = updatePlaybackSpeed(1.0)
+    fun updateSubtitleFontSize(size: Int) {
+        val clamped = size.coerceIn(16, 96)
+        subtitleFontSize = clamped
+        player?.setSubtitleFontSize(clamped)
+    }
+    fun updateSubtitlePosition(positionPercent: Int) {
+        val clamped = positionPercent.coerceIn(50, 100)
+        subtitlePosition = clamped
+        player?.setSubtitlePosition(clamped)
+    }
+    fun frameStepForward() = player?.frameStepForward() ?: Unit
+    fun frameStepBackward() = player?.frameStepBackward() ?: Unit
     fun setHardwareDecoding(mode: String) = player?.setHardwareDecoding(mode) ?: Unit
     fun adjustSubtitleDelay(deltaMs: Long) {
         subtitleDelayMs += deltaMs
         player?.setSubtitleDelay(subtitleDelayMs)
+    }
+    fun resetSubtitleDelay() {
+        subtitleDelayMs = 0L
+        player?.setSubtitleDelay(0L)
     }
     fun adjustAudioDelay(deltaMs: Long) {
         audioDelayMs += deltaMs

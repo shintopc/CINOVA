@@ -266,6 +266,52 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                             detail = "Video Output: ${mpvConfig.vo} · Hardware Decoding: ${mpvConfig.hwdec} · Audio Output: ${mpvConfig.ao}",
                         )
                     }
+                    item("player_prefs") {
+                        val prefs = state.uiPrefs
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Player Preferences", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                Text("Default Playback Speed: ${prefs.defaultPlaybackSpeed}x", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0), key = { it }) { sp ->
+                                        FilterChip(
+                                            selected = prefs.defaultPlaybackSpeed == sp,
+                                            onClick = { prefs.updateDefaultPlaybackSpeed(sp) },
+                                            label = { Text("${sp}x") },
+                                        )
+                                    }
+                                }
+                                Text("Subtitle Font Size: ${prefs.subtitleFontSize}", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = false, onClick = { prefs.updateSubtitleFontSize(prefs.subtitleFontSize - 4) }, label = { Text("Smaller") })
+                                    FilterChip(selected = false, onClick = { prefs.updateSubtitleFontSize(44) }, label = { Text("Reset (44)") })
+                                    FilterChip(selected = false, onClick = { prefs.updateSubtitleFontSize(prefs.subtitleFontSize + 4) }, label = { Text("Larger") })
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Show Next Episode prompt", style = MaterialTheme.typography.bodyMedium, color = CinovaColors.TextPrimary)
+                                        Text("Offer the next episode banner when a TV episode ends", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                                    }
+                                    Switch(
+                                        checked = prefs.showNextEpisodePrompt,
+                                        onCheckedChange = prefs::updateShowNextEpisodePrompt,
+                                        colors = SwitchDefaults.colors(checkedThumbColor = CinovaColors.OrangePrimary),
+                                    )
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Autoplay next episode", style = MaterialTheme.typography.bodyMedium, color = CinovaColors.TextPrimary)
+                                        Text("Automatically open next episode on completion (off by default)", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                                    }
+                                    Switch(
+                                        checked = prefs.autoplayNextEpisode,
+                                        onCheckedChange = prefs::updateAutoplayNextEpisode,
+                                        colors = SwitchDefaults.colors(checkedThumbColor = CinovaColors.OrangePrimary),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SettingsCategory.LIVE_TV -> {
@@ -297,7 +343,8 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                     item("player_shortcuts") {
                         SettingsCard(
                             title = "Playback Shortcuts",
-                            detail = "Space Play/Pause · F Fullscreen · M Mute · Left/Right Seek (±10s, Shift ±30s) · Up/Down Volume · Esc Exit Fullscreen/Preview",
+                            detail = "Space Play/Pause · F Fullscreen · M Mute · Left/Right Seek (±10s, Shift ±30s) · Up/Down Volume\n" +
+                                "S Toggle Subtitles · A Cycle Audio · J/K Sub Delay (±250ms) · [/] Speed (±0.25x) · 0 Reset Speed · Esc Exit",
                         )
                     }
                 }

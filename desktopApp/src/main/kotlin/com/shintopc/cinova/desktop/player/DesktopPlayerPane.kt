@@ -170,6 +170,7 @@ private fun PlayerControls(
     var showSubtitleMenu by remember { mutableStateOf(false) }
     var showAspectMenu by remember { mutableStateOf(false) }
     var showDecoderMenu by remember { mutableStateOf(false) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
     var sliderPosition by remember { mutableStateOf(-1f) }
     val snapshot = controller.snapshot
     val duration = snapshot.durationMs?.takeIf { it > 0L }
@@ -239,8 +240,26 @@ private fun PlayerControls(
             Box {
                 TextButton(onClick = { showAspectMenu = true }) { Text("Aspect") }
                 DropdownMenu(expanded = showAspectMenu, onDismissRequest = { showAspectMenu = false }) {
-                    listOf("Auto" to null, "16:9" to "16:9", "4:3" to "4:3", "1:1" to "1:1").forEach { (label, ratio) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = { controller.setAspectRatio(ratio); showAspectMenu = false })
+                    listOf("Auto" to null, "16:9" to "16:9", "4:3" to "4:3", "2.35:1" to "2.35:1", "1:1" to "1:1").forEach { (label, ratio) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = { controller.updateAspectRatio(ratio); showAspectMenu = false })
+                    }
+                    DesktopPlaybackController.SCALE_MODES.forEach { mode ->
+                        val suffix = if (controller.scaleMode == mode) " ✓" else ""
+                        DropdownMenuItem(
+                            text = { Text("Scale: ${mode.replaceFirstChar(Char::uppercase)}$suffix") },
+                            onClick = { controller.updateScaleMode(mode); showAspectMenu = false },
+                        )
+                    }
+                }
+            }
+            Box {
+                TextButton(onClick = { showSpeedMenu = true }) {
+                    Text("${"%.2f".format(controller.playbackSpeed).trimEnd('0').trimEnd('.')}x")
+                }
+                DropdownMenu(expanded = showSpeedMenu, onDismissRequest = { showSpeedMenu = false }) {
+                    DesktopPlaybackController.PLAYBACK_SPEEDS.forEach { sp ->
+                        val label = "${sp}x" + if (controller.playbackSpeed == sp) " ✓" else ""
+                        DropdownMenuItem(text = { Text(label) }, onClick = { controller.updatePlaybackSpeed(sp); showSpeedMenu = false })
                     }
                 }
             }
@@ -264,8 +283,11 @@ private fun PlayerControls(
                     DropdownMenuItem(text = { Text("Off") }, onClick = { controller.disableSubtitles(); showSubtitleMenu = false })
                     tracks.forEach { track -> DropdownMenuItem(text = { Text(trackLabel(track) + if (track.external) " · external" else "") }, onClick = { controller.selectSubtitleTrack(track); showSubtitleMenu = false }) }
                     DropdownMenuItem(text = { Text("Load subtitle file…") }, onClick = { chooseSubtitle()?.let(controller::loadSubtitleFile); showSubtitleMenu = false })
-                    DropdownMenuItem(text = { Text("Subtitle delay −0.1 s (${controller.subtitleDelayMs} ms)") }, onClick = { controller.adjustSubtitleDelay(-100); showSubtitleMenu = false })
-                    DropdownMenuItem(text = { Text("Subtitle delay +0.1 s (${controller.subtitleDelayMs} ms)") }, onClick = { controller.adjustSubtitleDelay(100); showSubtitleMenu = false })
+                    DropdownMenuItem(text = { Text("Subtitle delay −0.25 s (${controller.subtitleDelayMs} ms)") }, onClick = { controller.adjustSubtitleDelay(-250); showSubtitleMenu = false })
+                    DropdownMenuItem(text = { Text("Subtitle delay +0.25 s (${controller.subtitleDelayMs} ms)") }, onClick = { controller.adjustSubtitleDelay(250); showSubtitleMenu = false })
+                    DropdownMenuItem(text = { Text("Reset subtitle delay") }, onClick = { controller.resetSubtitleDelay(); showSubtitleMenu = false })
+                    DropdownMenuItem(text = { Text("Font size − (${controller.subtitleFontSize})") }, onClick = { controller.updateSubtitleFontSize(controller.subtitleFontSize - 4) })
+                    DropdownMenuItem(text = { Text("Font size + (${controller.subtitleFontSize})") }, onClick = { controller.updateSubtitleFontSize(controller.subtitleFontSize + 4) })
                 }
             }
             Box {

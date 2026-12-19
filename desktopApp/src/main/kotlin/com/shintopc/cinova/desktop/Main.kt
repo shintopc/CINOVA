@@ -79,6 +79,13 @@ fun main() = application {
                     }
                     appState.playback.isAttached && event.key == Key.DirectionUp -> { appState.playback.setVolume(appState.playback.snapshot.volume + 5); true }
                     appState.playback.isAttached && event.key == Key.DirectionDown -> { appState.playback.setVolume(appState.playback.snapshot.volume - 5); true }
+                    appState.playback.isAttached && event.key == Key.S && !event.isCtrlPressed -> { appState.playback.toggleSubtitles(); true }
+                    appState.playback.isAttached && event.key == Key.A && !event.isCtrlPressed -> { appState.playback.cycleAudioTrack(); true }
+                    appState.playback.isAttached && event.key == Key.J && !event.isCtrlPressed -> { appState.playback.adjustSubtitleDelay(-250); true }
+                    appState.playback.isAttached && event.key == Key.K && !event.isCtrlPressed -> { appState.playback.adjustSubtitleDelay(250); true }
+                    appState.playback.isAttached && event.key == Key.LeftBracket && !event.isCtrlPressed -> { appState.playback.adjustPlaybackSpeed(-0.25); true }
+                    appState.playback.isAttached && event.key == Key.RightBracket && !event.isCtrlPressed -> { appState.playback.adjustPlaybackSpeed(0.25); true }
+                    appState.playback.isAttached && event.key == Key.Zero && !event.isCtrlPressed -> { appState.playback.resetPlaybackSpeed(); true }
                     else -> false
                 }
             } else {

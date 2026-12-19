@@ -54,6 +54,8 @@ fun main() = application {
                     event.isCtrlPressed && event.key == Key.Four -> { appState.navigate(DesktopRoute.SERIES); true }
                     event.isCtrlPressed && event.key == Key.Five -> { appState.navigate(DesktopRoute.SEARCH); true }
                     event.isCtrlPressed && event.key == Key.Six -> { appState.navigate(DesktopRoute.SETTINGS); true }
+                    event.isCtrlPressed && event.key == Key.Seven -> { appState.navigate(DesktopRoute.PLAYER); true }
+                    event.isCtrlPressed && event.key == Key.Eight -> { appState.navigate(DesktopRoute.PROFILES); true }
                     appState.playback.isAttached && event.key == Key.Escape -> { appState.playback.requestFullscreen(false); true }
                     appState.playback.isAttached && event.key == Key.F && !event.isCtrlPressed -> { appState.playback.toggleFullscreen(); true }
                     appState.playback.isAttached && event.key == Key.M && !event.isCtrlPressed -> { appState.playback.setMuted(!appState.playback.snapshot.muted); true }

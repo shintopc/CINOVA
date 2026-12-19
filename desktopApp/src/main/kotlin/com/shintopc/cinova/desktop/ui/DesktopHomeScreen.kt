@@ -87,6 +87,8 @@ fun DesktopContentHost(
             )
             DesktopRoute.SEARCH -> DesktopSearchScreen(state)
             DesktopRoute.SETTINGS -> DesktopSettingsScreen()
+            DesktopRoute.PLAYER -> DesktopPlayerScreen(state)
+            DesktopRoute.PROFILES -> DesktopProfilesScreen(state)
         }
     }
 }
@@ -331,7 +333,7 @@ private fun DesktopSettingsScreen() {
             SettingsInfoCard("Theme", "CINOVA Dark Charcoal (#0C0D10) & Orange (#FF7A00)")
         }
         item("window") {
-            SettingsInfoCard("Window", "Minimum 1100 × 700 (Resizable · F / Esc for Fullscreen)")
+            SettingsInfoCard("Minimum Window Size", "1100 × 700 (Resizable · F / Esc for Fullscreen)")
         }
         item("storage") {
             SettingsInfoCard(
@@ -350,7 +352,7 @@ private fun DesktopSettingsScreen() {
         item("shortcuts") {
             SettingsInfoCard(
                 "Keyboard Shortcuts",
-                "Ctrl+1..6 switch tabs · Space play/pause · F fullscreen · M mute · Left/Right seek · Up/Down volume · Esc exit fullscreen/preview",
+                "Ctrl+1..8 switch tabs · Space play/pause · F fullscreen · M mute · Left/Right seek · Up/Down volume · Esc exit fullscreen/preview",
             )
         }
     }

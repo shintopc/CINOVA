@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
@@ -21,4 +23,6 @@ enum class DesktopRoute(
     SERIES("Series", "Popular shows & continuing episodes", Icons.Default.Tv, "Ctrl+4"),
     SEARCH("Search", "Find titles, channels, and genres", Icons.Default.Search, "Ctrl+5"),
     SETTINGS("Settings", "Desktop appearance, storage & shortcuts", Icons.Default.Settings, "Ctrl+6"),
+    PLAYER("Player", "Play local video files & stream URLs via libmpv", Icons.Default.PlayCircle, "Ctrl+7"),
+    PROFILES("Profiles", "Local profiles, content mode & PIN lock", Icons.Default.Person, "Ctrl+8"),
 }

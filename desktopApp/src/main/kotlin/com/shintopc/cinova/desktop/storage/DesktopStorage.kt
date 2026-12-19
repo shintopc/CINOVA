@@ -61,6 +61,8 @@ object DesktopStorage {
     @Volatile
     private var initialized = false
 
+    fun isInitialized(): Boolean = initialized
+
     @Synchronized
     fun init(customPaths: AppPaths? = null) {
         if (initialized && customPaths == null) return

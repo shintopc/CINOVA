@@ -60,7 +60,32 @@ class DesktopAppState(
     var selectedItem by mutableStateOf<DesktopMediaItem?>(null)
         private set
 
-    val liveTv = LiveTvController(storeProvider = playlistStoreProvider)
+    val ecosystemAccess: EcosystemAccessController = EcosystemAccessController(
+        onEcosystemChanged = { id, enabled ->
+            id.cinovaEcosystem?.let { eco ->
+                orchestrator.setEcosystemEnabled(eco, enabled)
+            }
+            if (!enabled) {
+                orchestrator.clearCache()
+                when (id) {
+                    EcosystemId.TMDB -> {
+                        tmdb.clearFeeds()
+                        mediaDetails.clearCaches()
+                    }
+                    EcosystemId.STREMIO -> addons.clearLoaded()
+                    EcosystemId.IPTV -> liveTv.clearLoaded()
+                    EcosystemId.SMB -> smb.clearLoaded()
+                    else -> Unit
+                }
+            } else if (id == EcosystemId.TMDB) {
+                tmdb.loadHomeFeeds(force = true)
+            }
+        },
+    )
+    val liveTv: LiveTvController = LiveTvController(
+        storeProvider = playlistStoreProvider,
+        isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.IPTV) },
+    )
     val playback = DesktopPlaybackController()
     val profiles = DesktopProfilesController()
     val extractor = JvmExtractorEngine()
@@ -71,22 +96,14 @@ class DesktopAppState(
     private var pluginLoader: InstalledPluginLoader? = null
     private val stremioSourceIds = mutableSetOf<String>()
 
-    val addons = DesktopAddonsController(onAddonsChanged = ::syncStremioSources)
-    val smb = DesktopSmbController()
-    val uiPrefs = DesktopUiPreferences()
-    val ecosystemAccess: EcosystemAccessController = EcosystemAccessController(
-        onEcosystemChanged = { id, enabled ->
-            id.cinovaEcosystem?.let { eco ->
-                orchestrator.setEcosystemEnabled(eco, enabled)
-            }
-            if (!enabled) {
-                orchestrator.clearCache()
-                if (id == EcosystemId.TMDB) tmdb.clearFeeds()
-            } else if (id == EcosystemId.TMDB) {
-                tmdb.loadHomeFeeds(force = true)
-            }
-        },
+    val addons: DesktopAddonsController = DesktopAddonsController(
+        onAddonsChanged = ::syncStremioSources,
+        isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.STREMIO) },
     )
+    val smb: DesktopSmbController = DesktopSmbController(
+        isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.SMB) },
+    )
+    val uiPrefs = DesktopUiPreferences()
     val tmdb: DesktopTmdbController = DesktopTmdbController(
         isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.TMDB) },
     )
@@ -101,12 +118,13 @@ class DesktopAppState(
             maxConcurrent = uiPrefs.maxConcurrentDownloads,
         )
     }
-    val mediaDetails = DesktopMediaDetailsController(
+    val mediaDetails: DesktopMediaDetailsController = DesktopMediaDetailsController(
         tmdbClientProvider = {
             TmdbDesktopClient(DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider())
         },
         apiKeyProvider = tmdb::currentApiKey,
         orchestratorProvider = { orchestrator },
+        isTmdbEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.TMDB) },
     )
     private var previousRoute: DesktopRoute = DesktopRoute.HOME
 
@@ -161,6 +179,9 @@ class DesktopAppState(
         title: String,
         metadataOverride: PlaybackMetadata? = null,
     ): String? {
+        if (!ecosystemAccess.isCinovaEcosystemEnabled(stream.ecosystem)) {
+            return "${stream.ecosystem.label} is disabled. Enable it in Settings → Developer Options."
+        }
         val directLower = stream.url.substringBefore('?').lowercase()
         val isDirect = directLower.endsWith(".mp4") || directLower.endsWith(".m3u8") ||
             directLower.endsWith(".mkv") || directLower.endsWith(".webm") || directLower.endsWith(".ts")

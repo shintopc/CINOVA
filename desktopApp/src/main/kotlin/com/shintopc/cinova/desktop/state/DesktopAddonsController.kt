@@ -31,6 +31,7 @@ class DesktopAddonsController(
     },
     private val dlnaCaster: WindowsDlnaCaster = WindowsDlnaCaster(),
     private val onAddonsChanged: (List<StremioCinovaSource>) -> Unit = {},
+    private val isEnabledProvider: () -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -57,7 +58,22 @@ class DesktopAddonsController(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
+    fun clearLoaded() {
+        addons = emptyList()
+        selectedAddon = null
+        selectedCatalog = null
+        catalogItems = emptyList()
+        selectedMeta = null
+        streams = emptyList()
+        onAddonsChanged(emptyList())
+    }
+
     fun loadInitial() {
+        if (!isEnabledProvider()) {
+            clearLoaded()
+            errorMessage = "Stremio Add-ons are disabled. Enable them in Settings → Developer Options."
+            return
+        }
         val urls = storeProvider()?.listUrls().orEmpty()
         if (urls.isEmpty()) return
         scope.launch {
@@ -75,6 +91,10 @@ class DesktopAddonsController(
     }
 
     fun addAddon(manifestUrl: String) {
+        if (!isEnabledProvider()) {
+            errorMessage = "Stremio Add-ons are disabled. Enable them in Settings → Developer Options."
+            return
+        }
         scope.launch {
             isLoading = true
             errorMessage = null

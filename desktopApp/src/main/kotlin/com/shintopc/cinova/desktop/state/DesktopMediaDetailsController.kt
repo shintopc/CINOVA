@@ -55,6 +55,7 @@ class DesktopMediaDetailsController(
     private val apiKeyProvider: () -> String,
     private val orchestratorProvider: () -> CinovaSourceOrchestrator,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val isTmdbEnabledProvider: () -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -101,6 +102,17 @@ class DesktopMediaDetailsController(
     var nextEpisodePrompt by mutableStateOf<NextEpisodePrompt?>(null)
         private set
 
+    fun clearCaches() {
+        cancelAllJobs()
+        movieCache.clear()
+        seriesCache.clear()
+        seasonCache.clear()
+        movieDetails = null
+        seriesDetails = null
+        episodes = emptyList()
+        clearStreams()
+    }
+
     fun open(newTarget: MediaDetailsTarget) {
         cancelAllJobs()
         val gen = ++generation
@@ -112,6 +124,11 @@ class DesktopMediaDetailsController(
         detailsError = null
         seasonError = null
         clearStreams()
+
+        if (!isTmdbEnabledProvider()) {
+            detailsError = "TMDB Discovery is disabled. Enable it in Settings → Developer Options."
+            return
+        }
 
         val key = apiKeyProvider()
         if (key.isBlank()) {
@@ -167,6 +184,12 @@ class DesktopMediaDetailsController(
         selectedSeasonNumber = seasonNumber
         seasonError = null
         seasonJob?.cancel()
+
+        if (!isTmdbEnabledProvider()) {
+            episodes = emptyList()
+            seasonError = "TMDB Discovery is disabled. Enable it in Settings → Developer Options."
+            return
+        }
 
         val cacheKey = currentSeries.tmdbId to seasonNumber
         seasonCache[cacheKey]?.let { cached ->

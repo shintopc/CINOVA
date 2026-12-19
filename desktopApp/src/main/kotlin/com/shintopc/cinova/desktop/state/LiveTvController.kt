@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 class LiveTvController(
     private val storeProvider: () -> IptvPlaylistStore?,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val isEnabledProvider: () -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -119,7 +120,18 @@ class LiveTvController(
             }
         }
 
+    fun clearLoaded() {
+        playlists = emptyList()
+        selectedChannel = null
+        statusMessage = null
+    }
+
     suspend fun loadInitial() {
+        if (!isEnabledProvider()) {
+            clearLoaded()
+            errorMessage = "IPTV / Live TV is disabled. Enable it in Settings → Developer Options."
+            return
+        }
         val store = storeProvider() ?: return
         isLoading = true
         errorMessage = null
@@ -140,6 +152,10 @@ class LiveTvController(
     }
 
     suspend fun addRemotePlaylist(url: String, name: String? = null): PlaylistLoadResult? {
+        if (!isEnabledProvider()) {
+            errorMessage = "IPTV / Live TV is disabled. Enable it in Settings → Developer Options."
+            return null
+        }
         val store = storeProvider() ?: return null
         isLoading = true
         errorMessage = null
@@ -182,6 +198,10 @@ class LiveTvController(
     }
 
     suspend fun refresh() {
+        if (!isEnabledProvider()) {
+            errorMessage = "IPTV / Live TV is disabled. Enable it in Settings → Developer Options."
+            return
+        }
         val store = storeProvider() ?: return
         val targets = selectedPlaylistId?.let { listOf(it) } ?: playlists.filter { it.enabled }.map { it.id }
         if (targets.isEmpty()) return

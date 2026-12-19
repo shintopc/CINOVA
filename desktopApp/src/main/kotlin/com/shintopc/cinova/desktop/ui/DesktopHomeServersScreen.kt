@@ -85,12 +85,23 @@ fun DesktopHomeServersScreen(state: DesktopAppState) {
         }
 
         when (activeTab) {
-            HomeServerTab.SMB -> DesktopSmbScreen(state)
-            HomeServerTab.JELLYFIN -> JellyfinEmbyPane(state, label = "Jellyfin")
-            HomeServerTab.EMBY -> JellyfinEmbyPane(state, label = "Emby")
-            HomeServerTab.PLEX -> PlexPane(state)
-            HomeServerTab.WEBDAV -> WebDavPane(state)
+            HomeServerTab.SMB -> if (state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.SMB)) DesktopSmbScreen(state) else DisabledServerNotice("SMB Shares")
+            HomeServerTab.JELLYFIN -> if (state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.JELLYFIN)) JellyfinEmbyPane(state, label = "Jellyfin") else DisabledServerNotice("Jellyfin")
+            HomeServerTab.EMBY -> if (state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.EMBY)) JellyfinEmbyPane(state, label = "Emby") else DisabledServerNotice("Emby")
+            HomeServerTab.PLEX -> if (state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.PLEX)) PlexPane(state) else DisabledServerNotice("Plex")
+            HomeServerTab.WEBDAV -> if (state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.WEBDAV)) WebDavPane(state) else DisabledServerNotice("WebDAV")
         }
+    }
+}
+
+@Composable
+private fun DisabledServerNotice(name: String) {
+    com.shintopc.cinova.desktop.components.GlassPanel(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "$name is disabled. Enable it in Settings → Developer Options → Ecosystem & Extension Control.",
+            color = CinovaColors.OrangeSecondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

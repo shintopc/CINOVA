@@ -21,6 +21,7 @@ class DesktopSmbController(
         if (DesktopStorage.isInitialized()) SmbShareStore(DesktopStorage.paths, DesktopStorage.logger) else null
     },
     private val client: SmbShareClient = SmbShareClient(),
+    private val isEnabledProvider: () -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -39,7 +40,19 @@ class DesktopSmbController(
     var statusMessage by mutableStateOf<String?>(null)
         private set
 
+    fun clearLoaded() {
+        shares = emptyList()
+        selectedShare = null
+        currentPath = ""
+        entries = emptyList()
+    }
+
     fun loadInitial() {
+        if (!isEnabledProvider()) {
+            clearLoaded()
+            errorMessage = "SMB Shares are disabled. Enable them in Settings → Developer Options."
+            return
+        }
         shares = storeProvider()?.listShares().orEmpty().map(::decryptShare)
         if (selectedShare == null && shares.isNotEmpty()) {
             openShare(shares.first())
@@ -47,6 +60,10 @@ class DesktopSmbController(
     }
 
     fun addShare(name: String, url: String, username: String, password: String): Boolean {
+        if (!isEnabledProvider()) {
+            errorMessage = "SMB Shares are disabled. Enable them in Settings → Developer Options."
+            return false
+        }
         val store = storeProvider() ?: return false
         return runCatching {
             val encryptedPass = WindowsDpapiSecretBox.protect(password)
@@ -107,6 +124,10 @@ class DesktopSmbController(
     }
 
     private fun browsePath(share: SmbShareConfig, path: String) {
+        if (!isEnabledProvider()) {
+            errorMessage = "SMB Shares are disabled. Enable them in Settings → Developer Options."
+            return
+        }
         scope.launch {
             isLoading = true
             errorMessage = null

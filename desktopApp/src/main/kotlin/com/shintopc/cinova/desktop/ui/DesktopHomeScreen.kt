@@ -40,9 +40,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shintopc.cinova.desktop.navigation.DesktopRoute
+import com.shintopc.cinova.desktop.player.MpvConfiguration
 import com.shintopc.cinova.desktop.state.DesktopAppState
 import com.shintopc.cinova.desktop.state.DesktopMediaItem
+import com.shintopc.cinova.desktop.storage.DesktopStorage
+import com.shintopc.cinova.desktop.storage.WindowsAppPaths
 import com.shintopc.cinova.desktop.theme.CinovaColors
+import java.io.File
 
 @Composable
 fun DesktopContentHost(
@@ -316,11 +320,39 @@ private fun DesktopSearchScreen(state: DesktopAppState) {
 
 @Composable
 private fun DesktopSettingsScreen() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsInfoCard("Theme", "CINOVA Dark Charcoal (#0C0D10) & Orange (#FF7A00)")
-        SettingsInfoCard("Minimum Window Size", "1100 × 700 (Resizable)")
-        SettingsInfoCard("Keyboard Shortcuts", "Ctrl+1..6 switch sidebar tabs · Esc closes item preview")
-        SettingsInfoCard("Playback & Sources", "Scheduled for Stage 3+ (libmpv, shared networking & IPTV)")
+    val mpvConfig = MpvConfiguration()
+    val resolvedPaths = runCatching { DesktopStorage.paths }.getOrElse { WindowsAppPaths.resolve() }
+    val mpvPath = mpvConfig.libraryPath?.takeIf { it.isNotBlank() }
+        ?: File(resolvedPaths.dataDir, "native/win-x64/libmpv-2.dll").absolutePath
+    val mpvFound = File(mpvPath).isFile
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item("theme") {
+            SettingsInfoCard("Theme", "CINOVA Dark Charcoal (#0C0D10) & Orange (#FF7A00)")
+        }
+        item("window") {
+            SettingsInfoCard("Window", "Minimum 1100 × 700 (Resizable · F / Esc for Fullscreen)")
+        }
+        item("storage") {
+            SettingsInfoCard(
+                "Data & Cache Storage",
+                "Data: ${resolvedPaths.dataDir.absolutePath}\nCache: ${resolvedPaths.cacheDir.absolutePath}",
+            )
+        }
+        item("player") {
+            SettingsInfoCard(
+                "Embedded Player (libmpv)",
+                "Status: ${if (mpvFound) "DLL found" else "DLL not found (configure -Dmpv.library.path or MPV_LIBRARY_PATH)"}\n" +
+                    "Path: $mpvPath\n" +
+                    "Video: ${mpvConfig.vo} (${mpvConfig.hwdec}) · Audio: ${mpvConfig.ao}",
+            )
+        }
+        item("shortcuts") {
+            SettingsInfoCard(
+                "Keyboard Shortcuts",
+                "Ctrl+1..6 switch tabs · Space play/pause · F fullscreen · M mute · Left/Right seek · Up/Down volume · Esc exit fullscreen/preview",
+            )
+        }
     }
 }
 

@@ -1,0 +1,71 @@
+name: Windows Desktop
+
+on:
+  push:
+    branches: [feature/windows-desktop]
+    paths:
+      - "shared-core/**"
+      - "desktopApp/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/windows-desktop.yml"
+  pull_request:
+    paths:
+      - "shared-core/**"
+      - "desktopApp/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/windows-desktop.yml"
+  workflow_dispatch:
+    inputs:
+      package_installer:
+        description: "Build Windows .exe installer via jpackage and upload artifact"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Windows Build & Test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21.0.13"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Run shared-core and desktopApp tests
+        run: .\gradlew.bat :shared-core:test :desktopApp:test --stacktrace
+
+      - name: Package Windows EXE
+        if: github.event_name == 'workflow_dispatch' && inputs.package_installer || github.event_name == 'push'
+        run: .\gradlew.bat :desktopApp:packageExe --stacktrace
+
+      - name: Upload Windows EXE artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.package_installer || github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b54b08f08f23f127a8963b5e8 # v4.6.2
+        with:
+          name: cinova-windows-x64-exe
+          path: desktopApp/build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
+          retention-days: 14

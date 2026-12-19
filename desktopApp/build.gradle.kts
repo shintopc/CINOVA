@@ -20,8 +20,6 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.jna)
   implementation(libs.jna.platform)
-implementation(libs.jna)
-implementation(libs.jna.platform)
 
   testImplementation(libs.junit)
   testImplementation(compose.desktop.uiTestJUnit4)

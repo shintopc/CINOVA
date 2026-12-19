@@ -37,6 +37,7 @@ class DesktopAppState(
     val liveTv = LiveTvController(storeProvider = playlistStoreProvider)
     val playback = DesktopPlaybackController()
     val profiles = DesktopProfilesController()
+    val addons = DesktopAddonsController()
 
     val featured = DesktopMediaItem(
         id = "feat_1",

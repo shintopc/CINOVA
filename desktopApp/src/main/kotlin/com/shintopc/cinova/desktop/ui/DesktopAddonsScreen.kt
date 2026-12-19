@@ -64,6 +64,7 @@ import com.shintopc.cinova.sources.stremio.StremioStreamItem
 @Composable
 fun DesktopAddonsScreen(state: DesktopAppState) {
     val controller = state.addons
+    var tab by remember { mutableStateOf(0) } // 0 = Stremio Addons, 1 = Repositories & Plugins
     var manifestInput by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var castTarget by remember { mutableStateOf<StremioStreamItem?>(null) }
@@ -78,6 +79,33 @@ fun DesktopAddonsScreen(state: DesktopAppState) {
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = tab == 0,
+                onClick = { tab = 0 },
+                label = { Text("Stremio Addons") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = CinovaColors.OrangePrimary.copy(alpha = 0.22f),
+                    selectedLabelColor = CinovaColors.OrangeSecondary,
+                    labelColor = CinovaColors.TextSecondary,
+                ),
+            )
+            FilterChip(
+                selected = tab == 1,
+                onClick = { tab = 1 },
+                label = { Text("Repositories & Plugins") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = CinovaColors.OrangePrimary.copy(alpha = 0.22f),
+                    selectedLabelColor = CinovaColors.OrangeSecondary,
+                    labelColor = CinovaColors.TextSecondary,
+                ),
+            )
+        }
+
+        if (tab == 1) {
+            DesktopRepositoriesPanel(state)
+            return@Column
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

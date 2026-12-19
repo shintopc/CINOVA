@@ -122,7 +122,7 @@ fun DesktopContentHost(
                 DesktopRoute.PLAYER -> DesktopPlayerScreen(state)
                 DesktopRoute.PROFILES -> DesktopProfilesScreen(state)
                 DesktopRoute.ADDONS -> DesktopAddonsScreen(state)
-                DesktopRoute.SMB -> DesktopSmbScreen(state)
+                DesktopRoute.SMB -> DesktopHomeServersScreen(state)
                 DesktopRoute.TORRENTS -> DesktopTorrentsScreen(state)
             }
         }

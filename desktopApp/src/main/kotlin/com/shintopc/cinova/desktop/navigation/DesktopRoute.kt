@@ -29,6 +29,6 @@ enum class DesktopRoute(
     PLAYER("Player", "Play local video files & stream URLs via libmpv", Icons.Default.PlayCircle, "Ctrl+7"),
     PROFILES("Profiles", "Local profiles, content mode & PIN lock", Icons.Default.Person, "Ctrl+8"),
     ADDONS("Addons & Cast", "Stremio HTTP addons & DLNA Smart TV casting", Icons.Default.Extension, "Ctrl+9"),
-    SMB("SMB Shares", "Browse & stream network folders (smb://)", Icons.Default.FolderShared, "Ctrl+0"),
+    SMB("Home Servers", "SMB, Jellyfin, Emby, Plex & WebDAV", Icons.Default.FolderShared, "Ctrl+0"),
     TORRENTS("Torrents", "Search pure-HTTP torrent providers & magnets", Icons.Default.CloudDownload, "Ctrl+T"),
 }

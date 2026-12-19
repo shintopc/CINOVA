@@ -118,6 +118,41 @@ class DesktopProfilesController(
         return ok
     }
 
+    fun renameProfile(id: String, newName: String): Boolean {
+        val prefs = prefsProvider() ?: return false
+        val clean = newName.trim()
+        if (clean.isEmpty()) {
+            errorMessage = "Profile name cannot be empty."
+            return false
+        }
+        val store = storeProvider()
+        val duplicate = store.all(prefs).any { it.id != id && it.name.equals(clean, ignoreCase = true) }
+        if (duplicate) {
+            errorMessage = "A profile named \"$clean\" already exists."
+            return false
+        }
+        val ok = store.rename(prefs, id, clean)
+        if (ok) {
+            refresh()
+            errorMessage = null
+            statusMessage = "Renamed profile to \"$clean\"."
+        } else {
+            errorMessage = "Could not rename profile."
+        }
+        return ok
+    }
+
+    fun setProfileTone(id: String, toneName: String): Boolean {
+        val prefs = prefsProvider() ?: return false
+        val ok = storeProvider().setTone(prefs, id, toneName)
+        if (ok) {
+            refresh()
+            errorMessage = null
+            statusMessage = "Updated profile avatar style."
+        }
+        return ok
+    }
+
     fun deleteProfile(id: String): Boolean {
         val prefs = prefsProvider() ?: return false
         if (id == ProfilesStore.DEFAULT) {

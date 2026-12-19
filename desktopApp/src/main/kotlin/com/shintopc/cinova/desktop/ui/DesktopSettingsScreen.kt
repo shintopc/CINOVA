@@ -359,8 +359,13 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                     }
                     item("backup_restore") {
                         var backupStatus by remember { mutableStateOf<String?>(null) }
-                        val backupFile = remember(resolvedPaths) { File(resolvedPaths.dataDir, "cinova_backup.json") }
+                        var pendingRestoreFile by remember { mutableStateOf<File?>(null) }
+                        var pendingValidation by remember { mutableStateOf<com.shintopc.cinova.backup.BackupValidation?>(null) }
+                        var restoreSettings by remember { mutableStateOf(true) }
+                        var restoreProfiles by remember { mutableStateOf(false) }
+                        var restoreRepos by remember { mutableStateOf(false) }
                         val backupMgr = remember { com.shintopc.cinova.backup.DesktopBackupManager(DesktopStorage.logger) }
+
                         GlassPanel(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Backup & Restore", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
@@ -373,37 +378,57 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                                     FilterChip(
                                         selected = false,
                                         onClick = {
-                                            val payload = com.shintopc.cinova.backup.BackupPayload(
-                                                settings = mapOf(
-                                                    "sidebar_collapsed" to state.uiPrefs.sidebarCollapsed.toString(),
-                                                    "animations_enabled" to state.uiPrefs.animationsEnabled.toString(),
-                                                    "compact_density" to state.uiPrefs.compactDensity.toString(),
-                                                    "default_route" to state.uiPrefs.defaultRoute.name,
-                                                    "player_default_speed" to state.uiPrefs.defaultPlaybackSpeed.toString(),
-                                                    "player_sub_font_size" to state.uiPrefs.subtitleFontSize.toString(),
-                                                    "downloads_max_concurrent" to state.uiPrefs.maxConcurrentDownloads.toString(),
-                                                ),
-                                                ecosystemStatesReadOnly = com.shintopc.cinova.desktop.state.EcosystemId.entries.associate {
-                                                    it.name to state.ecosystemAccess.isEnabled(it)
-                                                },
-                                            )
-                                            backupMgr.exportToFile(backupFile, payload)
-                                                .onSuccess { backupStatus = "Exported backup (v${it.version}, ${it.settingsCount} settings) to ${backupFile.name}." }
-                                                .onFailure { backupStatus = "Export failed: ${it.message}" }
+                                            val chooser = javax.swing.JFileChooser().apply {
+                                                dialogTitle = "Export CINOVA Backup"
+                                                selectedFile = File(resolvedPaths.dataDir, "cinova_backup.json")
+                                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter("JSON Backup", "json")
+                                            }
+                                            if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                                                val dest = chooser.selectedFile.let { if (it.name.endsWith(".json", true)) it else File(it.parentFile, "${it.name}.json") }
+                                                val payload = com.shintopc.cinova.backup.BackupPayload(
+                                                    settings = mapOf(
+                                                        "sidebar_collapsed" to state.uiPrefs.sidebarCollapsed.toString(),
+                                                        "animations_enabled" to state.uiPrefs.animationsEnabled.toString(),
+                                                        "compact_density" to state.uiPrefs.compactDensity.toString(),
+                                                        "default_route" to state.uiPrefs.defaultRoute.name,
+                                                        "player_default_speed" to state.uiPrefs.defaultPlaybackSpeed.toString(),
+                                                        "player_sub_font_size" to state.uiPrefs.subtitleFontSize.toString(),
+                                                        "downloads_max_concurrent" to state.uiPrefs.maxConcurrentDownloads.toString(),
+                                                    ),
+                                                    ecosystemStatesReadOnly = EcosystemId.entries.associate {
+                                                        it.name to state.ecosystemAccess.isEnabled(it)
+                                                    },
+                                                )
+                                                backupMgr.exportToFile(dest, payload)
+                                                    .onSuccess { backupStatus = "Exported backup (v${it.version}, ${it.settingsCount} settings) to ${dest.name}." }
+                                                    .onFailure { backupStatus = "Export failed: ${it.message}" }
+                                            }
                                         },
-                                        label = { Text("Export Backup") },
+                                        label = { Text("Export Backup…") },
                                     )
                                     FilterChip(
                                         selected = false,
                                         onClick = {
-                                            val v = backupMgr.inspectFile(backupFile)
-                                            backupStatus = if (v.valid) {
-                                                "Valid backup v${v.version} (${v.settingsCount} settings). Secrets excluded."
-                                            } else {
-                                                v.error ?: "Invalid backup."
+                                            val chooser = javax.swing.JFileChooser().apply {
+                                                dialogTitle = "Open CINOVA Backup"
+                                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter("JSON Backup", "json")
+                                            }
+                                            if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                                                val chosen = chooser.selectedFile
+                                                val v = backupMgr.inspectFile(chosen)
+                                                if (v.valid) {
+                                                    pendingRestoreFile = chosen
+                                                    pendingValidation = v
+                                                    restoreSettings = v.settingsCount > 0
+                                                    restoreProfiles = v.hasProfiles
+                                                    restoreRepos = v.hasRepositories
+                                                    backupStatus = "Inspected ${chosen.name} (v${v.version}, ${v.settingsCount} settings)."
+                                                } else {
+                                                    backupStatus = v.error ?: "Invalid backup file."
+                                                }
                                             }
                                         },
-                                        label = { Text("Inspect Backup") },
+                                        label = { Text("Open & Restore…") },
                                     )
                                     FilterChip(
                                         selected = false,
@@ -419,26 +444,133 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                                 }
                             }
                         }
+
+                        val fileToRestore = pendingRestoreFile
+                        val valInfo = pendingValidation
+                        if (fileToRestore != null && valInfo != null) {
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { pendingRestoreFile = null; pendingValidation = null },
+                                containerColor = CinovaColors.SurfaceElevated,
+                                title = { Text("Restore Backup v${valInfo.version}", color = CinovaColors.TextPrimary) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            "${fileToRestore.name} · Secrets excluded · Disabled ecosystems remain disabled.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CinovaColors.TextSecondary,
+                                        )
+                                        if (valInfo.settingsCount > 0) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                androidx.compose.material3.Checkbox(checked = restoreSettings, onCheckedChange = { restoreSettings = it })
+                                                Text("Application Settings (${valInfo.settingsCount})", color = CinovaColors.TextPrimary)
+                                            }
+                                        }
+                                        if (valInfo.hasProfiles) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                androidx.compose.material3.Checkbox(checked = restoreProfiles, onCheckedChange = { restoreProfiles = it })
+                                                Text("Profiles", color = CinovaColors.TextPrimary)
+                                            }
+                                        }
+                                        if (valInfo.hasRepositories) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                androidx.compose.material3.Checkbox(checked = restoreRepos, onCheckedChange = { restoreRepos = it })
+                                                Text("Repository Configuration", color = CinovaColors.TextPrimary)
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            androidx.compose.material3.TextButton(onClick = {
+                                                restoreSettings = valInfo.settingsCount > 0
+                                                restoreProfiles = valInfo.hasProfiles
+                                                restoreRepos = valInfo.hasRepositories
+                                            }) { Text("Select All") }
+                                            androidx.compose.material3.TextButton(onClick = {
+                                                restoreSettings = false; restoreProfiles = false; restoreRepos = false
+                                            }) { Text("Deselect All") }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.Button(
+                                        onClick = {
+                                            val res = backupMgr.restoreFromFile(
+                                                fileToRestore,
+                                                com.shintopc.cinova.backup.RestoreSelection(restoreSettings, restoreProfiles, restoreRepos),
+                                            )
+                                            if (res.success) {
+                                                res.appliedSettings["sidebar_collapsed"]?.toBooleanStrictOrNull()?.let(state.uiPrefs::updateSidebarCollapsed)
+                                                res.appliedSettings["animations_enabled"]?.toBooleanStrictOrNull()?.let(state.uiPrefs::updateAnimationsEnabled)
+                                                res.appliedSettings["compact_density"]?.toBooleanStrictOrNull()?.let(state.uiPrefs::updateCompactDensity)
+                                                res.appliedSettings["default_route"]?.let { name ->
+                                                    DesktopRoute.entries.firstOrNull { it.name == name }?.let(state.uiPrefs::updateDefaultRoute)
+                                                }
+                                                res.appliedSettings["player_default_speed"]?.toDoubleOrNull()?.let(state.uiPrefs::updateDefaultPlaybackSpeed)
+                                                res.appliedSettings["player_sub_font_size"]?.toIntOrNull()?.let(state.uiPrefs::updateSubtitleFontSize)
+                                                res.appliedSettings["downloads_max_concurrent"]?.toIntOrNull()?.let { n ->
+                                                    state.uiPrefs.updateMaxConcurrentDownloads(n)
+                                                    state.downloads?.updateMaxConcurrent(n)
+                                                }
+                                                backupStatus = "Restored ${res.appliedSettings.size} setting(s). Disabled ecosystems remained disabled."
+                                            } else {
+                                                backupStatus = res.error ?: "Restore failed."
+                                            }
+                                            pendingRestoreFile = null
+                                            pendingValidation = null
+                                        },
+                                    ) { Text("Restore Selected") }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(onClick = { pendingRestoreFile = null; pendingValidation = null }) {
+                                        Text("Cancel")
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
 
                 SettingsCategory.SHORTCUTS -> {
                     item("shortcuts_actions") {
+                        var confirmReset by remember { mutableStateOf(false) }
+                        var statusMsg by remember { mutableStateOf<String?>(null) }
                         GlassPanel(modifier = Modifier.fillMaxWidth()) {
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Keyboard Shortcuts", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
-                                    Text("Conflict-checked navigation & playback bindings.", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Keyboard Shortcuts", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                        Text("Click Edit to reassign any binding with conflict detection.", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                                    }
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { confirmReset = true },
+                                        label = { Text("Restore Defaults") },
+                                    )
                                 }
-                                FilterChip(
-                                    selected = false,
-                                    onClick = state.shortcuts::restoreDefaults,
-                                    label = { Text("Restore Defaults") },
-                                )
+                                statusMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CinovaColors.OrangeSecondary) }
                             }
+                        }
+                        if (confirmReset) {
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { confirmReset = false },
+                                containerColor = CinovaColors.SurfaceElevated,
+                                title = { Text("Restore default shortcuts?", color = CinovaColors.TextPrimary) },
+                                text = { Text("All custom keyboard bindings will reset to CINOVA defaults.", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary) },
+                                confirmButton = {
+                                    androidx.compose.material3.Button(onClick = {
+                                        state.shortcuts.restoreDefaults()
+                                        confirmReset = false
+                                        statusMsg = "Restored default keyboard shortcuts."
+                                    }) { Text("Restore") }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
+                                },
+                            )
                         }
                     }
                     items(com.shintopc.cinova.desktop.state.DesktopShortcutsController.DEFAULTS, key = { it.id }) { binding ->
+                        var editing by remember { mutableStateOf(false) }
+                        var draftKey by remember { mutableStateOf("") }
+                        var errMsg by remember { mutableStateOf<String?>(null) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -447,6 +579,7 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                                 .border(1.dp, CinovaColors.GlassBorder, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(binding.label, style = MaterialTheme.typography.bodyMedium, color = CinovaColors.TextPrimary)
@@ -457,6 +590,43 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                                 style = MaterialTheme.typography.labelMedium,
                                 color = CinovaColors.OrangeSecondary,
                                 fontWeight = FontWeight.SemiBold,
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    draftKey = state.shortcuts.keyFor(binding.id)
+                                    errMsg = null
+                                    editing = true
+                                },
+                                label = { Text("Edit") },
+                            )
+                        }
+                        if (editing) {
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { editing = false },
+                                containerColor = CinovaColors.SurfaceElevated,
+                                title = { Text("Edit \"${binding.label}\"", color = CinovaColors.TextPrimary) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Enter or type the key combination (e.g. Ctrl+Shift+S, Alt+1, Space).", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                                        androidx.compose.material3.OutlinedTextField(
+                                            value = draftKey,
+                                            onValueChange = { draftKey = it; errMsg = null },
+                                            label = { Text("Key combination") },
+                                            singleLine = true,
+                                        )
+                                        errMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF6B6B)) }
+                                    }
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.Button(onClick = {
+                                        val err = state.shortcuts.reassign(binding.id, draftKey)
+                                        if (err != null) errMsg = err else editing = false
+                                    }) { Text("Save") }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") }
+                                },
                             )
                         }
                     }

@@ -57,6 +57,8 @@ import com.shintopc.cinova.profiles.ProfilesStore
 fun DesktopProfilesScreen(state: DesktopAppState) {
     val controller = state.profiles
     var showAddDialog by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<ProfilesStore.ProfileRecord?>(null) }
+    var deleteTarget by remember { mutableStateOf<ProfilesStore.ProfileRecord?>(null) }
     var pinPromptProfile by remember { mutableStateOf<ProfilesStore.ProfileRecord?>(null) }
     var pinConfigProfile by remember { mutableStateOf<ProfilesStore.ProfileRecord?>(null) }
 
@@ -125,7 +127,8 @@ fun DesktopProfilesScreen(state: DesktopAppState) {
                     },
                     onContentModeChange = { mode -> controller.setContentMode(profile.id, mode) },
                     onConfigurePin = { pinConfigProfile = profile },
-                    onDelete = { controller.deleteProfile(profile.id) },
+                    onRename = { renameTarget = profile },
+                    onDelete = { deleteTarget = profile },
                 )
             }
         }
@@ -138,6 +141,54 @@ fun DesktopProfilesScreen(state: DesktopAppState) {
                 if (controller.addProfile(name)) {
                     showAddDialog = false
                 }
+            },
+        )
+    }
+
+    renameTarget?.let { target ->
+        var newName by remember(target.id) { mutableStateOf(target.name) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            containerColor = CinovaColors.SurfaceElevated,
+            title = { Text("Rename Profile", color = CinovaColors.TextPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Profile name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(onClick = { if (controller.renameProfile(target.id, newName)) renameTarget = null }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            containerColor = CinovaColors.SurfaceElevated,
+            title = { Text("Delete \"${target.name}\"?", color = CinovaColors.TextPrimary) },
+            text = {
+                Text(
+                    "This removes the profile record. Shared downloaded media files are preserved.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CinovaColors.TextSecondary,
+                )
+            },
+            confirmButton = {
+                Button(onClick = { controller.deleteProfile(target.id); deleteTarget = null }) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
             },
         )
     }
@@ -180,6 +231,7 @@ private fun ProfileCard(
     onSwitch: () -> Unit,
     onContentModeChange: (ProfilesStore.ContentMode) -> Unit,
     onConfigurePin: () -> Unit,
+    onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
@@ -247,6 +299,9 @@ private fun ProfileCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = onRename) {
+                    Text("Rename")
+                }
                 OutlinedButton(onClick = onConfigurePin) {
                     Icon(
                         if (profile.hasPin) Icons.Default.Lock else Icons.Default.LockOpen,

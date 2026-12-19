@@ -35,6 +35,7 @@ fun main() = application {
     val appState = remember {
         DesktopAppState().apply {
             uiPrefs.load()
+            shortcuts.load()
             ecosystemAccess.load()
             ecosystemAccess.applyAllToOrchestrator(orchestrator)
             profiles.refresh()

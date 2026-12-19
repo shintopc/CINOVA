@@ -104,6 +104,7 @@ class DesktopAppState(
         isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.SMB) },
     )
     val uiPrefs = DesktopUiPreferences()
+    val shortcuts = DesktopShortcutsController()
     val tmdb: DesktopTmdbController = DesktopTmdbController(
         isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.TMDB) },
     )

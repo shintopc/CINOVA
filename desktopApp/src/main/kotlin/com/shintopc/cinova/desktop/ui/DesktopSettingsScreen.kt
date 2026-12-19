@@ -357,22 +357,108 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                             }
                         }
                     }
+                    item("backup_restore") {
+                        var backupStatus by remember { mutableStateOf<String?>(null) }
+                        val backupFile = remember(resolvedPaths) { File(resolvedPaths.dataDir, "cinova_backup.json") }
+                        val backupMgr = remember { com.shintopc.cinova.backup.DesktopBackupManager(DesktopStorage.logger) }
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Backup & Restore", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                Text(
+                                    "Versioned JSON backup excludes API keys, passwords, cookies, and downloaded media. Restoring never silently enables disabled ecosystems.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CinovaColors.TextSecondary,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            val payload = com.shintopc.cinova.backup.BackupPayload(
+                                                settings = mapOf(
+                                                    "sidebar_collapsed" to state.uiPrefs.sidebarCollapsed.toString(),
+                                                    "animations_enabled" to state.uiPrefs.animationsEnabled.toString(),
+                                                    "compact_density" to state.uiPrefs.compactDensity.toString(),
+                                                    "default_route" to state.uiPrefs.defaultRoute.name,
+                                                    "player_default_speed" to state.uiPrefs.defaultPlaybackSpeed.toString(),
+                                                    "player_sub_font_size" to state.uiPrefs.subtitleFontSize.toString(),
+                                                    "downloads_max_concurrent" to state.uiPrefs.maxConcurrentDownloads.toString(),
+                                                ),
+                                                ecosystemStatesReadOnly = com.shintopc.cinova.desktop.state.EcosystemId.entries.associate {
+                                                    it.name to state.ecosystemAccess.isEnabled(it)
+                                                },
+                                            )
+                                            backupMgr.exportToFile(backupFile, payload)
+                                                .onSuccess { backupStatus = "Exported backup (v${it.version}, ${it.settingsCount} settings) to ${backupFile.name}." }
+                                                .onFailure { backupStatus = "Export failed: ${it.message}" }
+                                        },
+                                        label = { Text("Export Backup") },
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            val v = backupMgr.inspectFile(backupFile)
+                                            backupStatus = if (v.valid) {
+                                                "Valid backup v${v.version} (${v.settingsCount} settings). Secrets excluded."
+                                            } else {
+                                                v.error ?: "Invalid backup."
+                                            }
+                                        },
+                                        label = { Text("Inspect Backup") },
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            state.orchestrator.clearCache()
+                                            backupStatus = "Cleared temporary provider search cache."
+                                        },
+                                        label = { Text("Clear Provider Cache") },
+                                    )
+                                }
+                                backupStatus?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = CinovaColors.OrangeSecondary)
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SettingsCategory.SHORTCUTS -> {
-                    item("nav_shortcuts") {
-                        SettingsCard(
-                            title = "Navigation Shortcuts",
-                            detail = "Ctrl+1 Home · Ctrl+2 Live TV · Ctrl+3 Movies · Ctrl+4 Series · Ctrl+5 Search\n" +
-                                "Ctrl+6 Settings · Ctrl+7 Player · Ctrl+8 Profiles · Ctrl+9 Addons & Cast · Ctrl+0 SMB Shares",
-                        )
+                    item("shortcuts_actions") {
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Keyboard Shortcuts", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                    Text("Conflict-checked navigation & playback bindings.", style = MaterialTheme.typography.bodySmall, color = CinovaColors.TextSecondary)
+                                }
+                                FilterChip(
+                                    selected = false,
+                                    onClick = state.shortcuts::restoreDefaults,
+                                    label = { Text("Restore Defaults") },
+                                )
+                            }
+                        }
                     }
-                    item("player_shortcuts") {
-                        SettingsCard(
-                            title = "Playback Shortcuts",
-                            detail = "Space Play/Pause · F Fullscreen · M Mute · Left/Right Seek (±10s, Shift ±30s) · Up/Down Volume\n" +
-                                "S Toggle Subtitles · A Cycle Audio · J/K Sub Delay (±250ms) · [/] Speed (±0.25x) · 0 Reset Speed · Esc Exit",
-                        )
+                    items(com.shintopc.cinova.desktop.state.DesktopShortcutsController.DEFAULTS, key = { it.id }) { binding ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CinovaColors.Surface)
+                                .border(1.dp, CinovaColors.GlassBorder, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(binding.label, style = MaterialTheme.typography.bodyMedium, color = CinovaColors.TextPrimary)
+                                Text(binding.category, style = MaterialTheme.typography.labelSmall, color = CinovaColors.TextTertiary)
+                            }
+                            Text(
+                                text = state.shortcuts.keyFor(binding.id),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CinovaColors.OrangeSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
 
@@ -442,6 +528,15 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                                 }
                             }
                         }
+                    }
+                    item("runtime_diagnostics") {
+                        SettingsCard(
+                            title = "Runtime & Environment Diagnostics",
+                            detail = "App: CINOVA Desktop 1.0.0 (build 2026.12)\n" +
+                                "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})\n" +
+                                "Java: ${System.getProperty("java.version")} (${System.getProperty("java.vendor")})\n" +
+                                "Ecosystems: ${state.ecosystemAccess.enabledCount()} enabled / ${state.ecosystemAccess.disabledCount()} disabled",
+                        )
                     }
                     item("js_runtime") {
                         val diag = state.jsRuntime.diagnostics()
@@ -622,7 +717,9 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                                         .padding(vertical = 2.dp),
                                 )
                                 Text(
-                                    text = "Built with Kotlin, Compose Multiplatform Desktop, Shared Core & libmpv.\nLicensed under GNU GPL v3.0 · Developed by Shinto PC.",
+                                    text = "Built with Kotlin, Compose Multiplatform Desktop, Shared Core & libmpv.\n" +
+                                        "Third-party libraries: OkHttp, GraalJS, Jsoup, JNA, smbj, NanoHTTPD.\n" +
+                                        "Licensed under GNU GPL v3.0 · Developed by Shinto PC.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = CinovaColors.TextSecondary,
                                 )

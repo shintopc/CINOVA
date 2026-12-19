@@ -117,12 +117,13 @@ fun DesktopContentHost(
                     animationsEnabled = animEnabled,
                     onItemClick = state::selectItem,
                 )
-                DesktopRoute.SEARCH -> DesktopSearchScreen(state)
+                DesktopRoute.SEARCH -> DesktopUnifiedSearchScreen(state)
                 DesktopRoute.SETTINGS -> DesktopSettingsScreen(state)
                 DesktopRoute.PLAYER -> DesktopPlayerScreen(state)
                 DesktopRoute.PROFILES -> DesktopProfilesScreen(state)
                 DesktopRoute.ADDONS -> DesktopAddonsScreen(state)
                 DesktopRoute.SMB -> DesktopSmbScreen(state)
+                DesktopRoute.TORRENTS -> DesktopTorrentsScreen(state)
             }
         }
     }
@@ -325,57 +326,6 @@ private fun DesktopCatalogScreen(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("header") { SectionHeader(title, subtitle) }
         item("grid") { ResponsiveContentGrid(items = items, onItemClick = onItemClick) }
-    }
-}
-
-@Composable
-private fun DesktopSearchScreen(state: DesktopAppState) {
-    val q = state.searchQuery.trim()
-    val matches = if (q.isEmpty()) {
-        state.allItems
-    } else {
-        state.allItems.filter {
-            it.title.contains(q, ignoreCase = true) || it.category.contains(q, ignoreCase = true)
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = state::updateSearch,
-            placeholder = { Text("Search movies, series, or genres…", color = CinovaColors.TextTertiary) },
-            leadingIcon = { Icon(Icons.Default.Search, null, tint = CinovaColors.OrangeSecondary) },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CinovaColors.OrangePrimary,
-                unfocusedBorderColor = CinovaColors.GlassBorder,
-                focusedTextColor = CinovaColors.TextPrimary,
-                unfocusedTextColor = CinovaColors.TextPrimary,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item("results_header") {
-                SectionHeader(
-                    title = if (q.isEmpty()) "All Sample Titles" else "Results for \"$q\"",
-                    subtitle = "${matches.size} items",
-                )
-            }
-            item("results_grid") {
-                if (matches.isEmpty()) {
-                    GlassPanel(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "No matching titles found.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CinovaColors.TextSecondary,
-                        )
-                    }
-                } else {
-                    ResponsiveContentGrid(items = matches, onItemClick = state::selectItem)
-                }
-            }
-        }
     }
 }
 

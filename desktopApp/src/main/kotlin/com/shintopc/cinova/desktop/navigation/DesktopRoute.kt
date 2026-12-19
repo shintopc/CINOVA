@@ -1,6 +1,7 @@
 package com.shintopc.cinova.desktop.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Home
@@ -29,4 +30,5 @@ enum class DesktopRoute(
     PROFILES("Profiles", "Local profiles, content mode & PIN lock", Icons.Default.Person, "Ctrl+8"),
     ADDONS("Addons & Cast", "Stremio HTTP addons & DLNA Smart TV casting", Icons.Default.Extension, "Ctrl+9"),
     SMB("SMB Shares", "Browse & stream network folders (smb://)", Icons.Default.FolderShared, "Ctrl+0"),
+    TORRENTS("Torrents", "Search pure-HTTP torrent providers & magnets", Icons.Default.CloudDownload, "Ctrl+T"),
 }

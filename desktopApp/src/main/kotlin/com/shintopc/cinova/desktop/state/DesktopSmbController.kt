@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.shintopc.cinova.desktop.security.WindowsDpapiSecretBox
 import com.shintopc.cinova.desktop.storage.DesktopStorage
 import com.shintopc.cinova.sources.smb.SmbEntry
 import com.shintopc.cinova.sources.smb.SmbShareClient
@@ -39,7 +40,7 @@ class DesktopSmbController(
         private set
 
     fun loadInitial() {
-        shares = storeProvider()?.listShares().orEmpty()
+        shares = storeProvider()?.listShares().orEmpty().map(::decryptShare)
         if (selectedShare == null && shares.isNotEmpty()) {
             openShare(shares.first())
         }
@@ -48,8 +49,9 @@ class DesktopSmbController(
     fun addShare(name: String, url: String, username: String, password: String): Boolean {
         val store = storeProvider() ?: return false
         return runCatching {
-            val created = store.addShare(name, url, username, password)
-            shares = store.listShares()
+            val encryptedPass = WindowsDpapiSecretBox.protect(password)
+            val created = decryptShare(store.addShare(name, url, username, encryptedPass))
+            shares = store.listShares().map(::decryptShare)
             errorMessage = null
             statusMessage = "Added SMB share \"${created.name}\"."
             openShare(created)
@@ -60,9 +62,14 @@ class DesktopSmbController(
         }
     }
 
+    private fun decryptShare(share: SmbShareConfig): SmbShareConfig {
+        val plain = WindowsDpapiSecretBox.unprotect(share.password) ?: ""
+        return share.copy(password = plain)
+    }
+
     fun removeShare(id: String) {
         client.unregister(id)
-        shares = storeProvider()?.removeShare(id).orEmpty()
+        shares = storeProvider()?.removeShare(id).orEmpty().map(::decryptShare)
         if (selectedShare?.id == id) {
             selectedShare = shares.firstOrNull()
             currentPath = ""

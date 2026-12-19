@@ -13,6 +13,7 @@ import com.shintopc.cinova.sources.stremio.StremioAddon
 import com.shintopc.cinova.sources.stremio.StremioAddonClient
 import com.shintopc.cinova.sources.stremio.StremioAddonStore
 import com.shintopc.cinova.sources.stremio.StremioCatalog
+import com.shintopc.cinova.sources.stremio.StremioCinovaSource
 import com.shintopc.cinova.sources.stremio.StremioMetaItem
 import com.shintopc.cinova.sources.stremio.StremioStreamItem
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,7 @@ class DesktopAddonsController(
         if (DesktopStorage.isInitialized()) StremioAddonStore(DesktopStorage.paths, DesktopStorage.logger) else null
     },
     private val dlnaCaster: WindowsDlnaCaster = WindowsDlnaCaster(),
+    private val onAddonsChanged: (List<StremioCinovaSource>) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -64,6 +66,7 @@ class DesktopAddonsController(
             val client = clientProvider()
             val loaded = urls.mapNotNull { client.fetchManifest(it).getOrNull() }
             addons = loaded
+            onAddonsChanged(loaded.map { StremioCinovaSource(it, client) })
             if (selectedAddon == null && loaded.isNotEmpty()) {
                 selectAddon(loaded.first())
             }
@@ -80,6 +83,7 @@ class DesktopAddonsController(
             client.fetchManifest(manifestUrl).onSuccess { addon ->
                 storeProvider()?.addUrl(addon.manifestUrl)
                 addons = (addons.filterNot { it.manifestUrl == addon.manifestUrl } + addon)
+                onAddonsChanged(addons.map { StremioCinovaSource(it, client) })
                 statusMessage = "Added ${addon.name} v${addon.version}."
                 if (selectedAddon == null) selectAddon(addon)
             }.onFailure { err ->
@@ -92,6 +96,8 @@ class DesktopAddonsController(
     fun removeAddon(manifestUrl: String) {
         storeProvider()?.removeUrl(manifestUrl)
         addons = addons.filterNot { it.manifestUrl == manifestUrl }
+        val client = clientProvider()
+        onAddonsChanged(addons.map { StremioCinovaSource(it, client) })
         if (selectedAddon?.manifestUrl == manifestUrl) {
             selectedAddon = addons.firstOrNull()
             selectedCatalog = selectedAddon?.catalogs?.firstOrNull()

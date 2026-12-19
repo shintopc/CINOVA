@@ -7,11 +7,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.shintopc.cinova.desktop.navigation.DesktopRoute
 import com.shintopc.cinova.desktop.network.DesktopNetwork
+import com.shintopc.cinova.desktop.player.PlaybackRequest
 import com.shintopc.cinova.desktop.storage.DesktopStorage
+import com.shintopc.cinova.network.createDefaultHttpClientProvider
+import com.shintopc.cinova.sources.extractor.ExtractorResult
 import com.shintopc.cinova.sources.extractor.JvmExtractorEngine
 import com.shintopc.cinova.sources.javascript.GraalJsRuntimeEngine
+import com.shintopc.cinova.sources.model.CinovaStream
 import com.shintopc.cinova.sources.orchestration.CinovaSourceOrchestrator
+import com.shintopc.cinova.sources.repository.InstalledPluginLoader
+import com.shintopc.cinova.sources.repository.PluginLoadReport
 import com.shintopc.cinova.sources.repository.ScriptRepositoryManager
+import com.shintopc.cinova.sources.stremio.StremioCinovaSource
+import com.shintopc.cinova.sources.torrent.NyaaTorrentProvider
+import com.shintopc.cinova.sources.torrent.TorrentSearchEngine
+import com.shintopc.cinova.sources.torrent.TorrentsCsvTorrentProvider
+import com.shintopc.cinova.sources.torrent.YtsTorrentProvider
 import com.shintopc.cinova.stream.IptvPlaylistStore
 
 data class DesktopMediaItem(
@@ -43,14 +54,82 @@ class DesktopAppState(
     val liveTv = LiveTvController(storeProvider = playlistStoreProvider)
     val playback = DesktopPlaybackController()
     val profiles = DesktopProfilesController()
-    val addons = DesktopAddonsController()
-    val smb = DesktopSmbController()
-    val uiPrefs = DesktopUiPreferences()
     val extractor = JvmExtractorEngine()
     val jsRuntime = GraalJsRuntimeEngine(extractorEngine = extractor, logger = DesktopStorage.logger)
     val orchestrator = CinovaSourceOrchestrator()
     val repositoryManager: ScriptRepositoryManager?
         get() = if (DesktopStorage.isInitialized()) ScriptRepositoryManager(DesktopStorage.paths, DesktopStorage.logger) else null
+    private var pluginLoader: InstalledPluginLoader? = null
+    private val stremioSourceIds = mutableSetOf<String>()
+
+    val addons = DesktopAddonsController(onAddonsChanged = ::syncStremioSources)
+    val smb = DesktopSmbController()
+    val uiPrefs = DesktopUiPreferences()
+
+    val torrentEngine: TorrentSearchEngine by lazy {
+        val http = DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider()
+        TorrentSearchEngine(
+            providers = listOf(
+                YtsTorrentProvider(http),
+                TorrentsCsvTorrentProvider(http),
+                NyaaTorrentProvider(http),
+            ),
+        )
+    }
+
+    var lastPluginReport by mutableStateOf<PluginLoadReport?>(null)
+        private set
+
+    fun syncStremioSources(sources: List<StremioCinovaSource>) {
+        stremioSourceIds.forEach { orchestrator.unregister(it) }
+        stremioSourceIds.clear()
+        sources.forEach { src ->
+            orchestrator.register(src)
+            stremioSourceIds += src.id
+        }
+    }
+
+    fun syncInstalledPlugins(): PluginLoadReport? {
+        val repoMgr = repositoryManager ?: return null
+        val loader = pluginLoader ?: InstalledPluginLoader(repoMgr, jsRuntime, DesktopStorage.logger).also { pluginLoader = it }
+        return loader.syncInto(orchestrator).also { lastPluginReport = it }
+    }
+
+    suspend fun resolveAndPlayStream(stream: CinovaStream, title: String): String? {
+        val directLower = stream.url.substringBefore('?').lowercase()
+        val isDirect = directLower.endsWith(".mp4") || directLower.endsWith(".m3u8") ||
+            directLower.endsWith(".mkv") || directLower.endsWith(".webm") || directLower.endsWith(".ts")
+        val finalUrl: String
+        val finalHeaders: Map<String, String>
+        if (isDirect) {
+            finalUrl = stream.url
+            finalHeaders = stream.headers + listOfNotNull(stream.referer?.let { "Referer" to it })
+        } else {
+            when (val res = extractor.extract(stream.url, referer = stream.referer, cookies = stream.cookies, userAgent = stream.userAgent, extraHeaders = stream.headers)) {
+                is ExtractorResult.Success -> {
+                    val chosen = res.streams.first()
+                    finalUrl = chosen.url
+                    finalHeaders = chosen.headers
+                }
+                is ExtractorResult.Unsupported -> return res.reason
+                is ExtractorResult.Failure -> return res.reason
+            }
+        }
+        playback.open(
+            request = PlaybackRequest(
+                url = finalUrl,
+                headers = finalHeaders,
+                userAgent = stream.userAgent,
+            ),
+            metadata = PlaybackMetadata(
+                title = title,
+                subtitle = "${stream.ecosystem.label} · ${stream.sourceName} · ${stream.quality}",
+                isLive = finalUrl.contains(".m3u8", ignoreCase = true),
+            ),
+        )
+        navigate(DesktopRoute.PLAYER)
+        return null
+    }
 
     val featured = DesktopMediaItem(
         id = "feat_1",

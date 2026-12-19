@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LiveTv
@@ -49,10 +50,12 @@ import androidx.compose.ui.unit.dp
 import com.shintopc.cinova.desktop.components.GlassPanel
 import com.shintopc.cinova.desktop.navigation.DesktopRoute
 import com.shintopc.cinova.desktop.player.MpvConfiguration
+import com.shintopc.cinova.desktop.security.WindowsDpapiSecretBox
 import com.shintopc.cinova.desktop.state.DesktopAppState
 import com.shintopc.cinova.desktop.storage.DesktopStorage
 import com.shintopc.cinova.desktop.storage.WindowsAppPaths
 import com.shintopc.cinova.desktop.theme.CinovaColors
+import com.shintopc.cinova.sources.model.CinovaEcosystem
 import java.io.File
 
 private enum class SettingsCategory(val label: String, val icon: ImageVector) {
@@ -62,6 +65,7 @@ private enum class SettingsCategory(val label: String, val icon: ImageVector) {
     LIVE_TV("Live TV", Icons.Default.LiveTv),
     STORAGE("Storage", Icons.Default.Storage),
     SHORTCUTS("Shortcuts", Icons.Default.Keyboard),
+    DEVELOPER("Developer", Icons.Default.Build),
     ABOUT("About CINOVA", Icons.Default.Info),
 }
 
@@ -256,6 +260,65 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                         SettingsCard(
                             title = "Playback Shortcuts",
                             detail = "Space Play/Pause · F Fullscreen · M Mute · Left/Right Seek (±10s, Shift ±30s) · Up/Down Volume · Esc Exit Fullscreen/Preview",
+                        )
+                    }
+                }
+
+                SettingsCategory.DEVELOPER -> {
+                    item("js_runtime") {
+                        val diag = state.jsRuntime.diagnostics()
+                        SettingsCard(
+                            title = "GraalJS Runtime Diagnostics",
+                            detail = "Engine: ${diag["engine"]} · Initialized: ${diag["initialized"]}\n" +
+                                "Calls: ${diag["totalCalls"]} · Errors: ${diag["totalErrors"]} · Blocked SSRF/Cap Requests: ${diag["blockedRequests"]}",
+                        )
+                    }
+                    item("security_status") {
+                        SettingsCard(
+                            title = "Security & Credential Protection",
+                            detail = "Windows DPAPI: ${if (WindowsDpapiSecretBox.isDpapiAvailable) "Active" else "Unavailable on non-Windows host"}\n" +
+                                "SSRF / DNS-Rebinding Guard: Active (PublicOnly.dns) · JS Sandbox: HostAccess.NONE, IOAccess.NONE",
+                        )
+                    }
+                    item("ecosystem_switches") {
+                        val toggleable = listOf(
+                            CinovaEcosystem.STREMIO,
+                            CinovaEcosystem.NUVIO,
+                            CinovaEcosystem.VEGA,
+                            CinovaEcosystem.ZANGETSU,
+                            CinovaEcosystem.SKYSTREAM,
+                            CinovaEcosystem.IPTV,
+                            CinovaEcosystem.SMB,
+                        )
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Ecosystem Kill Switches", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(toggleable, key = { it.name }) { eco ->
+                                        var enabled by remember(eco) { mutableStateOf(state.orchestrator.isEcosystemEnabled(eco)) }
+                                        FilterChip(
+                                            selected = enabled,
+                                            onClick = {
+                                                enabled = !enabled
+                                                state.orchestrator.setEcosystemEnabled(eco, enabled)
+                                            },
+                                            label = { Text(eco.label) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = CinovaColors.OrangePrimary.copy(alpha = 0.22f),
+                                                selectedLabelColor = CinovaColors.OrangeSecondary,
+                                                labelColor = CinovaColors.TextTertiary,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item("dex_boundary") {
+                        SettingsCard(
+                            title = "DEX Binary Compatibility Notice",
+                            detail = "Original Android .cs3 (CloudStream), .hiki (Hikari), and .apk (Aniyomi/Mihon) binaries are NOT executable on standard Windows JDK 21. " +
+                                "Mangayomi is excluded. Use Stremio, IPTV, SMB, Nuvio, Vega, Zangetsu, and SkyStream natively on Windows.",
                         )
                     }
                 }

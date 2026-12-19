@@ -12,6 +12,9 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.smbj)
   implementation(libs.nanohttpd)
+  implementation(libs.graalvm.polyglot)
+  implementation(libs.graalvm.js)
+  implementation(libs.jsoup)
 
   testImplementation(libs.junit)
   testImplementation(libs.org.json)

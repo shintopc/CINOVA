@@ -7,6 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.shintopc.cinova.desktop.navigation.DesktopRoute
 import com.shintopc.cinova.desktop.network.DesktopNetwork
+import com.shintopc.cinova.desktop.storage.DesktopStorage
+import com.shintopc.cinova.sources.extractor.JvmExtractorEngine
+import com.shintopc.cinova.sources.javascript.GraalJsRuntimeEngine
+import com.shintopc.cinova.sources.orchestration.CinovaSourceOrchestrator
+import com.shintopc.cinova.sources.repository.ScriptRepositoryManager
 import com.shintopc.cinova.stream.IptvPlaylistStore
 
 data class DesktopMediaItem(
@@ -41,6 +46,11 @@ class DesktopAppState(
     val addons = DesktopAddonsController()
     val smb = DesktopSmbController()
     val uiPrefs = DesktopUiPreferences()
+    val extractor = JvmExtractorEngine()
+    val jsRuntime = GraalJsRuntimeEngine(extractorEngine = extractor, logger = DesktopStorage.logger)
+    val orchestrator = CinovaSourceOrchestrator()
+    val repositoryManager: ScriptRepositoryManager?
+        get() = if (DesktopStorage.isInitialized()) ScriptRepositoryManager(DesktopStorage.paths, DesktopStorage.logger) else null
 
     val featured = DesktopMediaItem(
         id = "feat_1",

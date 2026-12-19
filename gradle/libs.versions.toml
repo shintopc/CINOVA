@@ -168,6 +168,10 @@ quickjs-kt = { group = "io.github.dokar3", name = "quickjs-kt-android", version 
 # Home servers: SMB / Windows shares
 smbj = { group = "com.hierynomus", name = "smbj", version = "0.15.0" }
 org-json = { group = "org.json", name = "json", version = "20240303" }
+# Windows/JVM JS runtime & HTML parsing (shared-core only; Android keeps quickjs-kt)
+graalvm-polyglot = { group = "org.graalvm.polyglot", name = "polyglot", version = "24.1.2" }
+graalvm-js = { group = "org.graalvm.polyglot", name = "js", version = "24.1.2" }
+jsoup = { group = "org.jsoup", name = "jsoup", version = "1.18.3" }
 
 [plugins]
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

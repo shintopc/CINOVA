@@ -330,6 +330,26 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                             detail = "Data: ${resolvedPaths.dataDir.absolutePath}\nCache: ${resolvedPaths.cacheDir.absolutePath}",
                         )
                     }
+                    item("downloads_concurrency") {
+                        val prefs = state.uiPrefs
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Max Simultaneous Downloads: ${prefs.maxConcurrentDownloads}", style = MaterialTheme.typography.titleMedium, color = CinovaColors.TextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(1, 2, 3, 4).forEach { n ->
+                                        FilterChip(
+                                            selected = prefs.maxConcurrentDownloads == n,
+                                            onClick = {
+                                                prefs.updateMaxConcurrentDownloads(n)
+                                                state.downloads?.updateMaxConcurrent(n)
+                                            },
+                                            label = { Text("$n") },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SettingsCategory.SHORTCUTS -> {
@@ -404,6 +424,19 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                             title = "DEX Binary Compatibility Notice",
                             detail = "Original Android .cs3 (CloudStream), .hiki (Hikari), and .apk (Aniyomi/Mihon) binaries are NOT executable on standard Windows JDK 21. " +
                                 "Mangayomi is excluded. Use Stremio, IPTV, SMB, Nuvio, Vega, Zangetsu, and SkyStream natively on Windows.",
+                        )
+                    }
+                    item("download_diagnostics") {
+                        val d = state.downloads?.diagnostics()
+                        SettingsCard(
+                            title = "Download Manager Diagnostics",
+                            detail = if (d == null) {
+                                "Download Manager not initialized."
+                            } else {
+                                "Active: ${d.activeCount} · Queued: ${d.queuedCount} · Paused: ${d.pausedCount} · Completed: ${d.completedCount} · Failed: ${d.failedCount}\n" +
+                                    "Max Concurrent: ${d.maxConcurrent} · Storage: ${d.storagePath}\n" +
+                                    "Supported: Direct HTTP/HTTPS (Range resume). Torrent native engine & encrypted HLS are NOT bundled."
+                            },
                         )
                     }
                     item("provider_diagnostics") {

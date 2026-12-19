@@ -3,6 +3,7 @@ package com.shintopc.cinova.desktop.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Home
@@ -33,5 +34,6 @@ enum class DesktopRoute(
     SMB("Home Servers", "SMB, Jellyfin, Emby, Plex & WebDAV", Icons.Default.FolderShared, "Ctrl+0"),
     TORRENTS("Torrents", "Search pure-HTTP torrent providers & magnets", Icons.Default.CloudDownload, "Ctrl+T"),
     WATCHLIST("Watchlist", "Saved movies, series & continue watching", Icons.Default.Bookmark, "Ctrl+W"),
+    DOWNLOADS("Downloads", "Download queue & offline media library", Icons.Default.Download, "Ctrl+D"),
     DETAILS("Details", "Media details, seasons, episodes & streams", Icons.Default.Movie, ""),
 }

@@ -10,6 +10,9 @@ import com.shintopc.cinova.desktop.network.DesktopNetwork
 import com.shintopc.cinova.desktop.player.PlaybackRequest
 import com.shintopc.cinova.desktop.storage.DesktopStorage
 import com.shintopc.cinova.network.createDefaultHttpClientProvider
+import com.shintopc.cinova.downloads.CinovaDownloadManager
+import com.shintopc.cinova.downloads.DownloadRepository
+import com.shintopc.cinova.downloads.DownloadStorageManager
 import com.shintopc.cinova.sources.discovery.TmdbDesktopClient
 import com.shintopc.cinova.sources.extractor.ExtractorResult
 import com.shintopc.cinova.sources.extractor.JvmExtractorEngine
@@ -73,6 +76,16 @@ class DesktopAppState(
     val uiPrefs = DesktopUiPreferences()
     val tmdb = DesktopTmdbController()
     val library = DesktopLibraryController()
+    val downloads: CinovaDownloadManager? by lazy {
+        if (!DesktopStorage.isInitialized()) return@lazy null
+        val root = java.io.File(DesktopStorage.paths.dataDir, "downloads")
+        val queueFile = java.io.File(DesktopStorage.paths.dataDir, "downloads_queue.json")
+        CinovaDownloadManager(
+            repository = DownloadRepository(queueFile, DesktopStorage.logger),
+            storage = DownloadStorageManager(root),
+            maxConcurrent = uiPrefs.maxConcurrentDownloads,
+        )
+    }
     val mediaDetails = DesktopMediaDetailsController(
         tmdbClientProvider = {
             TmdbDesktopClient(DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider())

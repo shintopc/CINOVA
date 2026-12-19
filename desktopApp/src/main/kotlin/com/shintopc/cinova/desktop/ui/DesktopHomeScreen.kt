@@ -131,6 +131,7 @@ fun DesktopContentHost(
                 DesktopRoute.SMB -> DesktopHomeServersScreen(state)
                 DesktopRoute.TORRENTS -> DesktopTorrentsScreen(state)
                 DesktopRoute.WATCHLIST -> DesktopWatchlistScreen(state)
+                DesktopRoute.DOWNLOADS -> DesktopDownloadsScreen(state)
                 DesktopRoute.DETAILS -> DesktopMediaDetailsScreen(state)
             }
         }

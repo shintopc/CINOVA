@@ -67,6 +67,7 @@ fun main() = application {
                     event.isCtrlPressed && event.key == Key.Zero -> { appState.navigate(DesktopRoute.SMB); true }
                     event.isCtrlPressed && event.key == Key.T -> { appState.navigate(DesktopRoute.TORRENTS); true }
                     event.isCtrlPressed && event.key == Key.W -> { appState.navigate(DesktopRoute.WATCHLIST); true }
+                    event.isCtrlPressed && event.key == Key.D -> { appState.navigate(DesktopRoute.DOWNLOADS); true }
                     appState.playback.isAttached && event.key == Key.Escape -> { appState.playback.requestFullscreen(false); true }
                     appState.playback.isAttached && event.key == Key.F && !event.isCtrlPressed -> { appState.playback.toggleFullscreen(); true }
                     appState.playback.isAttached && event.key == Key.M && !event.isCtrlPressed -> { appState.playback.setMuted(!appState.playback.snapshot.muted); true }

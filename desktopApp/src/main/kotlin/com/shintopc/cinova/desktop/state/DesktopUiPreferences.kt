@@ -27,6 +27,7 @@ class DesktopUiPreferences(
         private const val KEY_DEFAULT_ASPECT = "player_default_aspect"
         private const val KEY_AUTOPLAY_NEXT = "player_autoplay_next"
         private const val KEY_SHOW_NEXT_PROMPT = "player_show_next_prompt"
+        private const val KEY_MAX_CONCURRENT_DOWNLOADS = "downloads_max_concurrent"
     }
 
     var sidebarCollapsed by mutableStateOf(false)
@@ -62,6 +63,9 @@ class DesktopUiPreferences(
     var showNextEpisodePrompt by mutableStateOf(true)
         private set
 
+    var maxConcurrentDownloads by mutableStateOf(2)
+        private set
+
     fun load() {
         val store = prefsProvider()?.store(STORE_NAME) ?: return
         sidebarCollapsed = store.getString(KEY_SIDEBAR_COLLAPSED)?.toBooleanStrictOrNull() ?: false
@@ -76,6 +80,7 @@ class DesktopUiPreferences(
         defaultAspectRatio = store.getString(KEY_DEFAULT_ASPECT).orEmpty().ifBlank { "auto" }
         autoplayNextEpisode = store.getString(KEY_AUTOPLAY_NEXT)?.toBooleanStrictOrNull() ?: false
         showNextEpisodePrompt = store.getString(KEY_SHOW_NEXT_PROMPT)?.toBooleanStrictOrNull() ?: true
+        maxConcurrentDownloads = store.getString(KEY_MAX_CONCURRENT_DOWNLOADS)?.toIntOrNull()?.coerceIn(1, 4) ?: 2
     }
 
     fun toggleSidebar() = updateSidebarCollapsed(!sidebarCollapsed)
@@ -135,5 +140,11 @@ class DesktopUiPreferences(
     fun updateShowNextEpisodePrompt(enabled: Boolean) {
         showNextEpisodePrompt = enabled
         prefsProvider()?.store(STORE_NAME)?.putString(KEY_SHOW_NEXT_PROMPT, enabled.toString())
+    }
+
+    fun updateMaxConcurrentDownloads(value: Int) {
+        val clamped = value.coerceIn(1, 4)
+        maxConcurrentDownloads = clamped
+        prefsProvider()?.store(STORE_NAME)?.putString(KEY_MAX_CONCURRENT_DOWNLOADS, clamped.toString())
     }
 }

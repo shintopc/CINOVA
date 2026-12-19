@@ -121,6 +121,11 @@ data class CinovaStream(
     val subtitles: List<CinovaSubtitle> = emptyList(),
     val drmProtected: Boolean = false,
     val extractionError: String? = null,
+    val resolution: String? = null,
+    val fileSizeBytes: Long? = null,
+    val seeders: Int? = null,
+    val leechers: Int? = null,
+    val expiresAtMs: Long? = null,
 )
 
 data class CinovaSearchQuery(
@@ -134,7 +139,86 @@ data class CinovaSearchQuery(
     val season: Int? = null,
     val episode: Int? = null,
     val episodeTitle: String? = null,
+    val originalTitle: String? = null,
+    val alternativeTitles: List<String> = emptyList(),
 )
+
+enum class CinovaStreamSort {
+    BEST_QUALITY,
+    RESOLUTION,
+    LANGUAGE,
+    PROVIDER,
+    FORMAT,
+}
+
+object CinovaStreamIntelligence {
+    private val RES_RX = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
+
+    fun isExpired(stream: CinovaStream, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val exp = stream.expiresAtMs ?: return false
+        return exp in 1..nowMs
+    }
+
+    fun resolutionScore(stream: CinovaStream): Int {
+        val candidate = listOfNotNull(stream.resolution, stream.quality).joinToString(" ").lowercase()
+        return when {
+            candidate.contains("2160") || candidate.contains("4k") || candidate.contains("uhd") -> 2160
+            candidate.contains("1440") || candidate.contains("2k") -> 1440
+            else -> RES_RX.find(candidate)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        }
+    }
+
+    fun deduplicate(streams: List<CinovaStream>): List<CinovaStream> {
+        val byKey = linkedMapOf<String, CinovaStream>()
+        for (s in streams) {
+            val key = s.url.trim().lowercase()
+            if (key.isEmpty()) continue
+            val existing = byKey[key]
+            if (existing == null) {
+                byKey[key] = s
+            } else {
+                byKey[key] = existing.copy(
+                    resolution = existing.resolution ?: s.resolution,
+                    language = existing.language ?: s.language,
+                    audioInfo = existing.audioInfo ?: s.audioInfo,
+                    fileSizeBytes = existing.fileSizeBytes ?: s.fileSizeBytes,
+                    seeders = existing.seeders ?: s.seeders,
+                    leechers = existing.leechers ?: s.leechers,
+                    subtitles = (existing.subtitles + s.subtitles).distinctBy { it.url },
+                    referer = existing.referer ?: s.referer,
+                )
+            }
+        }
+        return byKey.values.toList()
+    }
+
+    fun sort(streams: List<CinovaStream>, sortBy: CinovaStreamSort): List<CinovaStream> = when (sortBy) {
+        CinovaStreamSort.BEST_QUALITY -> streams.sortedWith(
+            compareBy<CinovaStream> { it.drmProtected }
+                .thenByDescending { resolutionScore(it) }
+                .thenByDescending { it.seeders ?: -1 }
+                .thenBy { it.sourceName.lowercase() },
+        )
+        CinovaStreamSort.RESOLUTION -> streams.sortedWith(
+            compareByDescending<CinovaStream> { resolutionScore(it) }
+                .thenBy { it.sourceName.lowercase() },
+        )
+        CinovaStreamSort.LANGUAGE -> streams.sortedWith(
+            compareBy<CinovaStream> { it.language.isNullOrBlank() }
+                .thenBy { it.language.orEmpty().lowercase() }
+                .thenByDescending { resolutionScore(it) },
+        )
+        CinovaStreamSort.PROVIDER -> streams.sortedWith(
+            compareBy<CinovaStream> { it.sourceName.lowercase() }
+                .thenByDescending { resolutionScore(it) },
+        )
+        CinovaStreamSort.FORMAT -> streams.sortedWith(
+            compareBy<CinovaStream> { it.format.isBlank() }
+                .thenBy { it.format.lowercase() }
+                .thenByDescending { resolutionScore(it) },
+        )
+    }
+}
 
 data class CinovaSearchResult(
     val sourceId: String,

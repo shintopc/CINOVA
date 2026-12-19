@@ -21,6 +21,8 @@ import com.shintopc.cinova.sources.repository.PluginLoadReport
 import com.shintopc.cinova.sources.repository.ScriptRepositoryManager
 import com.shintopc.cinova.sources.stremio.StremioCinovaSource
 import com.shintopc.cinova.sources.torrent.AnimeToshoTorrentProvider
+import com.shintopc.cinova.sources.torrent.InternetArchiveTorrentProvider
+import com.shintopc.cinova.sources.torrent.KnabenTorrentProvider
 import com.shintopc.cinova.sources.torrent.NyaaTorrentProvider
 import com.shintopc.cinova.sources.torrent.SubsPleaseTorrentProvider
 import com.shintopc.cinova.sources.torrent.ThePirateBayTorrentProvider
@@ -99,6 +101,8 @@ class DesktopAppState(
                 ThePirateBayTorrentProvider(http),
                 AnimeToshoTorrentProvider(http),
                 SubsPleaseTorrentProvider(http),
+                InternetArchiveTorrentProvider(http),
+                KnabenTorrentProvider(http),
             ),
         )
     }

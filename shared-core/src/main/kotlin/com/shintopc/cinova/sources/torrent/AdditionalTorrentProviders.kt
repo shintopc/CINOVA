@@ -1,6 +1,8 @@
 package com.shintopc.cinova.sources.torrent
 
 import com.shintopc.cinova.network.HttpClientProvider
+import com.shintopc.cinova.network.HttpMethod
+import com.shintopc.cinova.network.HttpRequest
 import com.shintopc.cinova.network.NetworkResult
 import org.json.JSONArray
 import org.json.JSONObject
@@ -109,6 +111,111 @@ private suspend fun fetchText(client: HttpClientProvider, url: String): String? 
         is NetworkResult.Success -> res.value.takeIf { it.isNotEmpty() }
         is NetworkResult.Failure -> null
     }
+
+private suspend fun postJsonText(client: HttpClientProvider, url: String, jsonBody: String): String? =
+    when (
+        val res = client.execute(
+            HttpRequest(
+                url = url,
+                method = HttpMethod.POST,
+                headers = mapOf("Content-Type" to "application/json", "Accept" to "application/json"),
+                body = jsonBody.toByteArray(Charsets.UTF_8),
+            ),
+        )
+    ) {
+        is NetworkResult.Success -> if (res.value.isSuccessful) res.value.bodyText().takeIf { it.isNotEmpty() } else null
+        is NetworkResult.Failure -> null
+    }
+
+/**
+ * Public-domain and openly licensed media archive via Internet Archive JSON API (no Cloudflare).
+ */
+class InternetArchiveTorrentProvider(
+    private val httpClient: HttpClientProvider,
+    private val baseUrl: String = "https://archive.org",
+) : TorrentSearchProvider {
+    override val id = "internetarchive"
+    override val name = "InternetArchive"
+    override val supportedCategories = setOf(TorrentCategory.ALL, TorrentCategory.MOVIES)
+
+    override suspend fun search(query: String, category: TorrentCategory): List<TorrentResultItem> {
+        val q = URLEncoder.encode(query.trim(), Charsets.UTF_8)
+        val mediatype = if (category == TorrentCategory.MOVIES) "%20AND%20mediatype%3A(movies)" else ""
+        val url = "${baseUrl.trimEnd('/')}/advancedsearch.php?q=title%3A($q)$mediatype&fl[]=title,item_size,identifier,btih&rows=40&page=1&output=json"
+        val body = fetchText(httpClient, url) ?: return emptyList()
+        val docs = runCatching { JSONObject(body).optJSONObject("response")?.optJSONArray("docs") }.getOrNull() ?: return emptyList()
+        return buildList(docs.length()) {
+            for (i in 0 until docs.length()) {
+                val o = docs.optJSONObject(i) ?: continue
+                val title = o.optString("title").takeIf { it.isNotBlank() } ?: continue
+                val hash = o.optString("btih").lowercase().trim().takeIf { it.isNotBlank() } ?: continue
+                val bytes = o.optLong("item_size", 0L)
+                add(
+                    TorrentResultItem(
+                        title = title,
+                        magnetUri = "magnet:?xt=urn:btih:$hash&dn=${URLEncoder.encode(title, Charsets.UTF_8)}",
+                        providerId = id,
+                        providerName = name,
+                        sizeLabel = if (bytes > 0L) formatBytes(bytes) else "",
+                        infoHash = hash,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Official Knaben JSON POST API (no Cloudflare).
+ */
+class KnabenTorrentProvider(
+    private val httpClient: HttpClientProvider,
+    private val apiUrl: String = "https://api.knaben.org/v1",
+) : TorrentSearchProvider {
+    override val id = "knaben"
+    override val name = "Knaben"
+    override val supportedCategories = setOf(TorrentCategory.ALL, TorrentCategory.MOVIES, TorrentCategory.SERIES, TorrentCategory.ANIME)
+
+    override suspend fun search(query: String, category: TorrentCategory): List<TorrentResultItem> {
+        val catIds = when (category) {
+            TorrentCategory.MOVIES -> listOf(3000000)
+            TorrentCategory.SERIES -> listOf(2000000)
+            TorrentCategory.ANIME -> listOf(6000000)
+            else -> emptyList()
+        }
+        val payload = JSONObject()
+            .put("query", query.trim())
+            .put("size", 50)
+            .put("order_by", "seeders")
+            .put("order_direction", "desc")
+            .put("hide_unsafe", true)
+            .apply { if (catIds.isNotEmpty()) put("categories", JSONArray(catIds)) }
+            .toString()
+
+        val body = postJsonText(httpClient, apiUrl, payload) ?: return emptyList()
+        val hits = runCatching { JSONObject(body).optJSONArray("hits") }.getOrNull() ?: return emptyList()
+        return buildList(hits.length()) {
+            for (i in 0 until hits.length()) {
+                val o = hits.optJSONObject(i) ?: continue
+                val title = o.optString("title").takeIf { it.isNotBlank() } ?: continue
+                val magnet = o.optString("magnetUrl").takeIf { it.isNotBlank() } ?: continue
+                val bytes = o.optLong("bytes", 0L)
+                add(
+                    TorrentResultItem(
+                        title = title,
+                        magnetUri = magnet,
+                        providerId = id,
+                        providerName = name,
+                        sizeLabel = if (bytes > 0L) formatBytes(bytes) else "",
+                        seeders = o.optInt("seeders", 0),
+                        leechers = o.optInt("peers", 0),
+                        infoHash = o.optString("hash"),
+                    ),
+                )
+            }
+        }
+    }
+}
 
 private fun formatBytes(bytes: Long): String {
     val gb = bytes / (1024.0 * 1024.0 * 1024.0)

@@ -359,6 +359,96 @@ fun DesktopSettingsScreen(state: DesktopAppState) {
                                 "Mangayomi is excluded. Use Stremio, IPTV, SMB, Nuvio, Vega, Zangetsu, and SkyStream natively on Windows.",
                         )
                     }
+                    item("provider_diagnostics") {
+                        var diagRefresh by remember { mutableStateOf(0) }
+                        var diagMessage by remember { mutableStateOf<String?>(null) }
+                        val diags = remember(diagRefresh) { state.orchestrator.diagnostics() }
+                        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "Registered Providers (${diags.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = CinovaColors.TextPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            state.orchestrator.clearCache()
+                                            state.orchestrator.clearErrors()
+                                            diagRefresh++
+                                            diagMessage = "Cleared search cache and provider error log."
+                                        },
+                                        label = { Text("Clear Cache") },
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { diagRefresh++ },
+                                        label = { Text("Refresh") },
+                                    )
+                                }
+                                diagMessage?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = CinovaColors.OrangeSecondary)
+                                }
+                                if (diags.isEmpty()) {
+                                    Text(
+                                        text = "No streaming providers registered yet. Install a Stremio addon or JS ecosystem plugin in Addons & Cast (Ctrl+9).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CinovaColors.TextSecondary,
+                                    )
+                                } else {
+                                    diags.forEach { d ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(CinovaColors.SurfaceElevated)
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${d.name} (${d.ecosystem.label})",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = CinovaColors.TextPrimary,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                val caps = buildList {
+                                                    if (d.capabilities.supportsSearch) add("Search")
+                                                    if (d.capabilities.supportsStreams) add("Streams")
+                                                    if (d.capabilities.supportsCatalog) add("Catalog")
+                                                }.joinToString("/")
+                                                val meta = listOfNotNull(
+                                                    d.status.name,
+                                                    caps.ifBlank { null },
+                                                    d.lastLatencyMs?.let { "${it}ms" },
+                                                    "calls=${d.searchCount}",
+                                                    if (d.errorCount > 0) "errs=${d.errorCount}" else null,
+                                                ).joinToString(" · ")
+                                                Text(meta, style = MaterialTheme.typography.labelSmall, color = CinovaColors.TextSecondary)
+                                                d.lastError?.let { err ->
+                                                    Text(err, style = MaterialTheme.typography.labelSmall, color = Color(0xFFFF6B6B), maxLines = 1)
+                                                }
+                                            }
+                                            Switch(
+                                                checked = d.enabled,
+                                                onCheckedChange = { enabled ->
+                                                    state.orchestrator.setSourceEnabled(d.sourceId, enabled)
+                                                    diagRefresh++
+                                                },
+                                                colors = SwitchDefaults.colors(checkedThumbColor = CinovaColors.OrangePrimary),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SettingsCategory.ABOUT -> {

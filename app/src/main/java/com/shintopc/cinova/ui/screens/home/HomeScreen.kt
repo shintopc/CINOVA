@@ -6,6 +6,7 @@
 package com.shintopc.cinova.ui.screens.home
 
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.shintopc.cinova.online.toItem
 import com.shintopc.cinova.ui.components.a11yLabel
 import com.shintopc.cinova.ui.feed.feedCard
 import androidx.compose.runtime.rememberUpdatedState

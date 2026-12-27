@@ -9,6 +9,7 @@ import android.app.Activity
 import com.shintopc.cinova.FeatureFlags
 import com.shintopc.cinova.profiles.Profiles
 import com.shintopc.cinova.ui.screens.profiles.ProfileSession
+import com.shintopc.cinova.ui.theme.AccentTone
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,19 @@ class Own15GateLogoTest {
         assertTrue("the gate closes", ProfileSession.chosen.value)
         assertTrue(ProfileSession.passedGate)
         assertFalse("no second logo after the gate", ProfileSession.showLogo())
+    }
+
+    @Test fun restartingAfterSelectingAnotherProfileSkipsTheLogo() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        ProfileSession.signOut()
+        // Add a second profile so askAtStart is true.
+        val other = Profiles.add(activity, "Second", AccentTone.AO)
+        Profiles.select(activity, other.id)
+        Profiles.passRestart(activity, other.id)
+        ProfileSession.decide(activity)
+        assertTrue("the gate closes after profile restart", ProfileSession.chosen.value)
+        assertTrue("passedGate is set when consumePass succeeds", ProfileSession.passedGate)
+        assertFalse("no second logo after selecting another profile", ProfileSession.showLogo())
     }
 
     @Test fun theAppAsksTheSessionBeforeShowingTheLogo() {

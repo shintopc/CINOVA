@@ -132,13 +132,21 @@ object ProfileSession {
     /** MainActivity.onCreate, before the first frame. */
     fun decide(context: android.content.Context) {
         if (chosen.value) return
+        var passedRestart = false
         val need = runCatching {
-            FeatureFlags.on(context, FeatureFlags.Flag.PROFILES) && Profiles.askAtStart(context) && !Profiles.consumePass(context)
+            val profilesEnabled = FeatureFlags.on(context, FeatureFlags.Flag.PROFILES) && Profiles.askAtStart(context)
+            if (!profilesEnabled) {
+                false
+            } else {
+                passedRestart = Profiles.consumePass(context)
+                !passedRestart
+            }
         }.getOrElse { t ->
             // A broken profile file must never keep the app closed: ask, so a locked profile stays locked.
             com.shintopc.cinova.diagnostics.CrashLog.nonFatal("ProfileSession.decide", t); true
         }
-        android.util.Log.i("YuProfile", "decide gate=$need")
+        if (passedRestart) passedGate = true
+        android.util.Log.i("YuProfile", "decide gate=$need passedRestart=$passedRestart")
         chosen.value = !need
     }
 

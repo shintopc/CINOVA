@@ -191,15 +191,6 @@ fun SplashScreen(
                 update = { view -> view.player = player },
                 modifier = Modifier.fillMaxSize().testTag("splash_video_view"),
             )
-            // Subtle bottom gradient so the animated developer credit reads crisply over the final frames.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
-                    .graphicsLayer { alpha = creditAnim.value },
-            )
         } else {
             val logoSize = if (maxWidth < 360.dp || maxHeight < 560.dp) 220.dp else 288.dp
             val wordOffset = if (maxHeight < 560.dp) 92.dp else 112.dp
@@ -215,27 +206,27 @@ fun SplashScreen(
                 Text("CINOVA", color = p.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 Text("YOUR ENTERTAINMENT UNIVERSE", color = p.textSecondary, fontSize = 11.sp, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 4.dp))
             }
-        }
 
-        // End-of-video animated credit: "Developed by Shinto PC"
-        Text(
-            text = "Developed by Shinto PC",
-            color = if (player != null) Color.White else p.textTertiary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (0.6f + 0.8f * creditAnim.value).sp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 28.dp)
-                .graphicsLayer {
-                    alpha = creditAnim.value
-                    val s = 0.94f + 0.06f * creditAnim.value
-                    scaleX = s
-                    scaleY = s
-                    translationY = (1f - creditAnim.value) * 16.dp.toPx()
-                }
-                .testTag("splash_developer_credit"),
-        )
+            // End-of-splash credit for static/reduced-motion fallback (video already includes the SHINTO PC badge).
+            Text(
+                text = "Developed by Shinto PC",
+                color = p.textTertiary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (0.6f + 0.8f * creditAnim.value).sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 28.dp)
+                    .graphicsLayer {
+                        alpha = creditAnim.value
+                        val s = 0.94f + 0.06f * creditAnim.value
+                        scaleX = s
+                        scaleY = s
+                        translationY = (1f - creditAnim.value) * 16.dp.toPx()
+                    }
+                    .testTag("splash_developer_credit"),
+            )
+        }
     }
 }

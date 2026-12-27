@@ -9,7 +9,7 @@ import com.shintopc.cinova.sources.repository.InstalledPluginLoader
 import com.shintopc.cinova.sources.repository.InstalledPluginRecord
 import com.shintopc.cinova.sources.repository.ScriptRepositoryManager
 import com.shintopc.cinova.sources.servers.JellyfinEmbyClient
-import com.shintopc.cinova.sources.servers.PlexClient
+import com.shintopc.cinova.sources.servers.PlexHomeClient
 import com.shintopc.cinova.sources.servers.WebDavClient
 import com.shintopc.cinova.sources.torrent.TorrentCategory
 import com.shintopc.cinova.sources.torrent.TorrentResultItem
@@ -114,7 +114,7 @@ class Milestone2CoreTest {
             assertEquals(1, jfItems.size)
             assertTrue(jfItems.first().streamUrl!!.contains("api_key=tok123"))
 
-            val plex = PlexClient(http)
+            val plex = PlexHomeClient(http)
             val plexItems = plex.search(base, "ptok", "Film").getOrThrow()
             assertEquals(1, plexItems.size)
             assertTrue(plexItems.first().streamUrl!!.contains("X-Plex-Token=ptok"))

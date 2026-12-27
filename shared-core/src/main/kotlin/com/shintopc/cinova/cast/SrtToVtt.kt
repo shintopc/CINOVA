@@ -4,7 +4,7 @@ package com.shintopc.cinova.cast
  * Converts SubRip (SRT) subtitle text to WebVTT (`WEBVTT`), stripping ASS position tags and
  * escaping `-->` inside cue text.
  */
-object SrtToVtt {
+object SrtToVttConverter {
     private val TIME = Regex("""^\s*(\d{1,2}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})(.*)$""")
     private val ASS_TAG = Regex("""\{\\[^}]*\}""")
     private val FONT_TAG = Regex("""</?font[^>]*>""", RegexOption.IGNORE_CASE)

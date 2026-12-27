@@ -51,7 +51,7 @@ import com.shintopc.cinova.desktop.state.PlaybackMetadata
 import com.shintopc.cinova.desktop.theme.CinovaColors
 import com.shintopc.cinova.network.createDefaultHttpClientProvider
 import com.shintopc.cinova.sources.servers.JellyfinEmbyClient
-import com.shintopc.cinova.sources.servers.PlexClient
+import com.shintopc.cinova.sources.servers.PlexHomeClient
 import com.shintopc.cinova.sources.servers.ServerEntry
 import com.shintopc.cinova.sources.servers.WebDavClient
 import kotlinx.coroutines.launch
@@ -192,7 +192,7 @@ private fun JellyfinEmbyPane(state: DesktopAppState, label: String) {
 @Composable
 private fun PlexPane(state: DesktopAppState) {
     val scope = rememberCoroutineScope()
-    val client = remember { PlexClient(DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider()) }
+    val client = remember { PlexHomeClient(DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider()) }
     var serverUrl by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }

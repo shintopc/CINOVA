@@ -69,18 +69,18 @@ data class SubtitleSearchResult(
     val hearingImpaired: Boolean = false,
 )
 
-interface SubtitleProvider {
+interface CoreSubtitleProvider {
     val id: String
     val name: String
     suspend fun search(query: SubtitleSearchQuery): List<SubtitleSearchResult>
 }
 
 /**
- * Coordinates modular subtitle discovery across registered [SubtitleProvider] implementations
+ * Coordinates modular subtitle discovery across registered [CoreSubtitleProvider] implementations
  * with per-provider timeouts and failure isolation.
  */
 class SubtitleSearchService(
-    private val providers: List<SubtitleProvider> = emptyList(),
+    private val providers: List<CoreSubtitleProvider> = emptyList(),
     private val timeoutMs: Long = 10_000L,
 ) {
     suspend fun searchAll(query: SubtitleSearchQuery): Pair<List<SubtitleSearchResult>, List<String>> = coroutineScope {

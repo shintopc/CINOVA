@@ -38,7 +38,7 @@ class SubtitleSupportTest {
 
     @Test
     fun `search service isolates provider failures timeouts and filters language`() = runTest {
-        val ok = object : SubtitleProvider {
+        val ok = object : CoreSubtitleProvider {
             override val id = "ok"
             override val name = "OkSubs"
             override suspend fun search(query: SubtitleSearchQuery) = listOf(
@@ -46,14 +46,14 @@ class SubtitleSupportTest {
                 SubtitleSearchResult("2", id, name, "Movie ML", "ml", SubtitleFormat.VTT, "https://example.com/ml.vtt"),
             )
         }
-        val failing = object : SubtitleProvider {
+        val failing = object : CoreSubtitleProvider {
             override val id = "fail"
             override val name = "FailSubs"
             override suspend fun search(query: SubtitleSearchQuery): List<SubtitleSearchResult> {
                 throw IllegalStateException("network down")
             }
         }
-        val slow = object : SubtitleProvider {
+        val slow = object : CoreSubtitleProvider {
             override val id = "slow"
             override val name = "SlowSubs"
             override suspend fun search(query: SubtitleSearchQuery): List<SubtitleSearchResult> {

@@ -156,7 +156,7 @@ class JellyfinEmbyClient(
 /**
  * Pure-JVM Plex Media Server REST client (`X-Plex-Token` auth, `/library/sections`, `/search`).
  */
-class PlexClient(
+class PlexHomeClient(
     private val httpClient: HttpClientProvider,
 ) {
     suspend fun search(serverUrl: String, token: String, query: String): Result<List<ServerEntry>> {

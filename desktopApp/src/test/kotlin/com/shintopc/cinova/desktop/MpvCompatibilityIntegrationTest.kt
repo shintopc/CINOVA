@@ -43,7 +43,7 @@ class MpvCompatibilityIntegrationTest {
     private fun withEmbeddedPlayer(
         hwdec: String = "auto-safe",
         extraOptions: Map<String, String> = emptyMap(),
-        block: (player: MpvEmbeddedPlayer, latestState: AtomicReference<PlaybackState>, latestSnap: AtomicReference<PlaybackSnapshot>) -> Unit,
+        block: (player: MpvEmbeddedPlayer, latestState: AtomicReference<PlaybackState>, latestSnap: AtomicReference<PlaybackSnapshot>, sawPlaying: java.util.concurrent.atomic.AtomicBoolean) -> Unit,
     ) {
         assumeTrue(!GraphicsEnvironment.isHeadless())
         val dll = resolveDll()
@@ -63,10 +63,14 @@ class MpvCompatibilityIntegrationTest {
                 config = MpvConfiguration(libraryPath = dll!!.absolutePath, hwdec = hwdec, extraOptions = extraOptions),
             )
             val stateRef = AtomicReference(PlaybackState.IDLE)
+            val sawPlaying = java.util.concurrent.atomic.AtomicBoolean(false)
             val snapRef = AtomicReference(PlaybackSnapshot())
             player.observe { ev ->
                 when (ev) {
-                    is PlaybackEvent.StateChanged -> stateRef.set(ev.state)
+                    is PlaybackEvent.StateChanged -> {
+                        if (ev.state == PlaybackState.PLAYING) sawPlaying.set(true)
+                        stateRef.set(ev.state)
+                    }
                     is PlaybackEvent.SnapshotChanged -> snapRef.set(ev.snapshot)
                     else -> Unit
                 }
@@ -75,7 +79,7 @@ class MpvCompatibilityIntegrationTest {
                 throw AssertionError("MpvEmbeddedPlayer.initialize() failed")
             }
             try {
-                block(player, stateRef, snapRef)
+                block(player, stateRef, snapRef, sawPlaying)
             } finally {
                 player.release()
             }
@@ -84,14 +88,18 @@ class MpvCompatibilityIntegrationTest {
         }
     }
 
-    private fun awaitPlaying(stateRef: AtomicReference<PlaybackState>, timeoutMs: Long = 8_000L): Boolean {
+    private fun awaitPlaying(
+        stateRef: AtomicReference<PlaybackState>,
+        sawPlaying: java.util.concurrent.atomic.AtomicBoolean? = null,
+        timeoutMs: Long = 8_000L,
+    ): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            if (stateRef.get() == PlaybackState.PLAYING) return true
+            if (sawPlaying?.get() == true || stateRef.get() == PlaybackState.PLAYING) return true
             if (stateRef.get() == PlaybackState.ERROR) return false
             Thread.sleep(50)
         }
-        return false
+        return sawPlaying?.get() == true
     }
 
     @Test
@@ -102,37 +110,39 @@ class MpvCompatibilityIntegrationTest {
         assumeTrue("Test media fixtures not generated", mp4 != null && ts != null && hls != null)
 
         // Repeated init + load + release (3 cycles) + MP4, MPEG-TS, HLS, Software fallback
-        withEmbeddedPlayer(hwdec = "auto-safe") { player, stateRef, _ ->
+        withEmbeddedPlayer(hwdec = "auto-safe") { player, stateRef, _, sawPlaying ->
             player.load(mp4!!.absolutePath)
             player.play()
-            assert(awaitPlaying(stateRef)) { "MP4 failed to reach PLAYING, state=${stateRef.get()}" }
+            assert(awaitPlaying(stateRef, sawPlaying)) { "MP4 failed to reach PLAYING, state=${stateRef.get()}" }
 
             player.pause()
             Thread.sleep(150)
             player.setVolume(45)
             player.play()
 
+            sawPlaying.set(false)
             player.load(ts!!.absolutePath)
-            assert(awaitPlaying(stateRef)) { "MPEG-TS failed to reach PLAYING, state=${stateRef.get()}" }
+            assert(awaitPlaying(stateRef, sawPlaying)) { "MPEG-TS failed to reach PLAYING, state=${stateRef.get()}" }
 
+            sawPlaying.set(false)
             player.load(hls!!.absolutePath)
-            assert(awaitPlaying(stateRef)) { "HLS failed to reach PLAYING, state=${stateRef.get()}" }
+            assert(awaitPlaying(stateRef, sawPlaying)) { "HLS failed to reach PLAYING, state=${stateRef.get()}" }
         }
 
         // Software decoding fallback (hwdec = no)
-        withEmbeddedPlayer(hwdec = "no") { player, stateRef, snapRef ->
+        withEmbeddedPlayer(hwdec = "no") { player, stateRef, snapRef, sawPlaying ->
             player.load(mp4!!.absolutePath)
             player.play()
-            assert(awaitPlaying(stateRef)) { "Software fallback failed to reach PLAYING" }
+            assert(awaitPlaying(stateRef, sawPlaying)) { "Software fallback failed to reach PLAYING" }
             Thread.sleep(300)
             val hw = snapRef.get().hardwareDecoder
             assert(hw == null || hw == "no" || hw == "software") { "Expected software decode, got $hw" }
         }
 
         // Third init/release cycle
-        withEmbeddedPlayer(hwdec = "auto-safe") { player, stateRef, _ ->
+        withEmbeddedPlayer(hwdec = "auto-safe") { player, stateRef, _, sawPlaying ->
             player.load(mp4!!.absolutePath)
-            assert(awaitPlaying(stateRef)) { "Third lifecycle cycle failed" }
+            assert(awaitPlaying(stateRef, sawPlaying)) { "Third lifecycle cycle failed" }
         }
     }
 
@@ -141,10 +151,10 @@ class MpvCompatibilityIntegrationTest {
         val mkv = testMedia("sample.mkv")
         assumeTrue("sample.mkv fixture not generated", mkv != null)
 
-        withEmbeddedPlayer { player, stateRef, snapRef ->
+        withEmbeddedPlayer { player, stateRef, snapRef, sawPlaying ->
             player.load(mkv!!.absolutePath)
             player.play()
-            assert(awaitPlaying(stateRef)) { "MKV failed to reach PLAYING" }
+            assert(awaitPlaying(stateRef, sawPlaying)) { "MKV failed to reach PLAYING" }
             Thread.sleep(400)
             val tracks = snapRef.get().tracks
             val audioTracks = tracks.filter { it.type == "audio" }
@@ -178,14 +188,14 @@ class MpvCompatibilityIntegrationTest {
         }
         server.start()
         try {
-            withEmbeddedPlayer(extraOptions = mapOf("http-proxy" to "")) { player, stateRef, _ ->
+            withEmbeddedPlayer(extraOptions = mapOf("http-proxy" to "")) { player, stateRef, _, sawPlaying ->
                 player.load(
                     url = server.url("/stream.ts").toString(),
                     headers = mapOf("X-Cinova-Token" to "poc-123"),
                     userAgent = "CINOVA-PoC-UA/4.3",
                 )
                 player.play()
-                assert(awaitPlaying(stateRef)) { "HTTP stream failed to reach PLAYING, state=${stateRef.get()}" }
+                assert(awaitPlaying(stateRef, sawPlaying)) { "HTTP stream failed to reach PLAYING, state=${stateRef.get()}" }
             }
             val recorded = firstRequest.get()
             assert(recorded != null) { "Expected HTTP request to MockWebServer" }

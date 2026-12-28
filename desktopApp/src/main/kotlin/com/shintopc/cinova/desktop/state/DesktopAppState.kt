@@ -13,14 +13,16 @@ import com.shintopc.cinova.network.createDefaultHttpClientProvider
 import com.shintopc.cinova.downloads.CinovaDownloadManager
 import com.shintopc.cinova.downloads.DownloadRepository
 import com.shintopc.cinova.downloads.DownloadStorageManager
-import com.shintopc.cinova.sources.discovery.TmdbDesktopClient
 import com.shintopc.cinova.sources.extractor.ExtractorResult
 import com.shintopc.cinova.sources.extractor.JvmExtractorEngine
 import com.shintopc.cinova.sources.javascript.GraalJsRuntimeEngine
+import com.shintopc.cinova.sources.model.CinovaEcosystem
+import com.shintopc.cinova.sources.model.CinovaMedia
 import com.shintopc.cinova.sources.model.CinovaStream
 import com.shintopc.cinova.sources.orchestration.CinovaSourceOrchestrator
 import com.shintopc.cinova.sources.repository.InstalledPluginLoader
 import com.shintopc.cinova.sources.repository.PluginLoadReport
+import com.shintopc.cinova.sources.repository.ScriptRepoSynchronizer
 import com.shintopc.cinova.sources.repository.ScriptRepositoryManager
 import com.shintopc.cinova.sources.stremio.StremioCinovaSource
 import com.shintopc.cinova.sources.torrent.AnimeToshoTorrentProvider
@@ -45,6 +47,9 @@ data class DesktopMediaItem(
     val progress: Float? = null,
     val description: String = "",
     val posterUrl: String? = null,
+    val sourceId: String? = null,
+    val ecosystem: CinovaEcosystem? = null,
+    val mediaRef: CinovaMedia? = null,
 )
 
 @Stable
@@ -65,20 +70,29 @@ class DesktopAppState(
             id.cinovaEcosystem?.let { eco ->
                 orchestrator.setEcosystemEnabled(eco, enabled)
             }
+            orchestrator.clearCache()
             if (!enabled) {
-                orchestrator.clearCache()
                 when (id) {
-                    EcosystemId.TMDB -> {
-                        tmdb.clearFeeds()
-                        mediaDetails.clearCaches()
-                    }
                     EcosystemId.STREMIO -> addons.clearLoaded()
                     EcosystemId.IPTV -> liveTv.clearLoaded()
                     EcosystemId.SMB -> smb.clearLoaded()
                     else -> Unit
                 }
-            } else if (id == EcosystemId.TMDB) {
-                tmdb.loadHomeFeeds(force = true)
+                if (id == EcosystemId.NUVIO || id == EcosystemId.VEGA || id == EcosystemId.ZANGETSU || id == EcosystemId.SKYSTREAM) {
+                    syncInstalledPlugins()
+                }
+                if (id == EcosystemId.VEGA || id == EcosystemId.ZANGETSU || id == EcosystemId.STREMIO) {
+                    discovery.clearFeeds()
+                    mediaDetails.clearCaches()
+                    discovery.loadHomeFeeds(force = true)
+                }
+            } else {
+                if (id == EcosystemId.NUVIO || id == EcosystemId.VEGA || id == EcosystemId.ZANGETSU || id == EcosystemId.SKYSTREAM) {
+                    syncInstalledPlugins()
+                }
+                if (id == EcosystemId.VEGA || id == EcosystemId.ZANGETSU || id == EcosystemId.STREMIO) {
+                    discovery.loadHomeFeeds(force = true)
+                }
             }
         },
     )
@@ -98,8 +112,18 @@ class DesktopAppState(
     val extractor = JvmExtractorEngine()
     val jsRuntime = GraalJsRuntimeEngine(extractorEngine = extractor, logger = DesktopStorage.logger)
     val orchestrator = CinovaSourceOrchestrator()
-    val repositoryManager: ScriptRepositoryManager?
-        get() = if (DesktopStorage.isInitialized()) ScriptRepositoryManager(DesktopStorage.paths, DesktopStorage.logger) else null
+    val repositoryManager: ScriptRepositoryManager? by lazy {
+        if (DesktopStorage.isInitialized()) ScriptRepositoryManager(DesktopStorage.paths, DesktopStorage.logger) else null
+    }
+    val repoSynchronizer: ScriptRepoSynchronizer? by lazy {
+        val mgr = repositoryManager ?: return@lazy null
+        ScriptRepoSynchronizer(
+            paths = DesktopStorage.paths,
+            repositoryManager = mgr,
+            httpClientProvider = { DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider() },
+            logger = DesktopStorage.logger,
+        )
+    }
     private var pluginLoader: InstalledPluginLoader? = null
     private val stremioSourceIds = mutableSetOf<String>()
 
@@ -112,8 +136,8 @@ class DesktopAppState(
     )
     val uiPrefs = DesktopUiPreferences()
     val shortcuts = DesktopShortcutsController()
-    val tmdb: DesktopTmdbController = DesktopTmdbController(
-        isEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.TMDB) },
+    val discovery: DesktopDiscoveryController = DesktopDiscoveryController(
+        orchestratorProvider = { orchestrator },
     )
     val downloads: CinovaDownloadManager? by lazy {
         if (!DesktopStorage.isInitialized()) return@lazy null
@@ -126,17 +150,13 @@ class DesktopAppState(
         )
     }
     val mediaDetails: DesktopMediaDetailsController = DesktopMediaDetailsController(
-        tmdbClientProvider = {
-            TmdbDesktopClient(DesktopNetwork.clientOrNull() ?: createDefaultHttpClientProvider())
-        },
-        apiKeyProvider = tmdb::currentApiKey,
         orchestratorProvider = { orchestrator },
-        isTmdbEnabledProvider = { ecosystemAccess.isEnabled(EcosystemId.TMDB) },
     )
     private var previousRoute: DesktopRoute = DesktopRoute.HOME
 
     init {
         ecosystemAccess.applyAllToOrchestrator(orchestrator)
+        runCatching { syncInstalledPlugins() }
         playback.onProgressTick = { meta, pos, dur, force ->
             library.recordProgress(meta, pos, dur, force)
         }
@@ -278,13 +298,12 @@ class DesktopAppState(
         selectedItem = null
     }
 
+    fun openDetails(media: CinovaMedia) {
+        openDetails(DesktopMediaDetailsController.fromMedia(media))
+    }
+
     fun openDetails(item: DesktopMediaItem) {
-        val target = DesktopMediaDetailsController.parseTarget(item)
-        if (target != null) {
-            openDetails(target)
-        } else {
-            selectItem(item)
-        }
+        openDetails(DesktopMediaDetailsController.parseTarget(item))
     }
 
     fun openDetails(target: MediaDetailsTarget) {
@@ -304,7 +323,7 @@ class DesktopAppState(
 
     fun shutdown() {
         mediaDetails.cancelAllJobs()
-        tmdb.clearFeeds()
+        discovery.clearFeeds()
         runCatching { jsRuntime.shutdown() }
     }
 

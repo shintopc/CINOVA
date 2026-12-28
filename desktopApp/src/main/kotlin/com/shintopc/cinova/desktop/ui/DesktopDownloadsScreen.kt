@@ -314,7 +314,7 @@ private fun playOfflineTask(state: DesktopAppState, task: DownloadTask) {
     val file = File(task.destinationPath)
     if (!file.isFile) return
     val isEp = task.mediaType == DownloadMediaType.EPISODE || task.mediaType == DownloadMediaType.SERIES
-    val api = if (task.tmdbId != null) "tmdb" else "offline"
+    val api = if (task.stableMediaId?.startsWith("tmdb:") == true) "tmdb" else "offline"
     val epData = task.episodeData ?: task.destinationPath
     val resumeMs = state.library.resumePositionFor(api, epData)
     state.playback.open(

@@ -174,12 +174,7 @@ fun DesktopWatchlistScreen(state: DesktopAppState) {
                                 GlassButton(
                                     onClick = {
                                         val card = with(lib) { e.toDesktopCard() }
-                                        if (e.url.startsWith("tmdb:")) {
-                                            state.openDetails(card)
-                                        } else {
-                                            state.updateSearch(e.name)
-                                            state.navigate(DesktopRoute.SEARCH)
-                                        }
+                                        state.openDetails(card)
                                     },
                                     primary = true,
                                 ) {

@@ -31,9 +31,9 @@ class SkyStreamCinovaSource(
 ) : CinovaSource {
     override val ecosystem = CinovaEcosystem.SKYSTREAM
     override val capabilities = CinovaSourceCapabilities(
-        supportsCatalog = true,
+        supportsCatalog = false,
         supportsSearch = true,
-        supportsDetails = true,
+        supportsDetails = false,
         supportsEpisodes = false,
         supportsStreams = true,
     )

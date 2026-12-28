@@ -33,10 +33,10 @@ class DesktopUiTest {
         }
 
         onNodeWithText("Welcome back to CINOVA").assertIsDisplayed()
-        onNodeWithText("Configure TMDB Discovery").assertIsDisplayed()
+        onNodeWithText("Source-Driven Discovery Ready").assertIsDisplayed()
 
         onNodeWithText("Movies").performClick()
-        onNodeWithText("Trending Movies").assertIsDisplayed()
+        onNodeWithText("Enable catalog providers in Settings → Developer Options or Addons & Cast").assertIsDisplayed()
 
         onNodeWithText("Live TV").performClick()
         onNodeWithText("No IPTV Playlists Added").assertIsDisplayed()

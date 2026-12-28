@@ -208,7 +208,7 @@ fun DesktopPlayerScreen(state: DesktopAppState) {
                             state.mediaDetails.dismissNextEpisodePrompt()
                             state.openDetails(
                                 MediaDetailsTarget(
-                                    tmdbId = prompt.seriesId,
+                                    stableMediaId = prompt.seriesId,
                                     mediaType = CinovaMediaType.SERIES,
                                     fallbackTitle = prompt.seriesTitle,
                                 ),

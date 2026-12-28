@@ -33,7 +33,7 @@ class DesktopAddonsController(
     private val onAddonsChanged: (List<StremioCinovaSource>) -> Unit = {},
     private val isEnabledProvider: () -> Boolean = { true },
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     var addons by mutableStateOf<List<StremioAddon>>(emptyList())
         private set

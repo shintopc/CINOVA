@@ -23,7 +23,7 @@ class DesktopSmbController(
     private val client: SmbShareClient = SmbShareClient(),
     private val isEnabledProvider: () -> Boolean = { true },
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     var shares by mutableStateOf<List<SmbShareConfig>>(emptyList())
         private set

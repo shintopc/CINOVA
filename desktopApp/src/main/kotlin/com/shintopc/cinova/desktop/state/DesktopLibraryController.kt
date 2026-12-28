@@ -54,9 +54,13 @@ class DesktopLibraryController(
     }
 
     fun apiAndUrlFor(item: DesktopMediaItem): Pair<String, String> {
-        val api = if (item.id.startsWith("tmdb:")) "tmdb" else "desktop"
+        val api = when {
+            item.id.startsWith("tmdb:") -> "tmdb" // Preserve compatibility with existing legacy bookmarks
+            item.ecosystem != null -> item.ecosystem.name.lowercase()
+            else -> "cinova"
+        }
         val kind = if (item.category.equals("Series", ignoreCase = true) || item.badge.equals("TV", ignoreCase = true)) "tv" else "movie"
-        val url = if (item.id.contains(":$kind:")) item.id else "${item.id}:$kind"
+        val url = if (item.id.contains(":$kind:") || item.id.startsWith("cinova:")) item.id else "${item.id}:$kind"
         return api to url
     }
 
@@ -164,14 +168,14 @@ class DesktopLibraryController(
         val file = historyFileProvider() ?: return null
         val store = historyProvider()
         store.ensureLoaded(file)
-        return store.progressOf(api, playData)
+        return store.progressOf(api, playData) ?: if (api != "tmdb") store.progressOf("tmdb", playData) else null
     }
 
     fun historyEntryFor(api: String, url: String): OnlineHistoryStore.Entry? {
         val file = historyFileProvider() ?: return null
         val store = historyProvider()
         store.ensureLoaded(file)
-        return store.entry(api, url)
+        return store.entry(api, url) ?: if (api != "tmdb") store.entry("tmdb", url) else null
     }
 
     fun markEpisodeWatched(
@@ -181,6 +185,7 @@ class DesktopLibraryController(
         seasonNumber: Int,
         episodeNumber: Int,
         runtimeMinutes: Int? = null,
+        api: String = if (seriesId.startsWith("tmdb:")) "tmdb" else "cinova",
     ) {
         val file = historyFileProvider() ?: return
         val store = historyProvider()
@@ -190,7 +195,7 @@ class DesktopLibraryController(
         val epLabel = "S$seasonNumber E$episodeNumber"
         store.record(
             targetFile = file,
-            api = "tmdb",
+            api = api,
             url = seriesId,
             name = seriesTitle,
             posterUrl = posterUrl,
@@ -213,16 +218,18 @@ class DesktopLibraryController(
         seriesId: String,
         seasonNumber: Int,
         episodeNumber: Int,
+        api: String = if (seriesId.startsWith("tmdb:")) "tmdb" else "cinova",
     ) {
         val file = historyFileProvider() ?: return
         val store = historyProvider()
         store.ensureLoaded(file)
         val epData = "$seriesId:s$seasonNumber:e$episodeNumber"
-        val key = store.progressKey("tmdb", epData)
+        val key = store.progressKey(api, epData)
+        val legacyKey = store.progressKey("tmdb", epData)
         store.clearWhere(
             targetFile = file,
-            removeEntry = { it.api == "tmdb" && it.episodeData == epData },
-            removeProgressKey = { it == key },
+            removeEntry = { (it.api == api || it.api == "tmdb") && it.episodeData == epData },
+            removeProgressKey = { it == key || it == legacyKey },
         )
         store.flush()
         refresh()

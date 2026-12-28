@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -54,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.shintopc.cinova.desktop.components.ContentCarousel
 import com.shintopc.cinova.desktop.components.GlassButton
 import com.shintopc.cinova.desktop.components.GlassPanel
 import com.shintopc.cinova.desktop.components.LoadingShimmer
@@ -62,10 +60,9 @@ import com.shintopc.cinova.desktop.network.DesktopNetwork
 import com.shintopc.cinova.desktop.state.DesktopAppState
 import com.shintopc.cinova.desktop.state.DesktopMediaDetailsController
 import com.shintopc.cinova.desktop.state.DesktopMediaItem
-import com.shintopc.cinova.desktop.state.MediaDetailsTarget
 import com.shintopc.cinova.desktop.state.PlaybackMetadata
 import com.shintopc.cinova.desktop.theme.CinovaColors
-import com.shintopc.cinova.sources.discovery.TmdbEpisodeDetail
+import com.shintopc.cinova.sources.model.CinovaEpisode
 import com.shintopc.cinova.sources.model.CinovaMediaType
 import kotlinx.coroutines.launch
 
@@ -88,37 +85,48 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
         return
     }
 
-    val isSeries = target.mediaType == CinovaMediaType.SERIES
-    val movie = details.movieDetails
-    val series = details.seriesDetails
-    val title = movie?.title ?: series?.title ?: target.fallbackTitle.ifBlank { "Loading…" }
-    val originalTitle = movie?.originalTitle ?: series?.originalTitle.orEmpty()
-    val overview = movie?.overview ?: series?.overview.orEmpty()
-    val posterUrl = movie?.posterUrl ?: series?.posterUrl ?: target.fallbackPosterUrl
-    val backdropUrl = movie?.backdropUrl ?: series?.backdropUrl
-    val rating = movie?.rating ?: series?.rating
-    val dateText = movie?.releaseDate ?: series?.firstAirDate.orEmpty()
-    val genres = movie?.genres ?: series?.genres.orEmpty()
-    val cast = movie?.cast ?: series?.cast.orEmpty()
-    val similar = movie?.similar ?: series?.similar.orEmpty()
-    val recommendations = movie?.recommendations ?: series?.recommendations.orEmpty()
+    val media = details.resolvedMedia ?: target.primaryMedia
+    val meta = media?.metadata
+    val isSeries = target.mediaType == CinovaMediaType.SERIES || target.mediaType == CinovaMediaType.ANIME
+    val title = meta?.title?.ifBlank { target.fallbackTitle } ?: target.fallbackTitle.ifBlank { "Untitled" }
+    val originalTitle = meta?.originalTitle ?: target.originalTitle.orEmpty()
+    val overview = meta?.description?.ifBlank { target.fallbackDescription } ?: target.fallbackDescription
+    val posterUrl = meta?.posterUrl ?: target.fallbackPosterUrl
+    val backdropUrl = meta?.backdropUrl
+    val rating = meta?.rating ?: target.rating
+    val year = meta?.year ?: target.year
+    val genres = meta?.genres?.ifEmpty { target.genres } ?: target.genres
+    val cast = meta?.cast.orEmpty()
+    val language = meta?.language ?: target.language
+    val mediaApi = media?.ecosystem?.name?.lowercase() ?: if (target.stableMediaId.startsWith("tmdb:")) "tmdb" else "cinova"
     var playError by remember(target) { mutableStateOf<String?>(null) }
 
-    val cardItem = remember(target, title, posterUrl, dateText, rating) {
+    val cardItem = remember(target, title, posterUrl, year, rating, media) {
         DesktopMediaItem(
             id = target.stableMediaId,
             title = title,
-            category = if (isSeries) "Series" else "Movie",
-            year = dateText.take(4).toIntOrNull() ?: 0,
+            category = when (target.mediaType) {
+                CinovaMediaType.SERIES -> "Series"
+                CinovaMediaType.ANIME -> "Anime"
+                else -> "Movie"
+            },
+            year = year ?: 0,
             rating = rating ?: "—",
-            badge = if (isSeries) "TV" else "HD",
+            badge = if (isSeries) "TV" else (media?.ecosystem?.label?.uppercase()?.take(8) ?: "HD"),
             accent = if (isSeries) Color(0xFF2D8CFF) else CinovaColors.OrangePrimary,
+            description = overview,
             posterUrl = posterUrl,
+            sourceId = media?.sourceId,
+            ecosystem = media?.ecosystem,
+            mediaRef = media,
         )
     }
     val inWatchlist = lib.isInWatchlist(cardItem)
-    val movieResumeMs = if (!isSeries) lib.resumePositionFor("tmdb", target.stableMediaId) else 0L
-    val seriesLastEntry = if (isSeries) lib.historyEntryFor("tmdb", target.stableMediaId) else null
+    val movieResumeMs = if (!isSeries) {
+        lib.resumePositionFor(mediaApi, target.stableMediaId).takeIf { it > 0L }
+            ?: lib.resumePositionFor("tmdb", target.stableMediaId)
+    } else 0L
+    val seriesLastEntry = if (isSeries) lib.historyEntryFor(mediaApi, target.stableMediaId) else null
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -204,14 +212,14 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                         }
 
                         val metaChips = buildList {
-                            if (dateText.isNotBlank()) add(dateText.take(4))
-                            movie?.runtimeMinutes?.let { add("${it}m") }
-                            series?.numberOfSeasons?.takeIf { it > 0 }?.let { add("$it Season${if (it == 1) "" else "s"}") }
-                            series?.numberOfEpisodes?.takeIf { it > 0 }?.let { add("$it Episodes") }
-                            series?.status?.takeIf { it.isNotBlank() }?.let { add(it) }
-                            movie?.certification?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            year?.let { add(it.toString()) }
                             rating?.let { add("★ $it") }
-                            if (isSeries) add("SERIES") else add("MOVIE")
+                            language?.takeIf { it.isNotBlank() }?.let { add(it.uppercase()) }
+                            media?.ecosystem?.label?.let { add(it) }
+                            val altCount = (media?.alternateSources ?: target.alternateSources).size
+                            if (altCount > 1) add("$altCount Providers")
+                            if (details.seasons.isNotEmpty()) add("${details.seasons.size} Season${if (details.seasons.size == 1) "" else "s"}")
+                            add(target.mediaType.name)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             metaChips.forEach { badge ->
@@ -236,7 +244,7 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                             )
                         }
 
-                        if (details.isLoadingDetails) {
+                        if (details.isLoadingDetails && overview.isBlank()) {
                             LoadingShimmer(modifier = Modifier.fillMaxWidth(0.75f).height(18.dp))
                         } else if (overview.isNotBlank()) {
                             Text(
@@ -272,20 +280,24 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                                         val lastParsed = DesktopMediaDetailsController.parseEpisodeData(seriesLastEntry?.episodeData)
                                         val targetEp = if (lastParsed != null) {
                                             details.episodes.firstOrNull {
-                                                it.seasonNumber == lastParsed.second && it.episodeNumber == lastParsed.third
+                                                it.seasonNumber == lastParsed.second && it.number == lastParsed.third
                                             }
                                         } else {
                                             details.episodes.firstOrNull()
                                         }
-                                        if (targetEp != null) details.findEpisodeStreams(targetEp)
-                                        else if (lastParsed != null) {
+                                        if (targetEp != null) {
+                                            details.findEpisodeStreams(targetEp)
+                                        } else if (lastParsed != null) {
                                             details.findEpisodeStreams(
-                                                TmdbEpisodeDetail(
+                                                CinovaEpisode(
+                                                    id = target.stableMediaId,
+                                                    number = lastParsed.third,
                                                     seasonNumber = lastParsed.second,
-                                                    episodeNumber = lastParsed.third,
-                                                    name = seriesLastEntry?.episodeLabel ?: "Episode ${lastParsed.third}",
+                                                    title = seriesLastEntry?.episodeLabel ?: "Episode ${lastParsed.third}",
                                                 ),
                                             )
+                                        } else {
+                                            details.findMovieStreams()
                                         }
                                     },
                                     primary = true,
@@ -309,13 +321,6 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                                     color = CinovaColors.TextPrimary,
                                 )
                             }
-                        }
-                        movie?.productionCompanies?.takeIf { it.isNotEmpty() }?.let { companies ->
-                            Text(
-                                text = "Production: ${companies.take(4).joinToString(", ")}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CinovaColors.TextTertiary,
-                            )
                         }
                     }
                 }
@@ -433,14 +438,14 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                                             } else {
                                                 null
                                             }
-                                            val resumeMs = lib.resumePositionFor("tmdb", epData)
-                                            val meta = PlaybackMetadata(
+                                            val resumeMs = lib.resumePositionFor(mediaApi, epData)
+                                            val metaData = PlaybackMetadata(
                                                 title = title,
                                                 subtitle = "",
                                                 logoUrl = posterUrl,
                                                 isLive = false,
                                                 contentType = if (group.isEpisode) "TvSeries" else "Movie",
-                                                mediaApi = "tmdb",
+                                                mediaApi = mediaApi,
                                                 mediaId = target.stableMediaId,
                                                 episodeData = epData,
                                                 episodeLabel = epLabel,
@@ -448,7 +453,7 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                                                 resumePositionMs = resumeMs,
                                             )
                                             scope.launch {
-                                                val err = state.resolveAndPlayStream(stream, title, metadataOverride = meta)
+                                                val err = state.resolveAndPlayStream(stream, title, metadataOverride = metaData)
                                                 if (err != null) playError = err
                                             }
                                         },
@@ -466,18 +471,18 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
             }
         }
 
-        // TV Series Season Selector & Episode Browser
-        if (isSeries && series != null && series.seasons.isNotEmpty()) {
+        // Provider-supplied Seasons & Episodes
+        if (isSeries && details.seasons.isNotEmpty()) {
             item("seasons_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Seasons", style = MaterialTheme.typography.titleLarge, color = CinovaColors.TextPrimary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(series.seasons, key = { it.seasonNumber }) { s ->
-                            val selected = details.selectedSeasonNumber == s.seasonNumber
-                            val label = if (s.seasonNumber == 0) "${s.name} (${s.episodeCount})" else "Season ${s.seasonNumber} (${s.episodeCount})"
+                        items(details.seasons, key = { it.number }) { s ->
+                            val selected = details.selectedSeasonNumber == s.number
+                            val label = "${s.name} (${s.episodes.size})"
                             FilterChip(
                                 selected = selected,
-                                onClick = { details.selectSeason(s.seasonNumber) },
+                                onClick = { details.selectSeason(s.number) },
                                 label = { Text(label) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = CinovaColors.OrangePrimary.copy(alpha = 0.24f),
@@ -490,24 +495,9 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                 }
             }
 
-            if (details.isLoadingSeason) {
-                item("season_loading") {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CinovaColors.OrangePrimary)
-                        Text("Loading episodes…", color = CinovaColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            details.seasonError?.let { err ->
-                item("season_error") {
-                    Text(err, color = Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            items(details.episodes, key = { "${it.seasonNumber}:${it.episodeNumber}" }) { ep ->
-                val epData = "${target.stableMediaId}:s${ep.seasonNumber}:e${ep.episodeNumber}"
-                val progress = lib.progressFor("tmdb", epData)
+            items(details.episodes, key = { "${it.seasonNumber}:${it.number}:${it.id}" }) { ep ->
+                val epData = "${target.stableMediaId}:s${ep.seasonNumber}:e${ep.number}"
+                val progress = lib.progressFor(mediaApi, epData)
                 val watched = progress?.finished == true
                 val frac = progress?.fraction ?: 0f
 
@@ -529,8 +519,8 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                             .background(CinovaColors.SurfaceElevated),
                     ) {
                         CachedRemoteImage(
-                            url = ep.stillUrl ?: backdropUrl ?: posterUrl,
-                            contentDescription = ep.name,
+                            url = ep.posterUrl ?: backdropUrl ?: posterUrl,
+                            contentDescription = ep.title,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
                         )
@@ -547,7 +537,7 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "E${ep.episodeNumber} · ${ep.name}",
+                                text = "E${ep.number} · ${ep.title}",
                                 color = CinovaColors.TextPrimary,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -558,18 +548,9 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = "Watched", tint = CinovaColors.OrangeSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
-                        Text(
-                            text = listOfNotNull(
-                                ep.airDate.takeIf { it.isNotBlank() },
-                                ep.runtimeMinutes?.let { "${it}m" },
-                                ep.rating?.let { "★ $it" },
-                            ).joinToString(" · "),
-                            color = CinovaColors.TextTertiary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        if (ep.overview.isNotBlank()) {
+                        if (ep.description.isNotBlank()) {
                             Text(
-                                text = ep.overview,
+                                text = ep.description,
                                 color = CinovaColors.TextSecondary,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 2,
@@ -597,9 +578,9 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable {
                                     if (watched) {
-                                        lib.markEpisodeUnwatched(target.stableMediaId, ep.seasonNumber, ep.episodeNumber)
+                                        lib.markEpisodeUnwatched(target.stableMediaId, ep.seasonNumber, ep.number, api = mediaApi)
                                     } else {
-                                        lib.markEpisodeWatched(target.stableMediaId, title, posterUrl, ep.seasonNumber, ep.episodeNumber, ep.runtimeMinutes)
+                                        lib.markEpisodeWatched(target.stableMediaId, title, posterUrl, ep.seasonNumber, ep.number, api = mediaApi)
                                     }
                                 }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -609,13 +590,13 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
             }
         }
 
-        // Cast row
+        // Cast row (when supplied by provider metadata)
         if (cast.isNotEmpty()) {
             item("cast") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Cast", style = MaterialTheme.typography.titleLarge, color = CinovaColors.TextPrimary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(cast, key = { "${it.name}:${it.character}" }) { member ->
+                        items(cast, key = { it }) { member ->
                             Column(
                                 modifier = Modifier
                                     .width(128.dp)
@@ -624,28 +605,11 @@ fun DesktopMediaDetailsScreen(state: DesktopAppState) {
                                     .border(1.dp, CinovaColors.GlassBorder, RoundedCornerShape(10.dp))
                                     .padding(10.dp),
                             ) {
-                                Text(member.name, color = CinovaColors.TextPrimary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (member.character.isNotBlank()) {
-                                    Text(member.character, color = CinovaColors.TextTertiary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                                Text(member, color = CinovaColors.TextPrimary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
-            }
-        }
-
-        // Similar & Recommendations
-        if (similar.isNotEmpty()) {
-            item("similar") {
-                val cards = with(state.tmdb) { similar.map { it.toDesktopCard() } }
-                ContentCarousel("Similar Titles", "More like $title", cards, state::openDetails, animationsEnabled = state.uiPrefs.animationsEnabled)
-            }
-        }
-        if (recommendations.isNotEmpty()) {
-            item("recommendations") {
-                val cards = with(state.tmdb) { recommendations.map { it.toDesktopCard() } }
-                ContentCarousel("Recommended", "Based on $title", cards, state::openDetails, animationsEnabled = state.uiPrefs.animationsEnabled)
             }
         }
 

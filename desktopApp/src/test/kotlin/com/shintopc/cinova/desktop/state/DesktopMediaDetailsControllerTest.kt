@@ -1,10 +1,11 @@
 package com.shintopc.cinova.desktop.state
 
 import androidx.compose.ui.graphics.Color
-import com.shintopc.cinova.network.createDefaultHttpClientProvider
 import com.shintopc.cinova.online.OnlineBookmarksStore
 import com.shintopc.cinova.online.OnlineHistoryStore
-import com.shintopc.cinova.sources.discovery.TmdbDesktopClient
+import com.shintopc.cinova.sources.model.CinovaEcosystem
+import com.shintopc.cinova.sources.model.CinovaMedia
+import com.shintopc.cinova.sources.model.CinovaMediaMetadata
 import com.shintopc.cinova.sources.model.CinovaMediaType
 import com.shintopc.cinova.sources.orchestration.CinovaSourceOrchestrator
 import kotlinx.coroutines.Dispatchers
@@ -23,51 +24,71 @@ class DesktopMediaDetailsControllerTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `parses TMDB movie tv and episode targets accurately`() {
-        val movieCard = DesktopMediaItem("tmdb:101", "Movie", "Movie", 2025, "8.0", "HD", Color.White)
-        val movieTarget = DesktopMediaDetailsController.parseTarget(movieCard)!!
-        assertEquals(101, movieTarget.tmdbId)
+    fun `parses provider-native and legacy targets without requiring TMDB`() {
+        val movieMedia = CinovaMedia(
+            id = "vega://movie/101",
+            sourceId = "vega_1",
+            ecosystem = CinovaEcosystem.VEGA,
+            type = CinovaMediaType.MOVIE,
+            metadata = CinovaMediaMetadata(
+                title = "Solaris",
+                year = 2025,
+                originalTitle = "Solyaris",
+                alternativeTitles = listOf("Solaris Reloaded"),
+            ),
+        )
+        val movieTarget = DesktopMediaDetailsController.fromMedia(movieMedia)
+        assertEquals("cinova:movie:solyaris:2025", movieTarget.stableMediaId)
         assertEquals(CinovaMediaType.MOVIE, movieTarget.mediaType)
-        assertEquals("tmdb:movie:101", movieTarget.stableMediaId)
+        assertEquals("Solyaris", movieTarget.originalTitle)
+        assertEquals(listOf("Solaris Reloaded"), movieTarget.alternativeTitles)
 
-        val tvCard = DesktopMediaItem("tmdb:tv:202", "Show", "Series", 2025, "8.5", "TV", Color.White)
-        val tvTarget = DesktopMediaDetailsController.parseTarget(tvCard)!!
-        assertEquals(202, tvTarget.tmdbId)
-        assertEquals(CinovaMediaType.SERIES, tvTarget.mediaType)
-        assertEquals("tmdb:tv:202", tvTarget.stableMediaId)
+        val legacyTvCard = DesktopMediaItem("tmdb:tv:202", "Legacy Show", "Series", 2024, "8.5", "TV", Color.White)
+        val legacyTarget = DesktopMediaDetailsController.parseTarget(legacyTvCard)
+        assertEquals("tmdb:tv:202", legacyTarget.stableMediaId)
+        assertEquals(CinovaMediaType.SERIES, legacyTarget.mediaType)
 
-        val epCard = DesktopMediaItem("tmdb:tv:202:s1:e4", "Show", "S1 E4", 2025, "—", "S1 E4", Color.White)
-        val epTarget = DesktopMediaDetailsController.parseTarget(epCard)!!
-        assertEquals(202, epTarget.tmdbId)
-        assertEquals(CinovaMediaType.SERIES, epTarget.mediaType)
-
-        assertNull(DesktopMediaDetailsController.parseTarget(DesktopMediaItem("local_1", "Local", "Video", 0, "—", "HD", Color.White)))
-        assertEquals(Triple(202, 1, 4), DesktopMediaDetailsController.parseEpisodeData("tmdb:tv:202:s1:e4"))
-        assertNull(DesktopMediaDetailsController.parseEpisodeData("tmdb:movie:101"))
+        val epData = DesktopMediaDetailsController.parseEpisodeData("cinova:series:horizon:2025:s2:e5")
+        assertEquals(Triple("cinova:series:horizon:2025", 2, 5), epData)
+        assertNull(DesktopMediaDetailsController.parseEpisodeData("cinova:movie:solaris:2025"))
     }
 
     @Test
-    fun `distinguishes movie and episode search queries`() {
+    fun `distinguishes movie and episode search queries with original and alternative titles`() {
         val ctrl = DesktopMediaDetailsController(
-            tmdbClientProvider = { TmdbDesktopClient(createDefaultHttpClientProvider()) },
-            apiKeyProvider = { "" },
             orchestratorProvider = { CinovaSourceOrchestrator() },
             dispatcher = Dispatchers.Unconfined,
         )
 
-        ctrl.open(MediaDetailsTarget(tmdbId = 42, mediaType = CinovaMediaType.MOVIE, fallbackTitle = "Solaris"))
+        ctrl.open(
+            MediaDetailsTarget(
+                stableMediaId = "cinova:movie:solaris:2025",
+                mediaType = CinovaMediaType.MOVIE,
+                fallbackTitle = "Solaris",
+                year = 2025,
+                originalTitle = "Solyaris",
+                alternativeTitles = listOf("Solaris Alt"),
+            ),
+        )
         val mq = ctrl.buildMovieQuery()!!
         assertEquals("Solaris", mq.text)
         assertEquals(CinovaMediaType.MOVIE, mq.mediaType)
-        assertEquals(42, mq.tmdbId)
+        assertEquals("Solyaris", mq.originalTitle)
+        assertEquals(listOf("Solaris Alt"), mq.alternativeTitles)
         assertNull(mq.season)
         assertNull(mq.episode)
 
-        ctrl.open(MediaDetailsTarget(tmdbId = 99, mediaType = CinovaMediaType.SERIES, fallbackTitle = "Horizon"))
+        ctrl.open(
+            MediaDetailsTarget(
+                stableMediaId = "cinova:series:horizon:2024",
+                mediaType = CinovaMediaType.SERIES,
+                fallbackTitle = "Horizon",
+                year = 2024,
+            ),
+        )
         val eq = ctrl.buildEpisodeQuery(seasonNumber = 2, episodeNumber = 5, episodeTitle = "Echo")!!
         assertEquals("Horizon", eq.text)
         assertEquals(CinovaMediaType.SERIES, eq.mediaType)
-        assertEquals(99, eq.tmdbId)
         assertEquals(2, eq.season)
         assertEquals(5, eq.episode)
         assertEquals("Echo", eq.episodeTitle)
@@ -87,22 +108,22 @@ class DesktopMediaDetailsControllerTest {
             throttleMs = 0L,
         )
 
-        val seriesCard = DesktopMediaItem("tmdb:tv:300", "My Series", "Series", 2024, "8.8", "TV", Color.White)
+        val seriesCard = DesktopMediaItem("cinova:series:my-series:2024", "My Series", "Series", 2024, "8.8", "TV", Color.White)
         assertTrue(lib.toggleWatchlist(seriesCard))
         assertTrue(lib.isInWatchlist(seriesCard))
 
-        lib.markEpisodeWatched("tmdb:tv:300", "My Series", null, seasonNumber = 1, episodeNumber = 1, runtimeMinutes = 40)
-        val prog = lib.progressFor("tmdb", "tmdb:tv:300:s1:e1")
+        lib.markEpisodeWatched("cinova:series:my-series:2024", "My Series", null, seasonNumber = 1, episodeNumber = 1, runtimeMinutes = 40)
+        val prog = lib.progressFor("cinova", "cinova:series:my-series:2024:s1:e1")
         assertNotNull(prog)
         assertTrue(prog!!.finished)
 
         // Remove from Watchlist — history must remain intact
         assertFalse(lib.toggleWatchlist(seriesCard))
         assertFalse(lib.isInWatchlist(seriesCard))
-        assertTrue(lib.progressFor("tmdb", "tmdb:tv:300:s1:e1")!!.finished)
+        assertTrue(lib.progressFor("cinova", "cinova:series:my-series:2024:s1:e1")!!.finished)
 
         // Mark unwatched clears that episode
-        lib.markEpisodeUnwatched("tmdb:tv:300", seasonNumber = 1, episodeNumber = 1)
-        assertNull(lib.progressFor("tmdb", "tmdb:tv:300:s1:e1"))
+        lib.markEpisodeUnwatched("cinova:series:my-series:2024", seasonNumber = 1, episodeNumber = 1)
+        assertNull(lib.progressFor("cinova", "cinova:series:my-series:2024:s1:e1"))
     }
 }

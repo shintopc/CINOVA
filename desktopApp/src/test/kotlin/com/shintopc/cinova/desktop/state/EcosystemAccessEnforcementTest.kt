@@ -1,7 +1,6 @@
 package com.shintopc.cinova.desktop.state
 
 import com.shintopc.cinova.network.createDefaultHttpClientProvider
-import com.shintopc.cinova.sources.discovery.TmdbDesktopClient
 import com.shintopc.cinova.sources.model.CinovaEcosystem
 import com.shintopc.cinova.sources.model.CinovaMediaType
 import com.shintopc.cinova.sources.model.CinovaStream
@@ -34,25 +33,18 @@ class EcosystemAccessEnforcementTest {
     }
 
     @Test
-    fun `disabled TMDB blocks MediaDetails open and season fetch`() {
-        var enabled = false
+    fun `disabled ecosystems block MediaDetails stream discovery`() {
+        val orch = CinovaSourceOrchestrator()
+        orch.setEcosystemEnabled(CinovaEcosystem.STREMIO, false)
         val details = DesktopMediaDetailsController(
-            tmdbClientProvider = { TmdbDesktopClient(createDefaultHttpClientProvider()) },
-            apiKeyProvider = { "unused-key" },
-            orchestratorProvider = { CinovaSourceOrchestrator() },
+            orchestratorProvider = { orch },
             dispatcher = Dispatchers.Unconfined,
-            isTmdbEnabledProvider = { enabled },
         )
 
-        details.open(MediaDetailsTarget(tmdbId = 101, mediaType = CinovaMediaType.SERIES, fallbackTitle = "Show"))
-        assertTrue(details.detailsError.orEmpty().contains("disabled", ignoreCase = true))
-        details.selectSeason(1)
-        assertTrue(details.seasonError.orEmpty().contains("disabled", ignoreCase = true))
-
-        // Enabling allows moving past the gate (here hits blank/invalid network only if called)
-        enabled = true
-        details.clearCaches()
-        assertTrue(details.episodes.isEmpty())
+        details.open(MediaDetailsTarget(stableMediaId = "cinova:movie:solaris:2025", mediaType = CinovaMediaType.MOVIE, fallbackTitle = "Solaris"))
+        details.findMovieStreams()
+        assertTrue(details.discoveredStreams.isEmpty())
+        assertTrue(details.streamStatusMessage.orEmpty().contains("No active streaming sources", ignoreCase = true))
     }
 
     @Test

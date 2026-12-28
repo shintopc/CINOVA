@@ -71,6 +71,8 @@ data class CinovaMediaMetadata(
     val genres: List<String> = emptyList(),
     val language: String? = null,
     val cast: List<String> = emptyList(),
+    val originalTitle: String? = null,
+    val alternativeTitles: List<String> = emptyList(),
 )
 
 data class CinovaMedia(
@@ -231,4 +233,56 @@ data class CinovaSearchResult(
 sealed class OrchestratedSearchEvent {
     data class PartialResult(val result: CinovaSearchResult) : OrchestratedSearchEvent()
     data class Completed(val aggregated: List<CinovaMedia>, val errors: List<CinovaSourceError>) : OrchestratedSearchEvent()
+}
+
+data class HomeCatalogSection(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val items: List<CinovaMedia>,
+    val sourceNames: Set<String> = emptySet(),
+)
+
+data class CinovaHomeResult(
+    val sourceId: String,
+    val sourceName: String,
+    val ecosystem: CinovaEcosystem,
+    val rows: Map<String, List<CinovaMedia>>,
+    val error: CinovaSourceError? = null,
+    val elapsedMs: Long = 0L,
+)
+
+sealed class OrchestratedHomeEvent {
+    data class PartialResult(
+        val result: CinovaHomeResult,
+        val sections: List<HomeCatalogSection>,
+    ) : OrchestratedHomeEvent()
+
+    data class Completed(
+        val sections: List<HomeCatalogSection>,
+        val allItems: List<CinovaMedia>,
+        val errors: List<CinovaSourceError>,
+    ) : OrchestratedHomeEvent()
+}
+
+object CinovaMediaIdentity {
+    private val NON_ALNUM_RX = Regex("""[^a-z0-9]+""")
+
+    fun normalizeTitle(raw: String): String =
+        raw.trim().lowercase().replace(NON_ALNUM_RX, " ").trim()
+
+    fun stableId(media: CinovaMedia): String {
+        val normTitle = normalizeTitle(media.metadata.originalTitle?.takeIf { it.isNotBlank() } ?: media.metadata.title)
+        val yearPart = media.metadata.year?.toString() ?: "0"
+        val slug = normTitle.replace(' ', '-').ifBlank { media.id.lowercase().replace(NON_ALNUM_RX, "-").trim('-') }
+        return "cinova:${media.type.name.lowercase()}:$slug:$yearPart"
+    }
+
+    fun titleKeys(metadata: CinovaMediaMetadata): Set<String> = buildSet {
+        normalizeTitle(metadata.title).takeIf { it.isNotEmpty() }?.let(::add)
+        metadata.originalTitle?.let { normalizeTitle(it) }?.takeIf { it.isNotEmpty() }?.let(::add)
+        metadata.alternativeTitles.forEach { alt ->
+            normalizeTitle(alt).takeIf { it.isNotEmpty() }?.let(::add)
+        }
+    }
 }

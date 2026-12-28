@@ -110,16 +110,24 @@ fun DesktopContentHost(
                 DesktopRoute.HOME -> DesktopHomeScreen(state)
                 DesktopRoute.LIVE_TV -> DesktopLiveTvScreen(state)
                 DesktopRoute.MOVIES -> DesktopCatalogScreen(
-                    title = "Trending Movies",
-                    subtitle = if (state.tmdb.hasApiKey) "Live from TMDB" else "Configure TMDB API key in Settings → General",
-                    items = with(state.tmdb) { (trendingMovies + popularMovies).distinctBy { it.id }.map { it.toDesktopCard() } },
+                    title = "Movies",
+                    subtitle = if (state.discovery.catalogSourceCount > 0) {
+                        "${state.discovery.movies.size} movie(s) from ${state.discovery.catalogSourceCount} enabled catalog provider(s)"
+                    } else {
+                        "Enable catalog providers in Settings → Developer Options or Addons & Cast"
+                    },
+                    items = with(state.discovery) { state.discovery.movies.map { it.toDesktopCard() } },
                     animationsEnabled = animEnabled,
                     onItemClick = state::openDetails,
                 )
                 DesktopRoute.SERIES -> DesktopCatalogScreen(
-                    title = "Popular Series",
-                    subtitle = if (state.tmdb.hasApiKey) "Live from TMDB" else "Configure TMDB API key in Settings → General",
-                    items = with(state.tmdb) { (trendingSeries + popularSeries).distinctBy { it.id }.map { it.toDesktopCard() } },
+                    title = "Series",
+                    subtitle = if (state.discovery.catalogSourceCount > 0) {
+                        "${state.discovery.series.size} series from ${state.discovery.catalogSourceCount} enabled catalog provider(s)"
+                    } else {
+                        "Enable catalog providers in Settings → Developer Options or Addons & Cast"
+                    },
+                    items = with(state.discovery) { state.discovery.series.map { it.toDesktopCard() } },
                     animationsEnabled = animEnabled,
                     onItemClick = state::openDetails,
                 )
@@ -194,43 +202,52 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         state.library.refresh()
-        state.tmdb.loadHomeFeeds()
+        state.discovery.loadHomeFeeds()
     }
 
     val continueCards = with(state.library) { state.library.continueWatching.map { it.toDesktopCard() } }
     val watchlistCards = with(state.library) { state.library.watchlist.map { it.toDesktopCard() } }
-    val tmdb = state.tmdb
-    val trendingMoviesCards = with(tmdb) { tmdb.trendingMovies.map { it.toDesktopCard() } }
-    val trendingSeriesCards = with(tmdb) { tmdb.trendingSeries.map { it.toDesktopCard() } }
-    val popularMoviesCards = with(tmdb) { tmdb.popularMovies.map { it.toDesktopCard() } }
-    val popularSeriesCards = with(tmdb) { tmdb.popularSeries.map { it.toDesktopCard() } }
-    val latestMoviesCards = with(tmdb) { tmdb.latestMovies.map { it.toDesktopCard() } }
-    val upcomingMoviesCards = with(tmdb) { tmdb.upcomingMovies.map { it.toDesktopCard() } }
-    val topRatedMoviesCards = with(tmdb) { tmdb.topRatedMovies.map { it.toDesktopCard() } }
-    val topRatedSeriesCards = with(tmdb) { tmdb.topRatedSeries.map { it.toDesktopCard() } }
-    val heroCard = trendingMoviesCards.firstOrNull() ?: popularMoviesCards.firstOrNull()
+    val discovery = state.discovery
+    val homeSections = discovery.sections
+    val heroCard = with(discovery) {
+        homeSections.firstOrNull { it.items.isNotEmpty() }?.items?.firstOrNull()?.toDesktopCard()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         item("welcome") {
-            Column {
-                Text(
-                    text = greeting,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = CinovaColors.TextPrimary,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Welcome back to CINOVA",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = CinovaColors.TextSecondary,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = greeting,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = CinovaColors.TextPrimary,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (discovery.catalogSourceCount > 0) {
+                            "Discovering from ${discovery.catalogSourceCount} enabled catalog provider(s)"
+                        } else {
+                            "Welcome back to CINOVA"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CinovaColors.TextSecondary,
+                    )
+                }
+                if (discovery.catalogSourceCount > 0) {
+                    GlassButton(onClick = { discovery.loadHomeFeeds(force = true) }) {
+                        Text("Refresh", color = CinovaColors.TextPrimary)
+                    }
+                }
             }
         }
 
-        if (tmdb.isLoading) {
+        if (discovery.isLoading) {
             item("loading") {
                 androidx.compose.material3.LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
@@ -239,8 +256,8 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
             }
         }
 
-        if (!state.ecosystemAccess.isEnabled(com.shintopc.cinova.desktop.state.EcosystemId.TMDB)) {
-            item("tmdb_disabled") {
+        if (discovery.catalogSourceCount == 0) {
+            item("source_setup") {
                 GlassPanel(modifier = Modifier.fillMaxWidth(), elevated = true) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -249,46 +266,20 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "External Ecosystems Disabled by Default",
+                                text = "Source-Driven Discovery Ready",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = CinovaColors.TextPrimary,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "TMDB Discovery and external ecosystems start disabled. Open Settings → About CINOVA, click Version 7 times to unlock Developer Options, and enable the ecosystems you want.",
+                                text = discovery.statusMessage
+                                    ?: "No catalog-capable source providers are enabled yet. Open Settings → About CINOVA (click Version 7 times) to enable ecosystems, then add Vega, Zangetsu, or Stremio addons in Addons & Cast.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = CinovaColors.TextSecondary,
                             )
                         }
-                        GlassButton(onClick = { state.navigate(DesktopRoute.SETTINGS) }, primary = true) {
-                            Text("Open Settings", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        } else if (!tmdb.hasApiKey) {
-            item("tmdb_setup") {
-                GlassPanel(modifier = Modifier.fillMaxWidth(), elevated = true) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = "Configure TMDB Discovery",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = CinovaColors.TextPrimary,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Add your TMDB v3 API key in Settings → General to load live Trending, Popular, Latest, Upcoming, and Top Rated movies & series.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CinovaColors.TextSecondary,
-                            )
-                        }
-                        GlassButton(onClick = { state.navigate(DesktopRoute.SETTINGS) }, primary = true) {
-                            Text("Open Settings", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
+                        GlassButton(onClick = { state.navigate(DesktopRoute.ADDONS) }, primary = true) {
+                            Text("Manage Sources", color = androidx.compose.ui.graphics.Color(0xFF0C0D10), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -297,20 +288,29 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
             item("featured") {
                 CinematicHero(
                     item = heroCard,
-                    onWatchNow = {
-                        state.updateSearch(heroCard.title)
-                        state.navigate(DesktopRoute.SEARCH)
-                    },
+                    onWatchNow = { state.openDetails(heroCard) },
                     onMoreDetails = { state.openDetails(heroCard) },
                     animationsEnabled = animEnabled,
                 )
             }
         }
 
-        tmdb.errorMessage?.let { err ->
-            item("tmdb_error") {
+        discovery.statusMessage?.takeIf { discovery.catalogSourceCount > 0 && homeSections.isEmpty() }?.let { msg ->
+            item("discovery_status") {
                 GlassPanel(modifier = Modifier.fillMaxWidth()) {
-                    Text(err, color = androidx.compose.ui.graphics.Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall)
+                    Text(msg, color = CinovaColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        if (discovery.errors.isNotEmpty()) {
+            item("discovery_errors") {
+                GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Some providers failed: " + discovery.errors.joinToString(" · ") { "${it.ecosystem.label}: ${it.message}" },
+                        color = androidx.compose.ui.graphics.Color(0xFFFF6B6B),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }
@@ -361,44 +361,18 @@ private fun DesktopHomeScreen(state: DesktopAppState) {
                 ContentCarousel("My Watchlist", "Saved movies & series", watchlistCards, state::openDetails, animationsEnabled = animEnabled)
             }
         }
-        if (trendingMoviesCards.isNotEmpty()) {
-            item("trending_movies") {
-                ContentCarousel("Trending Movies", "Live from TMDB", trendingMoviesCards, state::openDetails, animationsEnabled = animEnabled)
-            }
-        }
-        if (trendingSeriesCards.isNotEmpty()) {
-            item("trending_series") {
-                ContentCarousel("Trending Series", "Live from TMDB", trendingSeriesCards, state::openDetails, animationsEnabled = animEnabled)
-            }
-        }
-        if (latestMoviesCards.isNotEmpty()) {
-            item("latest_movies") {
-                ContentCarousel("Latest Movies", "Now playing in theaters", latestMoviesCards, state::openDetails, animationsEnabled = animEnabled)
-            }
-        }
-        if (upcomingMoviesCards.isNotEmpty()) {
-            item("upcoming_movies") {
-                ContentCarousel("Upcoming Movies", "Coming soon", upcomingMoviesCards, state::openDetails, animationsEnabled = animEnabled)
-            }
-        }
-        if (popularMoviesCards.isNotEmpty()) {
-            item("popular_movies") {
-                ContentCarousel("Popular Movies", "Audience favorites", popularMoviesCards, state::openDetails, animationsEnabled = animEnabled)
-            }
-        }
-        if (popularSeriesCards.isNotEmpty()) {
-            item("popular_series") {
-                ContentCarousel("Popular Series", "Live from TMDB", popularSeriesCards, state::openDetails, animationsEnabled = animEnabled)
-            }
-        }
-        if (topRatedMoviesCards.isNotEmpty()) {
-            item("top_rated_movies") {
-                ContentCarousel("Top Rated Movies", "Highest rated", topRatedMoviesCards, state::openDetails, animationsEnabled = animEnabled)
-            }
-        }
-        if (topRatedSeriesCards.isNotEmpty()) {
-            item("top_rated_series") {
-                ContentCarousel("Top Rated Series", "Highest rated", topRatedSeriesCards, state::openDetails, animationsEnabled = animEnabled)
+        homeSections.forEach { section ->
+            if (section.items.isNotEmpty()) {
+                item("sec_${section.key}") {
+                    val cards = with(discovery) { section.items.map { it.toDesktopCard() } }
+                    ContentCarousel(
+                        title = section.title,
+                        subtitle = section.subtitle,
+                        items = cards,
+                        onItemClick = state::openDetails,
+                        animationsEnabled = animEnabled,
+                    )
+                }
             }
         }
 

@@ -55,6 +55,24 @@ compose.desktop {
       targetFormats(TargetFormat.Msi, TargetFormat.Exe)
       packageName = "CINOVA"
       packageVersion = "1.0.0"
+      modules(
+        "java.base",
+        "java.datatransfer",
+        "java.xml",
+        "java.prefs",
+        "java.desktop",
+        "java.logging",
+        "jdk.crypto.ec",
+        "jdk.unsupported",
+        "java.management",
+        "java.naming",
+      )
+      windows {
+        perUserInstall = true
+        menuGroup = "CINOVA"
+        shortcut = true
+        dirChooser = true
+      }
     }
   }
 }

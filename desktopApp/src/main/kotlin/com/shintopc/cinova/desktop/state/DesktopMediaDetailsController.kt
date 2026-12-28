@@ -4,14 +4,13 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.shintopc.cinova.sources.discovery.NextEpisodeRef
-import com.shintopc.cinova.sources.discovery.TmdbDesktopClient
-import com.shintopc.cinova.sources.discovery.TmdbEpisodeDetail
-import com.shintopc.cinova.sources.discovery.TmdbMovieDetails
-import com.shintopc.cinova.sources.discovery.TmdbNextEpisodeHelper
-import com.shintopc.cinova.sources.discovery.TmdbSeriesDetails
+import com.shintopc.cinova.sources.model.CinovaEpisode
+import com.shintopc.cinova.sources.model.CinovaMedia
+import com.shintopc.cinova.sources.model.CinovaMediaIdentity
+import com.shintopc.cinova.sources.model.CinovaMediaMetadata
 import com.shintopc.cinova.sources.model.CinovaMediaType
 import com.shintopc.cinova.sources.model.CinovaSearchQuery
+import com.shintopc.cinova.sources.model.CinovaSeason
 import com.shintopc.cinova.sources.model.CinovaSourceError
 import com.shintopc.cinova.sources.model.CinovaStream
 import com.shintopc.cinova.sources.model.OrchestratedSearchEvent
@@ -23,18 +22,29 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
+/**
+ * Provider-agnostic media details target. Requires no TMDB ID or API key.
+ * Also supports legacy `tmdb:...` Watchlist/Continue Watching records gracefully by
+ * preserving their ID and searching enabled providers by title.
+ */
 data class MediaDetailsTarget(
-    val tmdbId: Int,
+    val stableMediaId: String,
     val mediaType: CinovaMediaType,
     val fallbackTitle: String = "",
     val fallbackPosterUrl: String? = null,
-) {
-    val stableMediaId: String
-        get() = "tmdb:${if (mediaType == CinovaMediaType.SERIES) "tv" else "movie"}:$tmdbId"
-}
+    val fallbackDescription: String = "",
+    val year: Int? = null,
+    val rating: String? = null,
+    val genres: List<String> = emptyList(),
+    val language: String? = null,
+    val originalTitle: String? = null,
+    val alternativeTitles: List<String> = emptyList(),
+    val primaryMedia: CinovaMedia? = null,
+    val alternateSources: List<Pair<String, String>> = emptyList(),
+)
 
 data class NextEpisodePrompt(
-    val seriesId: Int,
+    val seriesId: String,
     val seriesTitle: String,
     val nextSeason: Int,
     val nextEpisode: Int,
@@ -49,43 +59,41 @@ data class SourceStreamGroup(
     val episodeTitle: String? = null,
 )
 
+/**
+ * Native source-driven Media Details controller.
+ *
+ * Uses metadata supplied directly by enabled providers, enriches details/seasons via
+ * [CinovaSourceOrchestrator] when supported, and aggregates playable streams across all
+ * enabled sources without depending on TMDB.
+ */
 @Stable
 class DesktopMediaDetailsController(
-    private val tmdbClientProvider: () -> TmdbDesktopClient,
-    private val apiKeyProvider: () -> String,
     private val orchestratorProvider: () -> CinovaSourceOrchestrator,
-    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-    private val isTmdbEnabledProvider: () -> Boolean = { true },
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
-    private val movieCache = mutableMapOf<Int, TmdbMovieDetails>()
-    private val seriesCache = mutableMapOf<Int, TmdbSeriesDetails>()
-    private val seasonCache = mutableMapOf<Pair<Int, Int>, List<TmdbEpisodeDetail>>()
+    private val detailsCache = mutableMapOf<String, CinovaMedia>()
+    private val seasonsCache = mutableMapOf<String, List<CinovaSeason>>()
 
     private var detailsJob: Job? = null
-    private var seasonJob: Job? = null
     private var streamsJob: Job? = null
     private var generation = 0L
 
     var target by mutableStateOf<MediaDetailsTarget?>(null)
         private set
-    var movieDetails by mutableStateOf<TmdbMovieDetails?>(null)
+    var resolvedMedia by mutableStateOf<CinovaMedia?>(null)
         private set
-    var seriesDetails by mutableStateOf<TmdbSeriesDetails?>(null)
+    var seasons by mutableStateOf<List<CinovaSeason>>(emptyList())
         private set
     var selectedSeasonNumber by mutableStateOf<Int?>(null)
         private set
-    var episodes by mutableStateOf<List<TmdbEpisodeDetail>>(emptyList())
+    var episodes by mutableStateOf<List<CinovaEpisode>>(emptyList())
         private set
 
     var isLoadingDetails by mutableStateOf(false)
         private set
-    var isLoadingSeason by mutableStateOf(false)
-        private set
     var detailsError by mutableStateOf<String?>(null)
-        private set
-    var seasonError by mutableStateOf<String?>(null)
         private set
 
     var activeStreamGroup by mutableStateOf<SourceStreamGroup?>(null)
@@ -104,11 +112,10 @@ class DesktopMediaDetailsController(
 
     fun clearCaches() {
         cancelAllJobs()
-        movieCache.clear()
-        seriesCache.clear()
-        seasonCache.clear()
-        movieDetails = null
-        seriesDetails = null
+        detailsCache.clear()
+        seasonsCache.clear()
+        resolvedMedia = null
+        seasons = emptyList()
         episodes = emptyList()
         clearStreams()
     }
@@ -117,137 +124,87 @@ class DesktopMediaDetailsController(
         cancelAllJobs()
         val gen = ++generation
         target = newTarget
-        movieDetails = null
-        seriesDetails = null
-        selectedSeasonNumber = null
-        episodes = emptyList()
+        resolvedMedia = detailsCache[newTarget.stableMediaId] ?: newTarget.primaryMedia
+        seasons = seasonsCache[newTarget.stableMediaId].orEmpty()
+        selectedSeasonNumber = seasons.firstOrNull { it.number > 0 }?.number ?: seasons.firstOrNull()?.number
+        episodes = seasons.firstOrNull { it.number == selectedSeasonNumber }?.episodes.orEmpty()
         detailsError = null
-        seasonError = null
         clearStreams()
 
-        if (!isTmdbEnabledProvider()) {
-            detailsError = "TMDB Discovery is disabled. Enable it in Settings → Developer Options."
+        val media = newTarget.primaryMedia ?: return
+        val orchestrator = orchestratorProvider()
+        val isSeries = newTarget.mediaType == CinovaMediaType.SERIES || newTarget.mediaType == CinovaMediaType.ANIME
+
+        val cachedDetails = detailsCache[newTarget.stableMediaId]
+        val cachedSeasons = seasonsCache[newTarget.stableMediaId]
+        if (cachedDetails != null && (!isSeries || cachedSeasons != null)) {
             return
         }
 
-        val key = apiKeyProvider()
-        if (key.isBlank()) {
-            detailsError = "Configure a TMDB API key in Settings → General to load full details."
-            return
-        }
+        isLoadingDetails = true
+        detailsJob = scope.launch {
+            val enriched = orchestrator.collectMediaDetails(media)
+            if (gen != generation) return@launch
+            detailsCache[newTarget.stableMediaId] = enriched
+            resolvedMedia = enriched
 
-        if (newTarget.mediaType == CinovaMediaType.SERIES) {
-            seriesCache[newTarget.tmdbId]?.let { cached ->
-                seriesDetails = cached
-                val defaultSeason = cached.seasons.firstOrNull { it.seasonNumber > 0 }?.seasonNumber
-                    ?: cached.seasons.firstOrNull()?.seasonNumber
-                if (defaultSeason != null) selectSeason(defaultSeason)
-                return
-            }
-            isLoadingDetails = true
-            detailsJob = scope.launch {
-                val res = tmdbClientProvider().seriesDetails(key, newTarget.tmdbId)
+            if (isSeries) {
+                val loadedSeasons = orchestrator.collectSeasons(enriched)
                 if (gen != generation) return@launch
-                res.onSuccess { details ->
-                    seriesCache[newTarget.tmdbId] = details
-                    seriesDetails = details
-                    val defaultSeason = details.seasons.firstOrNull { it.seasonNumber > 0 }?.seasonNumber
-                        ?: details.seasons.firstOrNull()?.seasonNumber
-                    if (defaultSeason != null) selectSeason(defaultSeason)
-                }.onFailure { err ->
-                    detailsError = err.message ?: "Failed to load series details."
+                if (loadedSeasons.isNotEmpty()) {
+                    seasonsCache[newTarget.stableMediaId] = loadedSeasons
+                    seasons = loadedSeasons
+                    val defaultSeason = loadedSeasons.firstOrNull { it.number > 0 }?.number
+                        ?: loadedSeasons.first().number
+                    selectedSeasonNumber = defaultSeason
+                    episodes = loadedSeasons.firstOrNull { it.number == defaultSeason }?.episodes.orEmpty()
                 }
-                isLoadingDetails = false
             }
-        } else {
-            movieCache[newTarget.tmdbId]?.let { cached ->
-                movieDetails = cached
-                return
-            }
-            isLoadingDetails = true
-            detailsJob = scope.launch {
-                val res = tmdbClientProvider().movieDetails(key, newTarget.tmdbId)
-                if (gen != generation) return@launch
-                res.onSuccess { details ->
-                    movieCache[newTarget.tmdbId] = details
-                    movieDetails = details
-                }.onFailure { err ->
-                    detailsError = err.message ?: "Failed to load movie details."
-                }
-                isLoadingDetails = false
-            }
+            isLoadingDetails = false
         }
     }
 
     fun selectSeason(seasonNumber: Int) {
-        val currentSeries = target?.takeIf { it.mediaType == CinovaMediaType.SERIES } ?: return
         selectedSeasonNumber = seasonNumber
-        seasonError = null
-        seasonJob?.cancel()
-
-        if (!isTmdbEnabledProvider()) {
-            episodes = emptyList()
-            seasonError = "TMDB Discovery is disabled. Enable it in Settings → Developer Options."
-            return
-        }
-
-        val cacheKey = currentSeries.tmdbId to seasonNumber
-        seasonCache[cacheKey]?.let { cached ->
-            episodes = cached
-            isLoadingSeason = false
-            return
-        }
-
-        val key = apiKeyProvider()
-        if (key.isBlank()) {
-            seasonError = "TMDB API key is not configured."
-            return
-        }
-
-        val gen = generation
-        isLoadingSeason = true
-        episodes = emptyList()
-        seasonJob = scope.launch {
-            val res = tmdbClientProvider().seasonEpisodes(key, currentSeries.tmdbId, seasonNumber)
-            if (gen != generation || selectedSeasonNumber != seasonNumber) return@launch
-            res.onSuccess { list ->
-                seasonCache[cacheKey] = list
-                episodes = list
-            }.onFailure { err ->
-                seasonError = err.message ?: "Failed to load season $seasonNumber episodes."
-            }
-            isLoadingSeason = false
-        }
+        episodes = seasons.firstOrNull { it.number == seasonNumber }?.episodes.orEmpty()
     }
 
     fun buildMovieQuery(): CinovaSearchQuery? {
-        val movie = movieDetails
         val tgt = target ?: return null
-        val title = movie?.title?.ifBlank { tgt.fallbackTitle } ?: tgt.fallbackTitle
+        val meta = resolvedMedia?.metadata
+        val title = meta?.title?.ifBlank { tgt.fallbackTitle } ?: tgt.fallbackTitle
         if (title.isBlank()) return null
+        val imdbId = listOfNotNull(tgt.primaryMedia?.id, tgt.stableMediaId)
+            .firstOrNull { it.startsWith("tt") }
         return CinovaSearchQuery(
             text = title,
-            mediaType = CinovaMediaType.MOVIE,
-            tmdbId = tgt.tmdbId,
-            imdbId = movie?.imdbId,
-            year = movie?.releaseDate?.take(4)?.toIntOrNull(),
+            mediaType = tgt.mediaType,
+            language = meta?.language ?: tgt.language,
+            imdbId = imdbId,
+            year = meta?.year ?: tgt.year,
+            originalTitle = meta?.originalTitle ?: tgt.originalTitle,
+            alternativeTitles = meta?.alternativeTitles ?: tgt.alternativeTitles,
         )
     }
 
     fun buildEpisodeQuery(seasonNumber: Int, episodeNumber: Int, episodeTitle: String? = null): CinovaSearchQuery? {
-        val series = seriesDetails
         val tgt = target ?: return null
-        val title = series?.title?.ifBlank { tgt.fallbackTitle } ?: tgt.fallbackTitle
+        val meta = resolvedMedia?.metadata
+        val title = meta?.title?.ifBlank { tgt.fallbackTitle } ?: tgt.fallbackTitle
         if (title.isBlank()) return null
+        val imdbId = listOfNotNull(tgt.primaryMedia?.id, tgt.stableMediaId)
+            .firstOrNull { it.startsWith("tt") }
         return CinovaSearchQuery(
             text = title,
-            mediaType = CinovaMediaType.SERIES,
-            tmdbId = tgt.tmdbId,
-            imdbId = series?.imdbId,
-            year = series?.firstAirDate?.take(4)?.toIntOrNull(),
+            mediaType = tgt.mediaType,
+            language = meta?.language ?: tgt.language,
+            imdbId = imdbId,
+            year = meta?.year ?: tgt.year,
             season = seasonNumber,
             episode = episodeNumber,
             episodeTitle = episodeTitle,
+            originalTitle = meta?.originalTitle ?: tgt.originalTitle,
+            alternativeTitles = meta?.alternativeTitles ?: tgt.alternativeTitles,
         )
     }
 
@@ -259,17 +216,18 @@ class DesktopMediaDetailsController(
         )
     }
 
-    fun findEpisodeStreams(episode: TmdbEpisodeDetail) {
-        val query = buildEpisodeQuery(episode.seasonNumber, episode.episodeNumber, episode.name) ?: return
+    fun findEpisodeStreams(episode: CinovaEpisode) {
+        val query = buildEpisodeQuery(episode.seasonNumber, episode.number, episode.title) ?: return
         startStreamDiscovery(
             query = query,
             group = SourceStreamGroup(
-                queryLabel = "${query.text} · S${episode.seasonNumber} E${episode.episodeNumber}",
+                queryLabel = "${query.text} · S${episode.seasonNumber} E${episode.number}",
                 isEpisode = true,
                 seasonNumber = episode.seasonNumber,
-                episodeNumber = episode.episodeNumber,
-                episodeTitle = episode.name,
+                episodeNumber = episode.number,
+                episodeTitle = episode.title,
             ),
+            episodeDirectId = episode.id.takeIf { it.isNotBlank() && it != target?.stableMediaId },
         )
     }
 
@@ -277,7 +235,8 @@ class DesktopMediaDetailsController(
         val grp = activeStreamGroup ?: return
         if (grp.isEpisode && grp.seasonNumber != null && grp.episodeNumber != null) {
             val q = buildEpisodeQuery(grp.seasonNumber, grp.episodeNumber, grp.episodeTitle) ?: return
-            startStreamDiscovery(q, grp)
+            val ep = episodes.firstOrNull { it.seasonNumber == grp.seasonNumber && it.number == grp.episodeNumber }
+            startStreamDiscovery(q, grp, episodeDirectId = ep?.id)
         } else {
             findMovieStreams()
         }
@@ -297,7 +256,11 @@ class DesktopMediaDetailsController(
         streamStatusMessage = null
     }
 
-    private fun startStreamDiscovery(query: CinovaSearchQuery, group: SourceStreamGroup) {
+    private fun startStreamDiscovery(
+        query: CinovaSearchQuery,
+        group: SourceStreamGroup,
+        episodeDirectId: String? = null,
+    ) {
         streamsJob?.cancel()
         activeStreamGroup = group
         discoveredStreams = emptyList()
@@ -306,19 +269,29 @@ class DesktopMediaDetailsController(
         val orchestrator = orchestratorProvider()
         val activeCount = orchestrator.activeSources().count { it.capabilities.supportsSearch || it.capabilities.supportsStreams }
         if (activeCount == 0) {
-            streamStatusMessage = "No active streaming sources registered. Add a Stremio addon or plugin in Addons & Cast (Ctrl+9)."
+            streamStatusMessage = "No active streaming sources registered. Enable ecosystems in Settings → Developer Options or add a source in Addons & Cast (Ctrl+9)."
             return
         }
         val gen = generation
+        val tgt = target
+        val media = resolvedMedia ?: tgt?.primaryMedia
         isSearchingStreams = true
         streamsJob = scope.launch {
             val seenStreamUrls = linkedSetOf<String>()
             val accumulated = mutableListOf<CinovaStream>()
             val errors = mutableListOf<CinovaSourceError>()
 
-            // 1. Direct ID lookup on stream-capable sources (e.g., Stremio imdb/tmdb IDs)
-            val directId = query.imdbId ?: query.tmdbId?.let { "tmdb:$it" }
-            if (!directId.isNullOrBlank()) {
+            // 1. Direct stream lookup using provider-native IDs (no TMDB required).
+            val directIds = buildList {
+                episodeDirectId?.takeIf { it.isNotBlank() }?.let(::add)
+                media?.id?.takeIf { it.isNotBlank() }?.let(::add)
+                tgt?.alternateSources?.forEach { (_, altUrl) ->
+                    if (altUrl.isNotBlank()) add(altUrl)
+                }
+                tgt?.stableMediaId?.takeIf { it.startsWith("tt") }?.let(::add)
+            }.distinct()
+
+            for (directId in directIds) {
                 val (directStreams, directErrs) = orchestrator.collectStreams(
                     id = directId,
                     type = query.mediaType ?: CinovaMediaType.MOVIE,
@@ -332,7 +305,7 @@ class DesktopMediaDetailsController(
                 streamErrors = errors.toList()
             }
 
-            // 2. Search-based discovery across active providers
+            // 2. Search-based discovery across all active search-capable providers.
             orchestrator.search(query).collect { event ->
                 if (gen != generation) return@collect
                 when (event) {
@@ -373,20 +346,25 @@ class DesktopMediaDetailsController(
     fun onPlaybackEnded(metadata: PlaybackMetadata) {
         if (!metadata.isEpisode) return
         val parsed = parseEpisodeData(metadata.episodeData) ?: return
-        val series = seriesCache[parsed.first] ?: return
-        val seasonEps = seasonCache[parsed.first to parsed.second].orEmpty()
-        val next: NextEpisodeRef = TmdbNextEpisodeHelper.findNextEpisode(
-            seasons = series.seasons,
-            currentSeason = parsed.second,
-            currentEpisode = parsed.third,
-            currentSeasonEpisodes = seasonEps,
-        ) ?: return
+        val (seriesId, curSeason, curEp) = parsed
+        val seriesSeasons = seasonsCache[seriesId].orEmpty()
+        if (seriesSeasons.isEmpty()) return
+
+        val currentSeasonObj = seriesSeasons.firstOrNull { it.number == curSeason }
+        val nextInSame = currentSeasonObj?.episodes?.firstOrNull { it.number > curEp }
+        val nextEp = nextInSame ?: seriesSeasons
+            .sortedBy { it.number }
+            .firstOrNull { it.number > curSeason }
+            ?.episodes
+            ?.minByOrNull { it.number }
+            ?: return
+
         nextEpisodePrompt = NextEpisodePrompt(
-            seriesId = series.id,
-            seriesTitle = series.title,
-            nextSeason = next.seasonNumber,
-            nextEpisode = next.episodeNumber,
-            nextTitle = next.title,
+            seriesId = seriesId,
+            seriesTitle = metadata.title,
+            nextSeason = nextEp.seasonNumber,
+            nextEpisode = nextEp.number,
+            nextTitle = nextEp.title,
         )
     }
 
@@ -396,40 +374,58 @@ class DesktopMediaDetailsController(
 
     fun cancelAllJobs() {
         detailsJob?.cancel()
-        seasonJob?.cancel()
         streamsJob?.cancel()
         isLoadingDetails = false
-        isLoadingSeason = false
         isSearchingStreams = false
     }
 
     companion object {
-        private val TMDB_MOVIE_REGEX = Regex("""^tmdb:(?:movie:)?(\d+)$""")
-        private val TMDB_TV_REGEX = Regex("""^tmdb:tv:(\d+)(?::s\d+:e\d+)?$""")
-        private val EP_DATA_REGEX = Regex("""^tmdb:tv:(\d+):s(\d+):e(\d+)$""")
+        private val EP_DATA_REGEX = Regex("""^(.+):s(\d+):e(\d+)$""")
 
-        fun parseTarget(item: DesktopMediaItem): MediaDetailsTarget? {
-            val id = item.id.trim()
-            TMDB_TV_REGEX.matchEntire(id)?.groupValues?.get(1)?.toIntOrNull()?.let { tmdbId ->
-                return MediaDetailsTarget(tmdbId, CinovaMediaType.SERIES, item.title, item.posterUrl)
-            }
+        fun fromMedia(media: CinovaMedia): MediaDetailsTarget = MediaDetailsTarget(
+            stableMediaId = CinovaMediaIdentity.stableId(media),
+            mediaType = media.type,
+            fallbackTitle = media.metadata.title,
+            fallbackPosterUrl = media.metadata.posterUrl,
+            fallbackDescription = media.metadata.description,
+            year = media.metadata.year,
+            rating = media.metadata.rating,
+            genres = media.metadata.genres,
+            language = media.metadata.language,
+            originalTitle = media.metadata.originalTitle,
+            alternativeTitles = media.metadata.alternativeTitles,
+            primaryMedia = media,
+            alternateSources = media.alternateSources,
+        )
+
+        fun parseTarget(item: DesktopMediaItem): MediaDetailsTarget {
+            item.mediaRef?.let { return fromMedia(it) }
             val isSeries = item.category.equals("Series", ignoreCase = true) ||
+                item.category.equals("Anime", ignoreCase = true) ||
                 item.badge.equals("TV", ignoreCase = true) ||
-                item.badge.startsWith("S", ignoreCase = true) && item.badge.contains(" E", ignoreCase = true)
-            TMDB_MOVIE_REGEX.matchEntire(id)?.groupValues?.get(1)?.toIntOrNull()?.let { tmdbId ->
-                return MediaDetailsTarget(
-                    tmdbId = tmdbId,
-                    mediaType = if (isSeries) CinovaMediaType.SERIES else CinovaMediaType.MOVIE,
-                    fallbackTitle = item.title,
-                    fallbackPosterUrl = item.posterUrl,
-                )
+                (item.badge.startsWith("S", ignoreCase = true) && item.badge.contains(" E", ignoreCase = true))
+            val mediaType = when {
+                item.category.equals("Anime", ignoreCase = true) -> CinovaMediaType.ANIME
+                isSeries -> CinovaMediaType.SERIES
+                else -> CinovaMediaType.MOVIE
             }
-            return null
+            val cleanId = item.id.trim().ifBlank {
+                CinovaMediaIdentity.normalizeTitle(item.title).replace(' ', '-')
+            }
+            return MediaDetailsTarget(
+                stableMediaId = cleanId,
+                mediaType = mediaType,
+                fallbackTitle = item.title,
+                fallbackPosterUrl = item.posterUrl,
+                fallbackDescription = item.description,
+                year = item.year.takeIf { it > 0 },
+                rating = item.rating.takeIf { it != "—" && it.isNotBlank() },
+            )
         }
 
-        fun parseEpisodeData(episodeData: String?): Triple<Int, Int, Int>? {
+        fun parseEpisodeData(episodeData: String?): Triple<String, Int, Int>? {
             val m = EP_DATA_REGEX.matchEntire(episodeData?.trim().orEmpty()) ?: return null
-            val seriesId = m.groupValues[1].toIntOrNull() ?: return null
+            val seriesId = m.groupValues[1].takeIf { it.isNotBlank() } ?: return null
             val season = m.groupValues[2].toIntOrNull() ?: return null
             val ep = m.groupValues[3].toIntOrNull() ?: return null
             return Triple(seriesId, season, ep)

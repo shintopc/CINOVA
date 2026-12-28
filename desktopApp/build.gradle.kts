@@ -20,6 +20,8 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.jna)
   implementation(libs.jna.platform)
+  implementation(libs.graalvm.polyglot)
+  implementation(libs.graalvm.js)
 
   testImplementation(libs.junit)
   testImplementation(compose.desktop.uiTestJUnit4)

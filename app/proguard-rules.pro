@@ -44,6 +44,9 @@
 -dontwarn java.awt.**
 -dontwarn java.lang.management.**
 -dontwarn jdk.dynalink.**
+-dontwarn jdk.vm.ci.**
+-dontwarn org.graalvm.**
+-dontwarn com.oracle.truffle.**
 
 # ---- CloudStream app compat (extensions call these Android UI/support classes by name) ----
 -keep class androidx.appcompat.** { *; }

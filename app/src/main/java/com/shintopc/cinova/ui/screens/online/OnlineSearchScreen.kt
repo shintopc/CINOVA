@@ -141,11 +141,39 @@ fun OnlineSearchScreen(
     val watched by com.shintopc.cinova.online.OnlineHistory.entries.collectAsState()
     LaunchedEffect(Unit) { if (submitted.isEmpty()) runCatching { focus.requestFocus() } }
 
+    val nexusOn = remember { com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.NEXUS_SEARCH) }
+    val unifiedOn = remember { nexusOn || com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.UNIFIED_SEARCH) }
+    val nexusState by com.shintopc.cinova.online.nexus.NexusSearchEngine.state.collectAsState()
+    androidx.compose.runtime.DisposableEffect(nexusOn) {
+        onDispose { if (nexusOn) com.shintopc.cinova.online.nexus.NexusSearchEngine.cancel() }
+    }
+    LaunchedEffect(nexusOn, providers.isNotEmpty()) {
+        if (nexusOn && providers.isNotEmpty()) {
+            val pins = com.shintopc.cinova.online.PinnedExtensions.pins.value
+            val top = com.shintopc.cinova.online.nexus.ProviderScheduler.schedule(providers, pins).map { it.api }
+            OnlineRepository.warmSearchProviders(top)
+        }
+    }
+
     // Debounced live search; pressing Search submits immediately.
-    LaunchedEffect(text) {
+    // CINOVA NEXUS uses adaptive debouncing (avoids hammering providers on 2-3 char prefixes).
+    LaunchedEffect(text, nexusOn) {
         val q = text.trim()
-        if (q.length >= 2 && q != submitted) { delay(450); submitted = q }
-        if (q.isEmpty()) submitted = ""
+        if (nexusOn) {
+            val wait = com.shintopc.cinova.online.nexus.NexusSearchEngine.adaptiveDebounceMs(q, explicitSubmit = false)
+            if (q.isEmpty()) {
+                submitted = ""
+            } else if (wait < 0L) {
+                // Local-only stage handled inside NexusSearchEngine when submitted changes
+                return@LaunchedEffect
+            } else if (q != submitted) {
+                delay(wait)
+                submitted = q
+            }
+        } else {
+            if (q.length >= 2 && q != submitted) { delay(450); submitted = q }
+            if (q.isEmpty()) submitted = ""
+        }
     }
     // Keyed on the *names* of the sources: a new engine snapshot (another extension finished
     // loading) used to clear the results mid-search and start over.
@@ -153,7 +181,36 @@ fun OnlineSearchScreen(
     // SPEED-4: the search is keyed on the words only. Extensions that finish loading during a search join it
     // (SearchJoin.plan); before, every newly loaded extension cancelled the whole search and started it again.
     val latestProviders = androidx.compose.runtime.rememberUpdatedState(providers)
-    LaunchedEffect(submitted, attempt, providerNames.isEmpty()) {
+    LaunchedEffect(submitted, attempt, providerNames.isEmpty(), nexusOn) {
+        if (nexusOn) {
+            if (submitted.isBlank()) {
+                com.shintopc.cinova.online.nexus.NexusSearchEngine.search(
+                    context = context, rawQuery = "", apis = emptyList(),
+                    adultOn = adultOn, adultPrivate = adultPrivate, contentMode = contentMode,
+                )
+                return@LaunchedEffect
+            }
+            if (submitted.length >= 2) {
+                val qSave = submitted
+                launch(kotlinx.coroutines.Dispatchers.IO) {
+                    SearchHistory.add(context, qSave)
+                    val loaded = SearchHistory.load(context)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                        history.clear(); history.addAll(loaded)
+                    }
+                }
+            }
+            com.shintopc.cinova.online.nexus.NexusSearchEngine.search(
+                context = context,
+                rawQuery = submitted,
+                apis = latestProviders.value,
+                adultOn = adultOn,
+                adultPrivate = adultPrivate,
+                contentMode = contentMode,
+                retry = attempt > 0,
+            )
+            return@LaunchedEffect
+        }
         val key = "$submitted|" + providerNames.joinToString(",")
         // Retry always asks again; otherwise a finished search for the same words is reused.
         if (attempt == 0 && submitted.isNotBlank() && OnlineSearchMemory.key == key && OnlineSearchMemory.results.values.none { it is ProviderResult.Searching }) {
@@ -244,24 +301,41 @@ fun OnlineSearchScreen(
         }
         Spacer(Modifier.height(8.dp))
 
-        val searching = results.values.count { it is ProviderResult.Searching }
+        val searching = if (nexusOn) nexusState.searchingCount else results.values.count { it is ProviderResult.Searching }
+        val pinnedNames by com.shintopc.cinova.online.PinnedExtensions.pins.collectAsState()
+        LaunchedEffect(unifiedOn) { if (unifiedOn) com.shintopc.cinova.online.PinnedExtensions.init(context) }
+        var pickerGroup by remember { mutableStateOf<com.shintopc.cinova.online.UnifiedTitleGroup?>(null) }
         // Ranked by match quality across every Hue (stable while results stream in), unique keys.
         val order = remember(providers) { providers.map { it.name } }
-        // FE-S2 (docs/FEED-ENGINE-2.1.md FE-6): the ranking (Unicode normalize + regex per title, every result of every
-        // extension) ran in composition on the main thread, again on each extension's answer. It now runs on
-        // Dispatchers.Default; a newer answer replaces an older ranking (collectLatest).
-        val ranked by androidx.compose.runtime.produceState(0 to emptyList<OnlineItem>(), submitted, order) {
+        // FE-S2 (docs/FEED-ENGINE-2.1.md FE-6): skipped when NEXUS is on (NEXUS runs IncrementalSearchAggregator directly).
+        val ranked by androidx.compose.runtime.produceState(Triple(0, emptyList<OnlineItem>(), emptyList<com.shintopc.cinova.online.UnifiedTitleGroup>()), submitted, order, unifiedOn, nexusOn, pinnedNames) {
+            if (nexusOn) return@produceState
             androidx.compose.runtime.snapshotFlow {
                 results.entries.mapNotNull { (n, r) -> (r as? ProviderResult.Done)?.let { n to it.items } }.toMap()
             }.collectLatest { done ->
-                value = done.size to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    com.shintopc.cinova.online.SearchRanker.rank(submitted, done, order).map { it.item }
+                // Coalesce rapid bursts of incoming provider answers when Unified Search is ON
+                // (first answer still appears immediately; original search path OFF is untouched).
+                if (unifiedOn && done.size > 1) delay(120)
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val scored = com.shintopc.cinova.online.SearchRanker.rank(submitted, done, order)
+                    val items = scored.map { it.item }
+                    val groups = if (unifiedOn) {
+                        com.shintopc.cinova.online.UnifiedSearchGrouper.group(
+                            ranked = scored,
+                            sourceOrder = order,
+                            pinnedNames = pinnedNames,
+                        ).also { com.shintopc.cinova.online.UnifiedSearchMemory.put(it) }
+                    } else {
+                        emptyList()
+                    }
+                    Triple(done.size, items, groups)
                 }
             }
         }
-        val all = ranked.second
+        val all = if (nexusOn) remember(nexusState.groups) { nexusState.groups.flatMap { it.variants }.distinctBy { it.key } } else ranked.second
+        val unifiedGroups = if (nexusOn) nexusState.groups else ranked.third
         // Answers that arrived but are not ranked yet: never say "No results" in that gap.
-        val rankingBehind = ranked.first != results.values.count { it is ProviderResult.Done }
+        val rankingBehind = if (nexusOn) false else ranked.first != results.values.count { it is ProviderResult.Done }
         // Typeahead: recent searches, My List, watched titles, titles seen while browsing and the live results.
         // FE-S2: the typeahead folds ~400 titles with regexes; it used to do that in composition on every keystroke.
         val historyNow = history.toList()
@@ -304,31 +378,64 @@ fun OnlineSearchScreen(
                 items(history, key = { it }) { h -> SearchHistoryRow(h) { text = h; submitted = h } }
             }
             else -> {
-                val names = results.keys.sorted()
+                val names = if (nexusOn) nexusState.providers.keys.sorted() else results.keys.sorted()
+                val totalCount = if (unifiedOn && filter == null) unifiedGroups.size else all.size
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { OnlineChip("All (${all.size})", filter == null, { filter = null }) }
+                    item { OnlineChip("All ($totalCount)", filter == null, { filter = null }) }
                     items(names, key = { it }) { n ->
-                        val label = when (val r = results[n]) {
-                            ProviderResult.Searching -> "$n …"
-                            is ProviderResult.Done -> "$n (${r.items.size})"
-                            is ProviderResult.Failed -> "$n (!)"
-                            null -> n
+                        val label = if (nexusOn) {
+                            when (val r = nexusState.providers[n]) {
+                                null -> n
+                                else -> when (r.status) {
+                                    com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.QUEUED,
+                                    com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.SEARCHING -> "$n …"
+                                    com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.DONE -> "$n (${r.count})"
+                                    com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.FAILED -> "$n (!)"
+                                }
+                            }
+                        } else {
+                            when (val r = results[n]) {
+                                ProviderResult.Searching -> "$n …"
+                                is ProviderResult.Done -> "$n (${r.items.size})"
+                                is ProviderResult.Failed -> "$n (!)"
+                                null -> n
+                            }
                         }
                         OnlineChip(label, filter == n, { filter = if (filter == n) null else n }, Modifier.testTag("online_search_source_$n"))
                     }
                 }
                 val shown = if (filter == null) all else all.filter { it.api == filter }
-                val failed = (results[filter] as? ProviderResult.Failed)?.message
+                val failed = if (nexusOn) {
+                    nexusState.providers[filter]?.takeIf { it.status == com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.FAILED }?.error
+                } else {
+                    (results[filter] as? ProviderResult.Failed)?.message
+                }
+                val filterSearching = if (nexusOn) {
+                    val st = nexusState.providers[filter]?.status
+                    st == com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.QUEUED ||
+                        st == com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.SEARCHING
+                } else {
+                    results[filter] is ProviderResult.Searching
+                }
+                val anyFailed = if (nexusOn) {
+                    nexusState.providers.values.any { it.status == com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.FAILED }
+                } else {
+                    results.values.any { it is ProviderResult.Failed }
+                }
+                val failCount = if (nexusOn) {
+                    nexusState.providers.values.count { it.status == com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.FAILED }
+                } else {
+                    results.values.count { it is ProviderResult.Failed }
+                }
                 when {
-                    shown.isEmpty() && (rankingBehind || searching > 0 && (filter == null || results[filter] is ProviderResult.Searching)) ->
+                    shown.isEmpty() && (rankingBehind || searching > 0 && (filter == null || filterSearching)) ->
                         Column(Modifier.fillMaxWidth()) {
                             if (searching > 0) Text("Searching $searching extension${if (searching == 1) "" else "s"}…", color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
                             PosterGridSkeleton(rows = 3)
                         }
                     failed != null -> StateMessage(Icons.Default.SearchOff, "$filter couldn't search", failed, tint = WarnColor,
                         primary = "Retry" to { attempt++ }, testTag = "online_search_failed")
-                    shown.isEmpty() && results.values.any { it is ProviderResult.Failed } -> {
-                        val failCount = results.values.count { it is ProviderResult.Failed }
+                    shown.isEmpty() && anyFailed -> {
                         StateMessage(
                             Icons.Default.SearchOff,
                             "No results for “$submitted”",
@@ -338,9 +445,41 @@ fun OnlineSearchScreen(
                             testTag = "online_search_failed_all",
                         )
                     }
-                    shown.isEmpty() -> StateMessage(Icons.Default.SearchOff, "No results for “$submitted”", "Try another spelling or a shorter title.", testTag = "online_search_empty")
+                    shown.isEmpty() -> StateMessage(
+                        Icons.Default.SearchOff,
+                        "No results for “$submitted”",
+                        if (nexusOn && nexusState.remainingProviders > 0) "Searched top ${nexusState.totalProviders} sources · ${nexusState.remainingProviders} more available." else "Try another spelling or a shorter title.",
+                        primary = if (nexusOn && nexusState.remainingProviders > 0) ("Search next ${minOf(com.shintopc.cinova.online.nexus.NexusSearchEngine.DEFAULT_WAVE_LIMIT, nexusState.remainingProviders)}" to { com.shintopc.cinova.online.nexus.NexusSearchEngine.searchMoreProviders() }) else null,
+                        testTag = "online_search_empty",
+                    )
                     else -> {
-                        if (searching > 0) Text("Still searching $searching source${if (searching == 1) "" else "s"}…", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                        if (searching > 0) {
+                            Text("Still searching $searching source${if (searching == 1) "" else "s"}…", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                        } else if (nexusOn && nexusState.remainingProviders > 0) {
+                            val nextWave = minOf(com.shintopc.cinova.online.nexus.NexusSearchEngine.DEFAULT_WAVE_LIMIT, nexusState.remainingProviders)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "Top ${nexusState.totalProviders} searched · ${nexusState.remainingProviders} more",
+                                    color = TextTertiary,
+                                    fontSize = 11.sp,
+                                )
+                                Text(
+                                    "Search next $nextWave",
+                                    color = SpotifyGreen,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { com.shintopc.cinova.online.nexus.NexusSearchEngine.searchMoreProviders() }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("nexus_search_more_btn"),
+                                )
+                            }
+                        }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(gridColumns()),
                             contentPadding = PaddingValues(16.dp),
@@ -348,13 +487,98 @@ fun OnlineSearchScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             modifier = Modifier.fillMaxSize().testTag("online_search_results"),
                         ) {
-                            items(shown, key = { it.key }) { item ->
-                                PosterCard(item, onClick = { OnlineRepository.previews[item.key] = item; onOpenTitle(item) }, modifier = Modifier.fillMaxWidth(), showSource = filter == null && names.size > 1)
+                            if (unifiedOn && filter == null) {
+                                items(unifiedGroups, key = { it.groupId }) { group ->
+                                    val item = group.primary
+                                    PosterCard(
+                                        item = item,
+                                        onClick = {
+                                            OnlineRepository.previews[item.key] = item
+                                            onOpenTitle(item)
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        showSource = names.size > 1,
+                                        sourceCount = group.sourceCount,
+                                        onSourceCountClick = if (group.variants.size > 1) ({ pickerGroup = group }) else null,
+                                    )
+                                }
+                            } else {
+                                items(shown, key = { it.key }) { item ->
+                                    PosterCard(item, onClick = { OnlineRepository.previews[item.key] = item; onOpenTitle(item) }, modifier = Modifier.fillMaxWidth(), showSource = filter == null && names.size > 1)
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+        pickerGroup?.let { group ->
+            QuickSourcePickerSheet(
+                group = group,
+                onDismiss = { pickerGroup = null },
+                onPick = { picked ->
+                    pickerGroup = null
+                    com.shintopc.cinova.online.UnifiedSearchMemory.markManualPick(picked.api, picked.url)
+                    OnlineRepository.previews[picked.key] = picked
+                    onOpenTitle(picked)
+                },
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickSourcePickerSheet(
+    group: com.shintopc.cinova.online.UnifiedTitleGroup,
+    onDismiss: () -> Unit,
+    onPick: (OnlineItem) -> Unit,
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("unified_source_picker")) {
+            Text(
+                text = group.primary.name,
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+            )
+            Text(
+                text = "${group.sourceCount} source${if (group.sourceCount == 1) "" else "s"} available",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+            )
+            group.variants.forEachIndexed { idx, variant ->
+                val isPreferred = idx == 0
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isPreferred) SpotifyGreen.copy(alpha = 0.14f) else GlassFill)
+                        .clickable { onPick(variant) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("unified_source_picker_item"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = if (isPreferred) "${variant.api} · Preferred" else variant.api,
+                            color = if (isPreferred) SpotifyGreen else TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = listOfNotNull(variant.type, variant.year?.toString(), variant.quality).joinToString(" · ").ifBlank { variant.name },
+                            color = TextTertiary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

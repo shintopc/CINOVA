@@ -55,6 +55,8 @@ data class OnlineItem(
     val score: Double? = null,
     /** Anime dub / sub status names from the extension ("Dubbed", "Subbed"). */
     val dub: Set<String> = emptySet(),
+    /** Optional release year extracted from CloudStream SearchResponse when available. */
+    val year: Int? = null,
 ) {
     val key: String get() = "$api|$url"
     /** Poster tags (language, release source, resolution, kind) — see [ReleaseTags]. */
@@ -495,7 +497,51 @@ object OnlineRepository {
         }
     }
 
+    /**
+     * Direct search for CINOVA NEXUS (already scheduled by `ProviderScheduler`).
+     * Avoids double-gating behind `parallel.withPermit`, honors NEXUS's adaptive [timeoutMs] directly,
+     * and writes results into the shared memory + disk search cache (`searchCache` + `DataCache`).
+     */
+    suspend fun searchItemsDirect(api: MainAPI, query: String, timeoutMs: Long): List<OnlineItem> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val key = "${api.name}|${q.lowercase()}"
+        val dk = diskKey(api, "search", q.lowercase())
+        return withContext(Dispatchers.IO) {
+            warmCheck(api)
+            val results = withContext(ProviderBase(runCatching { api.mainUrl }.getOrDefault(""))) {
+                ExtensionCall.bounded(timeoutMs) {
+                    try {
+                        api.search(q, 1)?.items
+                    } catch (_: NotImplementedError) { null } ?: api.search(q).orEmpty()
+                }
+            }
+            val items = results.mapNotNull { runCatching { it.toItem(api.name) }.getOrNull() }.distinctBy { it.url }
+            if (searchCache.size > 64) searchCache.clear()
+            searchCache[key] = Timed(System.currentTimeMillis(), items)
+            com.shintopc.cinova.cache.DataCache.write("search", dk, com.shintopc.cinova.cache.OnlineCodec.items(items))
+            items
+        }
+    }
+
+    /** Warms browser-check/connection state for the top providers when Search opens (non-blocking). */
+    fun warmSearchProviders(apis: List<MainAPI>) {
+        apis.take(6).forEach(::warmCheck)
+    }
+
     private fun searchKey(api: String) = "search|$api"
+
+    /** Memory-only search cache check (zero disk I/O) for CINOVA NEXUS Stage A instant results. */
+    fun cachedSearchMemoryOnly(api: MainAPI, q: String): List<OnlineItem>? {
+        val key = "${api.name}|${q.trim().lowercase()}"
+        return searchCache[key]?.takeIf { System.currentTimeMillis() - it.at < SEARCH_CACHE_MS }?.value
+    }
+
+    /** True when fresh Details for `(api, url)` are already in memory (for analytics and instant-open heuristics). */
+    fun hasCachedDetail(api: String, url: String): Boolean {
+        val key = "$api|$url"
+        return detailCache[key]?.let { System.currentTimeMillis() - it.at < CACHE_MS } == true
+    }
 
     /** SPEED-2: this query's results for [api] from memory or the phone (fresh enough), or null. Disk read: call off main. */
     fun cachedSearch(api: MainAPI, q: String): List<OnlineItem>? {
@@ -720,6 +766,7 @@ object OnlineRepository {
             quality = quality?.name, score = runCatching { score?.toDouble(10) }.getOrNull(),
             dub = (this as? com.lagradost.cloudstream3.AnimeSearchResponse)?.dubStatus.orEmpty()
                 .filter { it != DubStatus.None }.mapTo(HashSet()) { it.name },
+            year = UniversalTitleMatcher.yearOfSearchResponse(this),
         ).also { it.tags } // R15: poster tags are computed here (extension thread), never while a card composes.
     }
 

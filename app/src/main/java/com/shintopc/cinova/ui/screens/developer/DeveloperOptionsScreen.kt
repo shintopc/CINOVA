@@ -218,14 +218,16 @@ fun DeveloperOptionsScreen(
             }
         }
 
+        // Keep NSFW only profile mode, Hybrid Unified Search, and CINOVA NEXUS toggles accessible at the top of Developer Options.
+        NsfwOnlyProfileModeToggle(context)
+        UnifiedSearchModeToggle(context)
+        NexusSearchModeToggle(context)
+
         if (!showClassicTools) {
-            // Keep NSFW only profile mode toggle accessible at the top of Developer Options.
-            NsfwOnlyProfileModeToggle(context)
             com.shintopc.cinova.ui.screens.developer.installer.SmartInstallerWorkspace(
                 onOpenLegacyTools = { showClassicTools = true },
             )
         } else {
-            NsfwOnlyProfileModeToggle(context)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -950,6 +952,161 @@ private fun NsfwOnlyProfileModeToggle(context: android.content.Context) {
             onCheckedChange = { DeveloperMode.setNsfwOnlyProfileModeAllowed(context, it) },
             modifier = Modifier.testTag("dev_allow_nsfw_only_toggle"),
         )
+    }
+}
+
+@Composable
+private fun UnifiedSearchModeToggle(context: android.content.Context) {
+    var unifiedSearchOn by remember {
+        mutableStateOf(
+            com.shintopc.cinova.FeatureFlags.on(
+                context,
+                com.shintopc.cinova.FeatureFlags.Flag.UNIFIED_SEARCH,
+            ),
+        )
+    }
+    val nexusOverrides = com.shintopc.cinova.FeatureFlags.isOn(com.shintopc.cinova.FeatureFlags.Flag.NEXUS_SEARCH)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("dev_unified_search_card"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Experimental: Hybrid Unified Search",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = when {
+                    nexusOverrides -> "Overridden while CINOVA NEXUS is ON"
+                    unifiedSearchOn -> "ON — grouped cards with source picker"
+                    else -> "OFF — classic per-provider search grid"
+                },
+                color = TextTertiary,
+                fontSize = 11.sp,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = unifiedSearchOn,
+            onCheckedChange = { enabled ->
+                unifiedSearchOn = enabled
+                com.shintopc.cinova.FeatureFlags.set(
+                    context,
+                    com.shintopc.cinova.FeatureFlags.Flag.UNIFIED_SEARCH,
+                    enabled,
+                )
+                if (!enabled) com.shintopc.cinova.online.UnifiedSearchMemory.clear()
+                AppMessages.info(
+                    context,
+                    if (enabled) "Unified Search enabled" else "Unified Search disabled",
+                )
+            },
+            modifier = Modifier.testTag("dev_unified_search_switch"),
+        )
+    }
+}
+
+@Composable
+private fun NexusSearchModeToggle(context: android.content.Context) {
+    var nexusOn by remember {
+        mutableStateOf(
+            com.shintopc.cinova.FeatureFlags.on(
+                context,
+                com.shintopc.cinova.FeatureFlags.Flag.NEXUS_SEARCH,
+            ),
+        )
+    }
+    var showStats by remember { mutableStateOf(false) }
+    val stats by com.shintopc.cinova.online.nexus.SearchAnalytics.snapshot.collectAsState()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("dev_nexus_search_card"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "CINOVA NEXUS (Multi-Source Engine)",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = if (nexusOn) "ON — scheduled, local-first, incremental search" else "OFF — uses Unified/Classic search flag",
+                    color = TextTertiary,
+                    fontSize = 11.sp,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Switch(
+                checked = nexusOn,
+                onCheckedChange = { enabled ->
+                    nexusOn = enabled
+                    com.shintopc.cinova.FeatureFlags.set(
+                        context,
+                        com.shintopc.cinova.FeatureFlags.Flag.NEXUS_SEARCH,
+                        enabled,
+                    )
+                    if (!enabled) {
+                        com.shintopc.cinova.online.nexus.NexusSearchEngine.cancel()
+                    }
+                    AppMessages.info(
+                        context,
+                        if (enabled) "CINOVA NEXUS enabled" else "CINOVA NEXUS disabled",
+                    )
+                },
+                modifier = Modifier.testTag("dev_nexus_search_switch"),
+            )
+        }
+        if (nexusOn || stats.queriesMeasured > 0L) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (showStats) "Hide NEXUS Diagnostics" else "View NEXUS Diagnostics (${stats.queriesMeasured} queries)",
+                color = BrandGold,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clickable { showStats = !showStats }
+                    .padding(vertical = 2.dp)
+                    .testTag("dev_nexus_stats_toggle"),
+            )
+            if (showStats) {
+                Spacer(Modifier.height(4.dp))
+                val fmt: (Long?) -> String = { it?.let { v -> "${v}ms" } ?: "—" }
+                val hitPct = String.format(java.util.Locale.US, "%.0f%%", stats.cacheHitRatio * 100.0)
+                Text(
+                    text = buildString {
+                        append("First local: ${fmt(stats.queryToFirstLocalMs)} · First provider: ${fmt(stats.queryToFirstProviderMs)}\n")
+                        append("First live: ${fmt(stats.queryToFirstLiveMs)} · First grouped: ${fmt(stats.queryToFirstGroupedMs)}\n")
+                        append("Total: ${fmt(stats.totalCompletionMs)} (${stats.completedProviders}/${stats.totalProviders}) · Group: ${stats.lastGroupingMs}ms · Rank: ${stats.lastRankingMs}ms\n")
+                        append("Cache hit: $hitPct (fresh ${stats.cacheHits}, stale ${stats.staleHits}, miss ${stats.cacheMisses})\n")
+                        append("Parsed: ${stats.parsedItemsCount} · Reused: ${stats.reusedParsedCount} · Skipped ops: ${stats.skippedProviderOps}\n")
+                        append("Details: ${fmt(stats.detailsLoadMs)} (hit=${stats.detailsCacheHit ?: "—"}) · Fallback: ${fmt(stats.lastFallbackDurationMs)}")
+                    },
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.testTag("dev_nexus_stats_body"),
+                )
+            }
+        }
     }
 }
 

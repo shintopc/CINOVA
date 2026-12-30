@@ -6,8 +6,15 @@
 package com.shintopc.cinova.online
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * E4 (flag E4_SPEED_ORDER): how fast each extension's home page answered, measured on this phone.
@@ -27,8 +34,12 @@ object ExtensionSpeed {
     private const val PREFS = "yu_ext_speed"
     private const val KEY = "stats"
     private const val MAX_SAVED = 200
+    private const val SAVE_DEBOUNCE_MS = 2_500L
 
     private val stats = ConcurrentHashMap<String, Stat>()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val dirty = AtomicBoolean(false)
+    @Volatile private var saveJob: Job? = null
     @Volatile private var ctx: Context? = null
 
     /** Loads the saved numbers. Call off the main thread (reads prefs). */
@@ -85,13 +96,25 @@ object ExtensionSpeed {
         order(items, name, selected, ::stat, System.currentTimeMillis())
 
     private fun save() {
+        if (ctx == null) return
+        dirty.set(true)
+        if (saveJob?.isActive == true) return
+        saveJob = ioScope.launch {
+            delay(SAVE_DEBOUNCE_MS)
+            flushNow()
+        }
+    }
+
+    /** Writes pending dirty stats immediately on the calling thread (safe to call from lifecycle/IO). */
+    fun flushNow() {
         val c = ctx ?: return
+        if (!dirty.compareAndSet(true, false)) return
         runCatching {
             val o = JSONObject()
             stats.entries.take(MAX_SAVED).forEach { (k, s) -> o.put(k, org.json.JSONArray().put(s.avgMs).put(s.fails).put(s.lastFailAt)) }
             c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply()
-        }
+        }.onFailure { dirty.set(true) }
     }
 
-    internal fun resetForTest() { stats.clear(); ctx = null }
+    internal fun resetForTest() { saveJob?.cancel(); saveJob = null; dirty.set(false); stats.clear(); ctx = null }
 }

@@ -235,6 +235,10 @@ object FeatureFlags {
         NAV_GUARD("own1_nav_guard", true),
         /** OWN-8: an episode batch download can save one subtitle language (Settings language or English), not only none or all. */
         BATCH_SUB_LANGUAGE("own8_batch_sub_language", true),
+        /** Hybrid Unified Search: group identical titles across providers into one card with source selector. */
+        UNIFIED_SEARCH("unified_search", false),
+        /** CINOVA NEXUS: intelligent multi-source search scheduler, incremental aggregator, local-first cache & analytics. */
+        NEXUS_SEARCH("nexus_search", false),
     }
 
     @Volatile private var cache: Map<String, Boolean>? = null

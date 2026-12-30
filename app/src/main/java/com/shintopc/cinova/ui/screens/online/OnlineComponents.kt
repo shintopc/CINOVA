@@ -212,7 +212,18 @@ private fun TagChip(tag: com.shintopc.cinova.online.ReleaseTags.Tag, compact: Bo
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun PosterCard(item: OnlineItem, onClick: () -> Unit, width: Dp = 116.dp, horizontal: Boolean = false, showSource: Boolean = false, modifier: Modifier? = null, progress: Float? = null, actions: Boolean = true) {
+internal fun PosterCard(
+    item: OnlineItem,
+    onClick: () -> Unit,
+    width: Dp = 116.dp,
+    horizontal: Boolean = false,
+    showSource: Boolean = false,
+    modifier: Modifier? = null,
+    progress: Float? = null,
+    actions: Boolean = true,
+    sourceCount: Int = 1,
+    onSourceCountClick: (() -> Unit)? = null,
+) {
     val w = if (horizontal) width * 1.6f else width
     val ctx = LocalContext.current
     @Suppress("NAME_SHADOWING") val actions = actions && androidx.compose.runtime.remember { com.shintopc.cinova.FeatureFlags.on(ctx, com.shintopc.cinova.FeatureFlags.Flag.POSTER_ACTIONS) }
@@ -243,6 +254,23 @@ internal fun PosterCard(item: OnlineItem, onClick: () -> Unit, width: Dp = 116.d
                 }
             }
             PosterMark(mark, Modifier.align(Alignment.BottomEnd).padding(bottom = if (progress != null && progress > 0f) 3.dp else 0.dp))
+            if (sourceCount > 1) {
+                Text(
+                    text = "$sourceCount Sources",
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(SpotifyGreen.copy(alpha = 0.9f))
+                        .then(if (onSourceCountClick != null) Modifier.clickable(onClick = onSourceCountClick) else Modifier)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .testTag("online_poster_source_count"),
+                )
+            }
             if (progress != null && progress > 0f) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f))) {
                     Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(SpotifyGreen))

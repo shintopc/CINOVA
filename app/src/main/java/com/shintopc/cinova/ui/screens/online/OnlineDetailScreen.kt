@@ -118,23 +118,84 @@ fun OnlineDetailScreen(api: String, url: String, onBack: () -> Unit, onOpenTitle
     val scope = rememberCoroutineScope()
     val engine by ExtensionManager.state.collectAsState()
     LaunchedEffect(Unit) { ExtensionManager.start(context) }
-    val preview = remember(api, url) { OnlineRepository.previews["$api|$url"] }
+    val unifiedOn = remember {
+        com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.UNIFIED_SEARCH) ||
+            com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.NEXUS_SEARCH)
+    }
+    var fallbackStartedAtMs by rememberSaveable(api, url) { mutableStateOf(0L) }
+    val group = remember(api, url, unifiedOn) {
+        if (unifiedOn) com.shintopc.cinova.online.UnifiedSearchMemory.groupFor(api, url) else null
+    }
+    var activeApi by rememberSaveable(api, url) { mutableStateOf(api) }
+    var activeUrl by rememberSaveable(api, url) { mutableStateOf(url) }
+    var manualLocked by rememberSaveable(api, url) {
+        mutableStateOf(unifiedOn && com.shintopc.cinova.online.UnifiedSearchMemory.consumeManualPick(api, url))
+    }
+    var failedKeys by rememberSaveable(api, url) { mutableStateOf(emptySet<String>()) }
+    val preview = remember(activeApi, activeUrl) { OnlineRepository.previews["$activeApi|$activeUrl"] ?: OnlineRepository.previews["$api|$url"] }
 
-    var state by remember(api, url) { mutableStateOf<DetailState>(DetailState.Loading) }
+    var state by remember(activeApi, activeUrl) { mutableStateOf<DetailState>(DetailState.Loading) }
     var attempt by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(api, url, engine.ready, engine.generation, attempt) {
+    val selectVariant: (OnlineItem) -> Unit = { variant ->
+        manualLocked = true
+        failedKeys = failedKeys - variant.key
+        activeApi = variant.api
+        activeUrl = variant.url
+        // Reset attempt so switching to another provider uses cache first instead of forcing a cold network reload.
+        attempt = 0
+    }
+    LaunchedEffect(activeApi, activeUrl, engine.ready, engine.generation, attempt) {
         if (!engine.ready) return@LaunchedEffect
-        val provider = ExtensionManager.provider(api)
-        if (provider == null) { state = DetailState.MissingSource(api); return@LaunchedEffect }
+        val provider = ExtensionManager.provider(activeApi)
+        if (provider == null) {
+            if (!manualLocked && group != null) {
+                val curKey = "$activeApi|$activeUrl"
+                val updatedFailed = failedKeys + curKey
+                failedKeys = updatedFailed
+                val next = group.variants.firstOrNull { it.key !in updatedFailed && ExtensionManager.provider(it.api) != null }
+                if (next != null) {
+                    activeApi = next.api
+                    activeUrl = next.url
+                    return@LaunchedEffect
+                }
+            }
+            state = DetailState.MissingSource(activeApi)
+            return@LaunchedEffect
+        }
         if (state !is DetailState.Ready) state = DetailState.Loading
-        val result = runCatching { OnlineRepository.load(provider, url, force = attempt > 0) }
+        val cacheHit = attempt == 0 && OnlineRepository.hasCachedDetail(activeApi, activeUrl)
+        val loadStartMs = System.currentTimeMillis()
+        val result = runCatching { OnlineRepository.load(provider, activeUrl, force = attempt > 0) }
+        if (isActive && unifiedOn) {
+            val durMs = (System.currentTimeMillis() - loadStartMs).coerceAtLeast(0L)
+            com.shintopc.cinova.online.nexus.SearchAnalytics.recordDetailsLoad(durMs, cacheHit = cacheHit)
+        }
         // R16 G4 (Y7): a load cancelled by a restart of this effect (an extension finished loading,
         // so engine.generation changed) used to show "Couldn't open this title" for a moment.
         // A failed refresh (pull down while offline) used to replace the page with that error;
         // it now keeps the page and says so.
         if (!isActive) { refreshing = false; return@LaunchedEffect }
         val shown = state as? DetailState.Ready
+        if (result.isFailure && shown == null && !manualLocked && group != null) {
+            val curKey = "$activeApi|$activeUrl"
+            val updatedFailed = failedKeys + curKey
+            failedKeys = updatedFailed
+            val next = group.variants.firstOrNull { it.key !in updatedFailed && ExtensionManager.provider(it.api) != null }
+            if (next != null) {
+                if (fallbackStartedAtMs == 0L) fallbackStartedAtMs = loadStartMs
+                activeApi = next.api
+                activeUrl = next.url
+                refreshing = false
+                return@LaunchedEffect
+            }
+        }
+        if (result.isSuccess && fallbackStartedAtMs > 0L && unifiedOn) {
+            com.shintopc.cinova.online.nexus.SearchAnalytics.recordFallbackDuration(
+                (System.currentTimeMillis() - fallbackStartedAtMs).coerceAtLeast(0L),
+            )
+            fallbackStartedAtMs = 0L
+        }
         state = result.fold(
             { DetailState.Ready(it) },
             { e ->
@@ -144,7 +205,7 @@ fun OnlineDetailScreen(api: String, url: String, onBack: () -> Unit, onOpenTitle
         )
         (state as? DetailState.Ready)?.let { r ->
             com.shintopc.cinova.online.OnlineBookmarks.ensureLoaded(context)
-            com.shintopc.cinova.online.OnlineBookmarks.seen(context, api, url, com.shintopc.cinova.online.NewEpisodesWorker.episodeCount(r.detail))
+            com.shintopc.cinova.online.OnlineBookmarks.seen(context, activeApi, activeUrl, com.shintopc.cinova.online.NewEpisodesWorker.episodeCount(r.detail))
         }
         refreshing = false
     }
@@ -154,11 +215,17 @@ fun OnlineDetailScreen(api: String, url: String, onBack: () -> Unit, onOpenTitle
             DetailState.Loading -> DetailSkeleton(preview, onBack)
             is DetailState.MissingSource -> Column {
                 SubPageHeader(preview?.name ?: "Title", onBack)
-                StateMessage(Icons.Default.Extension, "Source not available", "The extension that provides “$api” isn't installed or is turned off.",
+                if (group != null && group.variants.size > 1) {
+                    UnifiedDetailSourceRow(group.variants, activeApi, activeUrl, onPick = selectVariant)
+                }
+                StateMessage(Icons.Default.Extension, "Source not available", "The extension that provides “$activeApi” isn't installed or is turned off.",
                     primary = "Manage extensions" to onOpenExtensions, secondary = "Go back" to onBack, testTag = "online_detail_missing")
             }
             is DetailState.Failed -> Column {
                 SubPageHeader(preview?.name ?: "Title", onBack)
+                if (group != null && group.variants.size > 1) {
+                    UnifiedDetailSourceRow(group.variants, activeApi, activeUrl, onPick = selectVariant)
+                }
                 StateMessage(Icons.Default.ErrorOutline, "Couldn't open this title", s.message, tint = ErrorColor,
                     primary = "Retry" to { attempt++ }, secondary = "Go back" to onBack, testTag = "online_detail_error")
             }
@@ -166,6 +233,10 @@ fun OnlineDetailScreen(api: String, url: String, onBack: () -> Unit, onOpenTitle
                 DetailContent(
                     d = s.detail, onBack = onBack, onOpenTitle = onOpenTitle,
                     onPlay = { version, index -> OnlineSession.play(context, s.detail, version, index) },
+                    sourceVariants = group?.variants.orEmpty().takeIf { it.size > 1 }.orEmpty(),
+                    activeApi = activeApi,
+                    activeUrl = activeUrl,
+                    onPickVariant = selectVariant,
                 )
             }
         }
@@ -174,7 +245,16 @@ fun OnlineDetailScreen(api: String, url: String, onBack: () -> Unit, onOpenTitle
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailContent(d: OnlineDetail, onBack: () -> Unit, onOpenTitle: (OnlineItem) -> Unit, onPlay: (version: String, index: Int) -> Unit) {
+private fun DetailContent(
+    d: OnlineDetail,
+    onBack: () -> Unit,
+    onOpenTitle: (OnlineItem) -> Unit,
+    onPlay: (version: String, index: Int) -> Unit,
+    sourceVariants: List<OnlineItem> = emptyList(),
+    activeApi: String = d.api,
+    activeUrl: String = d.url,
+    onPickVariant: (OnlineItem) -> Unit = {},
+) {
     val versions = d.versions
     // F-01: a Dub / Sub chip tapped on the poster picks that version first.
     var version by rememberSaveable(d.url) {
@@ -389,6 +469,10 @@ private fun DetailContent(d: OnlineDetail, onBack: () -> Unit, onOpenTitle: (Onl
                     }
                 }
                 MyListButton(d)
+                if (sourceVariants.size > 1) {
+                    Spacer(Modifier.height(10.dp))
+                    UnifiedDetailSourceRow(sourceVariants, activeApi, activeUrl, onPick = onPickVariant)
+                }
                 if (d.unsupportedReason == null && (d.playData != null || ordered.isNotEmpty()) && d.kind != OnlineKind.LIVE) {
                     Spacer(Modifier.height(8.dp))
                     TitleDownloadButton(d, version, ordered, episodes, season?.title?.takeIf { seasons.size > 1 }, Modifier.fillMaxWidth(), current = target, onVersion = { version = it })
@@ -466,6 +550,40 @@ private fun DetailContent(d: OnlineDetail, onBack: () -> Unit, onOpenTitle: (Onl
                     SectionHeader("More like this")
                     PosterGrid(d.recommendations, onClick = { OnlineRepository.previews[it.key] = it; onOpenTitle(it) })
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnifiedDetailSourceRow(
+    variants: List<OnlineItem>,
+    activeApi: String,
+    activeUrl: String,
+    onPick: (OnlineItem) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("online_detail_source_selector")) {
+        Text(
+            "Sources (${variants.map { it.api }.distinct().size})",
+            color = TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            variants.forEachIndexed { idx, variant ->
+                val selected = variant.api == activeApi && variant.url == activeUrl
+                val label = if (idx == 0) "${variant.api} · Preferred" else variant.api
+                OnlineChip(
+                    label = label,
+                    selected = selected,
+                    onClick = { if (!selected) onPick(variant) },
+                    modifier = Modifier.testTag("online_detail_source_chip_${variant.api}"),
+                )
             }
         }
     }

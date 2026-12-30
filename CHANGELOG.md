@@ -5,6 +5,52 @@ All notable changes to CINOVA.
 Older entries name files under `docs/`. Those notes moved to a private repository on 2026-11-25; licence texts
 are now in [`licenses/`](licenses/).
 
+## v3.2.0: Hybrid Unified Search and CINOVA NEXUS engine (opt-in)
+
+Adds Hybrid Unified Search and the CINOVA NEXUS multi-source search engine to CINOVA Android behind
+Developer Options feature flags (both **OFF by default**). Classic search, Details navigation, and
+existing three-provider progressive playback resolution remain unchanged.
+
+### New
+- **Hybrid Unified Search (Developer Options, OFF by default):** Groups identical movies and series
+  across providers into a single card with a compact source-count badge, a quick source picker sheet,
+  in-Details alternative source switching, manual provider selection lock, and automatic fallback for
+  auto-selected sources. Optional release-year metadata (`OnlineItem.year`, JSON key `"y"`) is
+  backward-compatible with older cached entries.
+- **CINOVA NEXUS Multi-Source Search Engine (Developer Options, OFF by default):** Adds a
+  priority-scheduled multi-provider search coordinator (`ProviderScheduler`), incremental aggregator
+  with cached parsed metadata and deterministic unique `groupId` keys (`IncrementalSearchAggregator`),
+  local-first Stage A results (`SmartSearchCache` + bookmarks + history + previews), wave loading
+  (60 providers per wave with `"Search next"`), adaptive debouncing, debounced non-blocking persistence
+  (`ProviderPerformanceTracker`, `ExtensionSpeed`), and live developer diagnostics (`SearchAnalytics`).
+
+### Fixed
+- **Wave completion race (P1-1):** Waves stay active through analytics, flush, and terminal publish
+  under a monotonic `waveGen` guard so an earlier wave cannot overwrite a newer wave's state or mark
+  a query complete prematurely.
+- **Session lifecycle and reuse (P1-2, P1-6):** Explicit `SessionStatus` prevents reusing cancelled
+  sessions after rotation or `OnlineSearchPending` re-entry, hides dead `"Search next"` actions when
+  no valid wave context exists, and replaces the pre-click detail flag with back-stack-aware and
+  `isChangingConfigurations`-aware disposal in `OnlineSearchScreen`.
+- **Stale query isolation (P1-3, B4):** Query-generation-guarded aggregator operations and atomic
+  `CoroutineStart.LAZY` job registration prevent older queries from resetting or polluting newer
+  results, and empty Stage A results explicitly clear `localCount` and `groups`.
+- **Stale cache refresh consistency (P1-4):** Successful live refreshes replace stale items even
+  when returning zero results; failed refreshes preserve stale entries under `ProviderStatus.STALE`.
+- **Duplicate provider invalidation (P1-5):** `ExtensionManager` resolves post-disambiguation runtime
+  `MainAPI.name` values before unloading so disabling or uninstalling a duplicate extension only
+  invalidates that provider.
+- **Retry isolation, Search Next after failure, and bounded LRU cache (B1–B3):** Retries stay scoped
+  to the retried query without re-ingesting prefix groups, `"Search next"` remains visible when Wave 1
+  providers fail with remaining providers available, and `OnlineRepository.searchCache` uses a
+  thread-safe `BoundedLruCache(256)` instead of clearing the entire cache.
+
+### Verification
+- Verified on the pure-JVM test suite (`NexusSearchEngineTest`, `UnifiedSearchGrouperTest`,
+  `UniversalTitleMatcherTest`, `TitleDedupeTest`, `SearchRankerTest`, `SearchJoinTest`,
+  `SourceHubAndDiagnosticsTest`, `UniversalBatchStatusTest`, `SearchTimeoutTest`) and Android mobile
+  debug build (`assembleMobileDebug`). Robolectric and device UI verification run in CI / on device.
+
 ## v2.3.0: novels, rotation, profile pictures, a new splash and calmer loading
 
 Follows 2.2.0. Update straight from 2.2.0, 2.1.0 or 2.0.0; profiles, history, downloads and settings carry over.

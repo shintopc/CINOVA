@@ -1090,6 +1090,7 @@ fun MTPlayerApp(
                                 com.shintopc.cinova.torrenthub.ui.TorrentHubSearchPending.query = q
                                 navigateSub(Screen.TorrentHub.route)
                             },
+                            currentRoute = { navController.currentBackStackEntry?.destination?.route },
                         )
                         }
                     }

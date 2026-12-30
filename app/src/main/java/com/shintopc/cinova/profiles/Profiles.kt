@@ -295,6 +295,9 @@ object Profiles {
         if (find(context, id) == null) return false
         _current.value = id
         prefs(context).edit().putString("current", id).commit()
+        runCatching { com.shintopc.cinova.online.nexus.SmartSearchCache.clear() }
+        runCatching { com.shintopc.cinova.online.UnifiedSearchMemory.clear() }
+        runCatching { com.shintopc.cinova.online.nexus.NexusSearchEngine.cancel() }
         return true
     }
 

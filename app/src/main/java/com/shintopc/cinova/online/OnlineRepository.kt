@@ -219,7 +219,12 @@ object OnlineRepository {
     val previews = ConcurrentHashMap<String, OnlineItem>()
 
     /** Forgets loaded pages (memory and the copy saved on the phone): settings or extensions changed. */
-    fun clearCaches() { homeCache.clear(); detailCache.clear(); searchCache.clear(); rawSearchCache.clear(); runCatching { com.shintopc.cinova.cache.DataCache.invalidateAll() } }
+    fun clearCaches() {
+        homeCache.clear(); detailCache.clear(); searchCache.clear(); rawSearchCache.clear()
+        com.shintopc.cinova.online.nexus.SmartSearchCache.clear()
+        UnifiedSearchMemory.clear()
+        runCatching { com.shintopc.cinova.cache.DataCache.invalidateAll() }
+    }
 
     /**
      * SPD-2 (ADR-038): an extension was installed or updated in the background. Before, this used [clearCaches],
@@ -230,6 +235,7 @@ object OnlineRepository {
     fun refreshAfterExtensionChange() {
         staleBefore = System.currentTimeMillis()
         homeCache.clear(); detailCache.clear(); searchCache.clear(); rawSearchCache.clear()
+        com.shintopc.cinova.online.nexus.SmartSearchCache.clear()
     }
     @Volatile private var staleBefore = 0L
 
@@ -468,7 +474,21 @@ object OnlineRepository {
         }
     }.flowOn(Dispatchers.IO + PriorityGate.Lane(PriorityGate.PICKED)) // FE-2c: the user is waiting for a search.
 
-    private val searchCache = ConcurrentHashMap<String, Timed<List<OnlineItem>>>()
+    /** Small thread-safe bounded LRU cache (no extra dependency; avoids full-cache wipes at capacity). */
+    internal class BoundedLruCache<K, V>(private val maxEntries: Int) {
+        private val lock = Any()
+        private val map = object : LinkedHashMap<K, V>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean =
+                size > maxEntries
+        }
+
+        fun get(key: K): V? = synchronized(lock) { map[key] }
+        fun put(key: K, value: V) { synchronized(lock) { map[key] = value } }
+        fun clear() { synchronized(lock) { map.clear() } }
+        fun size(): Int = synchronized(lock) { map.size }
+    }
+
+    private val searchCache = BoundedLruCache<String, Timed<List<OnlineItem>>>(256)
     private val rawSearchCache = ConcurrentHashMap<String, Timed<List<SearchResponse>>>()
     /** FE-S3: memory only, 2 minutes: a site that just failed a query is not asked again until Retry. */
     private val searchFails = ConcurrentHashMap<String, Timed<String>>()
@@ -517,8 +537,7 @@ object OnlineRepository {
                 }
             }
             val items = results.mapNotNull { runCatching { it.toItem(api.name) }.getOrNull() }.distinctBy { it.url }
-            if (searchCache.size > 64) searchCache.clear()
-            searchCache[key] = Timed(System.currentTimeMillis(), items)
+            searchCache.put(key, Timed(System.currentTimeMillis(), items))
             com.shintopc.cinova.cache.DataCache.write("search", dk, com.shintopc.cinova.cache.OnlineCodec.items(items))
             items
         }
@@ -534,7 +553,7 @@ object OnlineRepository {
     /** Memory-only search cache check (zero disk I/O) for CINOVA NEXUS Stage A instant results. */
     fun cachedSearchMemoryOnly(api: MainAPI, q: String): List<OnlineItem>? {
         val key = "${api.name}|${q.trim().lowercase()}"
-        return searchCache[key]?.takeIf { System.currentTimeMillis() - it.at < SEARCH_CACHE_MS }?.value
+        return searchCache.get(key)?.takeIf { System.currentTimeMillis() - it.at < SEARCH_CACHE_MS }?.value
     }
 
     /** True when fresh Details for `(api, url)` are already in memory (for analytics and instant-open heuristics). */
@@ -546,12 +565,12 @@ object OnlineRepository {
     /** SPEED-2: this query's results for [api] from memory or the phone (fresh enough), or null. Disk read: call off main. */
     fun cachedSearch(api: MainAPI, q: String): List<OnlineItem>? {
         val key = "${api.name}|${q.lowercase()}"
-        searchCache[key]?.takeIf { System.currentTimeMillis() - it.at < SEARCH_CACHE_MS }?.let { return it.value }
+        searchCache.get(key)?.takeIf { System.currentTimeMillis() - it.at < SEARCH_CACHE_MS }?.let { return it.value }
         val dk = diskKey(api, "search", q.lowercase())
         return com.shintopc.cinova.cache.DataCache.read("search", dk, maxAgeMs = minOf(com.shintopc.cinova.cache.DataCache.Settings.freshMs, SEARCH_DISK_MS))
             // FE-S1: an empty answer is saved too (a site that has nothing for this query), so it isn't asked again.
             ?.let { raw -> runCatching { com.shintopc.cinova.cache.OnlineCodec.items(raw) }.getOrNull() }?.also { saved ->
-                searchCache[key] = Timed(System.currentTimeMillis(), saved)
+                searchCache.put(key, Timed(System.currentTimeMillis(), saved))
             }
     }
 
@@ -574,8 +593,7 @@ object OnlineRepository {
         val items = results.mapNotNull { runCatching { it.toItem(api.name) }.getOrNull() }.distinctBy { it.url }
         // FE-S1 (SpeedDeviceTest run 44883372732: a repeated search took 15.1 s): empty answers are kept as well
         // (memory 10 min, phone 1 h like any search); errors and timeouts are not, so Retry still asks again.
-        if (searchCache.size > 64) searchCache.clear()
-        searchCache[key] = Timed(System.currentTimeMillis(), items)
+        searchCache.put(key, Timed(System.currentTimeMillis(), items))
         com.shintopc.cinova.cache.DataCache.write("search", dk, com.shintopc.cinova.cache.OnlineCodec.items(items))
         return items
     }

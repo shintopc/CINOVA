@@ -79,36 +79,45 @@ object ProviderPerformanceTracker {
     private val metrics = ConcurrentHashMap<String, Metrics>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dirty = AtomicBoolean(false)
+    private val initLock = Any()
+    @Volatile private var initialized = false
     @Volatile private var saveJob: Job? = null
     @Volatile private var ctx: Context? = null
 
     fun init(context: Context) {
-        if (ctx != null) return
-        ctx = context.applicationContext
-        runCatching {
-            val raw = ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(KEY, null) ?: return
-            val root = JSONObject(raw)
-            for (name in root.keys()) {
-                val arr = root.optJSONArray(name) ?: continue
-                val samples = ArrayList<Long>()
-                arr.optJSONArray(8)?.let { sa ->
-                    for (i in 0 until sa.length()) samples.add(sa.optLong(i))
+        if (initialized) return
+        synchronized(initLock) {
+            if (initialized) return
+            val appCtx = context.applicationContext
+            runCatching {
+                val raw = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(KEY, null)
+                if (raw != null) {
+                    val root = JSONObject(raw)
+                    for (name in root.keys()) {
+                        val arr = root.optJSONArray(name) ?: continue
+                        val samples = ArrayList<Long>()
+                        arr.optJSONArray(8)?.let { sa ->
+                            for (i in 0 until sa.length()) samples.add(sa.optLong(i))
+                        }
+                        metrics.putIfAbsent(
+                            name,
+                            Metrics(
+                                avgMs = arr.optLong(0),
+                                recentSamples = samples,
+                                successes = arr.optLong(1),
+                                failures = arr.optLong(2),
+                                timeouts = arr.optLong(3),
+                                consecutiveFails = arr.optInt(4),
+                                lastFailAtMs = arr.optLong(5),
+                                lastSuccessAtMs = arr.optLong(6),
+                                lastResultCount = arr.optInt(7),
+                            ),
+                        )
+                    }
                 }
-                metrics.putIfAbsent(
-                    name,
-                    Metrics(
-                        avgMs = arr.optLong(0),
-                        recentSamples = samples,
-                        successes = arr.optLong(1),
-                        failures = arr.optLong(2),
-                        timeouts = arr.optLong(3),
-                        consecutiveFails = arr.optInt(4),
-                        lastFailAtMs = arr.optLong(5),
-                        lastSuccessAtMs = arr.optLong(6),
-                        lastResultCount = arr.optInt(7),
-                    ),
-                )
             }
+            ctx = appCtx
+            initialized = true
         }
     }
 
@@ -198,10 +207,13 @@ object ProviderPerformanceTracker {
     }
 
     internal fun resetForTest() {
-        saveJob?.cancel()
-        saveJob = null
-        dirty.set(false)
-        metrics.clear()
-        ctx = null
+        synchronized(initLock) {
+            saveJob?.cancel()
+            saveJob = null
+            dirty.set(false)
+            metrics.clear()
+            ctx = null
+            initialized = false
+        }
     }
 }

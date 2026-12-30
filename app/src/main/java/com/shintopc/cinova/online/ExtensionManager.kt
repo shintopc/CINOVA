@@ -606,11 +606,27 @@ object ExtensionManager {
         return installed
     }
 
+    /**
+     * Resolves the exact live runtime [MainAPI.name] values (post-[uniqueNames] disambiguation)
+     * belonging to [filename] before unloading removes them from [APIHolder.allProviders].
+     */
+    internal fun resolveRuntimeProviderNames(
+        filename: String?,
+        fallbackName: String,
+        allProviders: List<MainAPI> = runCatching { APIHolder.allProviders.toList() }.getOrDefault(emptyList()),
+    ): List<String> {
+        if (filename == null) return listOf(fallbackName)
+        return allProviders.filter { it.sourcePlugin == filename }.map { it.name }.distinct()
+    }
+
     suspend fun uninstall(context: Context, key: String) = withContext(Dispatchers.IO) {
         ensureLoaded(context)
         mutex.withLock {
             val ext = _state.value.installed.firstOrNull { it.key == key } ?: return@withLock
-            unloadInternal(key)
+            val removedNames = unloadInternal(key)
+            removedNames.forEach { name ->
+                runCatching { com.shintopc.cinova.online.nexus.NexusSearchEngine.onProviderDisabled(name) }
+            }
             // F-19-EXT: another profile still has it: keep the file and the entry for that profile.
             if (SCOPE.release(context, SCOPE.EXTENSIONS, key)) otherInstalled = otherInstalled.filterNot { it.key == key } + ext
             else deleteIfUnused(context, File(pluginDir(context), ext.fileName), key)
@@ -641,7 +657,12 @@ object ExtensionManager {
                 ).onFailure { throw ExtensionException(it.message ?: "Blocked by NSFW Strict Mode") }
             }
             val updated = ext.copy(enabled = enabled)
-            val info = if (enabled) loadInternal(context, updated) else { unloadInternal(key); LoadInfo() }
+            val info = if (enabled) loadInternal(context, updated) else {
+                unloadInternal(key).forEach { name ->
+                    runCatching { com.shintopc.cinova.online.nexus.NexusSearchEngine.onProviderDisabled(name) }
+                }
+                LoadInfo()
+            }
             _state.update { s ->
                 s.copy(installed = s.installed.map { if (it.key == key) updated else it }, runtime = s.runtime + (key to info), generation = s.generation + 1)
             }
@@ -716,7 +737,12 @@ object ExtensionManager {
             val nextInstalled = _state.value.installed.map { ext ->
                 if (normalizeRepoUrl(ext.repoUrl).equals(target, ignoreCase = true)) {
                     val updated = ext.copy(enabled = enabled)
-                    nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else { unloadInternal(ext.key); LoadInfo() }
+                    nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else {
+                        unloadInternal(ext.key).forEach { name ->
+                            runCatching { com.shintopc.cinova.online.nexus.NexusSearchEngine.onProviderDisabled(name) }
+                        }
+                        LoadInfo()
+                    }
                     updated
                 } else {
                     ext
@@ -743,7 +769,12 @@ object ExtensionManager {
             val nextRuntime = _state.value.runtime.toMutableMap()
             val nextInstalled = _state.value.installed.map { ext ->
                 val updated = ext.copy(enabled = enabled)
-                nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else { unloadInternal(ext.key); LoadInfo() }
+                nextRuntime[ext.key] = if (enabled) loadInternal(context, updated) else {
+                    unloadInternal(ext.key).forEach { name ->
+                        runCatching { com.shintopc.cinova.online.nexus.NexusSearchEngine.onProviderDisabled(name) }
+                    }
+                    LoadInfo()
+                }
                 updated
             }
             _state.update { s ->
@@ -903,12 +934,16 @@ object ExtensionManager {
         }
     }
 
-    private fun unloadInternal(key: String) {
-        val plugin = synchronized(plugins) { plugins.remove(key) } ?: return
+    private fun unloadInternal(key: String): List<String> {
+        val plugin = synchronized(plugins) { plugins.remove(key) } ?: return emptyList()
+        val runtimeNames = plugin.filename?.let { fn ->
+            resolveRuntimeProviderNames(fn, fallbackName = key)
+        } ?: emptyList()
         // R16 G4: one line per unload, with the caller, so a section that leaves Yumix can be traced.
         Log.i(TAG, "Unloaded $key (${plugin.filename?.substringAfterLast('/')}) from ${Throwable().stackTrace.drop(1).take(4).joinToString(" < ") { it.methodName + ":" + it.lineNumber }}")
         runCatching { plugin.beforeUnload() }
         plugin.filename?.let { removeRegistrations(it) }
+        return runtimeNames
     }
 
     private fun removeRegistrations(filename: String) {

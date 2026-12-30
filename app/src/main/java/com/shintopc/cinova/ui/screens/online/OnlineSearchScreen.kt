@@ -96,6 +96,24 @@ private object OnlineSearchMemory {
     var results: Map<String, ProviderResult> = emptyMap()
 }
 
+/**
+ * Pure disposal decision for CINOVA NEXUS search sessions (P1-6).
+ * Cancels obsolete search work when leaving Search, while preserving it across
+ * configuration changes and verified pushes to [detailRoute].
+ */
+internal fun shouldCancelNexusSessionOnDispose(
+    nexusOn: Boolean,
+    isChangingConfigurations: Boolean,
+    currentDestinationRoute: String?,
+    detailRoute: String = com.shintopc.cinova.ui.navigation.Screen.OnlineTitle.route,
+): Boolean = nexusOn && !isChangingConfigurations && currentDestinationRoute != detailRoute
+
+private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext?.findActivity()
+    else -> null
+}
+
 /** Searches every enabled extension at once; results appear per source as they arrive. */
 @Composable
 fun OnlineSearchScreen(
@@ -103,6 +121,7 @@ fun OnlineSearchScreen(
     onOpenTitle: (OnlineItem) -> Unit,
     onOpenExtensions: () -> Unit,
     onSearchTorrents: ((String) -> Unit)? = null,
+    currentRoute: (() -> String?)? = null,
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -132,6 +151,7 @@ fun OnlineSearchScreen(
     var submitted by rememberSaveable { mutableStateOf(pending.orEmpty()) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    var retryQuery by rememberSaveable { mutableStateOf<String?>(null) }
     val results = remember { mutableStateMapOf<String, ProviderResult>() }
     val history = remember { mutableStateListOf<String>().apply { addAll(SearchHistory.load(context)) } }
     val focus = remember { FocusRequester() }
@@ -144,8 +164,17 @@ fun OnlineSearchScreen(
     val nexusOn = remember { com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.NEXUS_SEARCH) }
     val unifiedOn = remember { nexusOn || com.shintopc.cinova.FeatureFlags.on(context, com.shintopc.cinova.FeatureFlags.Flag.UNIFIED_SEARCH) }
     val nexusState by com.shintopc.cinova.online.nexus.NexusSearchEngine.state.collectAsState()
+    val latestCurrentRoute = androidx.compose.runtime.rememberUpdatedState(currentRoute)
     androidx.compose.runtime.DisposableEffect(nexusOn) {
-        onDispose { if (nexusOn) com.shintopc.cinova.online.nexus.NexusSearchEngine.cancel() }
+        onDispose {
+            // P1-6: only preserve the NEXUS session on configuration change or when the back stack
+            // actually moved to Screen.OnlineTitle (never from a pre-click boolean flag).
+            val changingConfigs = context.findActivity()?.isChangingConfigurations == true
+            val destRoute = latestCurrentRoute.value?.invoke()
+            if (shouldCancelNexusSessionOnDispose(nexusOn, changingConfigs, destRoute)) {
+                com.shintopc.cinova.online.nexus.NexusSearchEngine.cancel()
+            }
+        }
     }
     LaunchedEffect(nexusOn, providers.isNotEmpty()) {
         if (nexusOn && providers.isNotEmpty()) {
@@ -182,12 +211,18 @@ fun OnlineSearchScreen(
     // (SearchJoin.plan); before, every newly loaded extension cancelled the whole search and started it again.
     val latestProviders = androidx.compose.runtime.rememberUpdatedState(providers)
     LaunchedEffect(submitted, attempt, providerNames.isEmpty(), nexusOn) {
+        val isRetry = com.shintopc.cinova.online.nexus.NexusSearchEngine.shouldRetryQuery(retryQuery, submitted)
+        retryQuery = null
         if (nexusOn) {
             if (submitted.isBlank()) {
                 com.shintopc.cinova.online.nexus.NexusSearchEngine.search(
                     context = context, rawQuery = "", apis = emptyList(),
                     adultOn = adultOn, adultPrivate = adultPrivate, contentMode = contentMode,
                 )
+                return@LaunchedEffect
+            }
+            // Reuse existing NEXUS session when returning from Details for the same non-retry query.
+            if (!isRetry && com.shintopc.cinova.online.nexus.NexusSearchEngine.hasSessionFor(submitted)) {
                 return@LaunchedEffect
             }
             if (submitted.length >= 2) {
@@ -207,13 +242,13 @@ fun OnlineSearchScreen(
                 adultOn = adultOn,
                 adultPrivate = adultPrivate,
                 contentMode = contentMode,
-                retry = attempt > 0,
+                retry = isRetry,
             )
             return@LaunchedEffect
         }
         val key = "$submitted|" + providerNames.joinToString(",")
         // Retry always asks again; otherwise a finished search for the same words is reused.
-        if (attempt == 0 && submitted.isNotBlank() && OnlineSearchMemory.key == key && OnlineSearchMemory.results.values.none { it is ProviderResult.Searching }) {
+        if (!isRetry && submitted.isNotBlank() && OnlineSearchMemory.key == key && OnlineSearchMemory.results.values.none { it is ProviderResult.Searching }) {
             if (results.isEmpty()) results.putAll(OnlineSearchMemory.results)
             return@LaunchedEffect
         }
@@ -237,7 +272,7 @@ fun OnlineSearchScreen(
                 batch.forEach { api ->
                     results[api.name] = ProviderResult.Searching
                     jobs[api.name] = launch {
-                        OnlineRepository.search(q, listOf(api), retry = attempt > 0).collect { u ->
+                        OnlineRepository.search(q, listOf(api), retry = isRetry).collect { u ->
                             if (u.api !in started) return@collect
                             results[u.api] = if (u.error != null) ProviderResult.Failed(u.error)
                                 else ProviderResult.Done(u.items.filter {
@@ -390,6 +425,7 @@ fun OnlineSearchScreen(
                                     com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.QUEUED,
                                     com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.SEARCHING -> "$n …"
                                     com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.DONE -> "$n (${r.count})"
+                                    com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.STALE -> "$n (${r.count}·cached)"
                                     com.shintopc.cinova.online.nexus.NexusSearchEngine.ProviderStatus.FAILED -> "$n (!)"
                                 }
                             }
@@ -434,28 +470,42 @@ fun OnlineSearchScreen(
                             PosterGridSkeleton(rows = 3)
                         }
                     failed != null -> StateMessage(Icons.Default.SearchOff, "$filter couldn't search", failed, tint = WarnColor,
-                        primary = "Retry" to { attempt++ }, testTag = "online_search_failed")
+                        primary = "Retry" to { retryQuery = submitted; attempt++ }, testTag = "online_search_failed")
                     shown.isEmpty() && anyFailed -> {
+                        val canLoadMore = nexusOn && nexusState.canLoadMore && nexusState.remainingProviders > 0 && searching == 0
+                        val nextWave = minOf(com.shintopc.cinova.online.nexus.NexusSearchEngine.DEFAULT_WAVE_LIMIT, nexusState.remainingProviders)
                         StateMessage(
                             Icons.Default.SearchOff,
                             "No results for “$submitted”",
-                            "$failCount source${if (failCount == 1) "" else "s"} failed or timed out.",
+                            if (canLoadMore) {
+                                "$failCount source${if (failCount == 1) "" else "s"} failed or timed out · ${nexusState.remainingProviders} more available."
+                            } else {
+                                "$failCount source${if (failCount == 1) "" else "s"} failed or timed out."
+                            },
                             tint = WarnColor,
-                            primary = "Retry" to { attempt++ },
+                            primary = "Retry" to { retryQuery = submitted; attempt++ },
+                            secondary = if (canLoadMore) {
+                                "Search next $nextWave" to { com.shintopc.cinova.online.nexus.NexusSearchEngine.searchMoreProviders() }
+                            } else {
+                                null
+                            },
                             testTag = "online_search_failed_all",
                         )
                     }
-                    shown.isEmpty() -> StateMessage(
-                        Icons.Default.SearchOff,
-                        "No results for “$submitted”",
-                        if (nexusOn && nexusState.remainingProviders > 0) "Searched top ${nexusState.totalProviders} sources · ${nexusState.remainingProviders} more available." else "Try another spelling or a shorter title.",
-                        primary = if (nexusOn && nexusState.remainingProviders > 0) ("Search next ${minOf(com.shintopc.cinova.online.nexus.NexusSearchEngine.DEFAULT_WAVE_LIMIT, nexusState.remainingProviders)}" to { com.shintopc.cinova.online.nexus.NexusSearchEngine.searchMoreProviders() }) else null,
-                        testTag = "online_search_empty",
-                    )
+                    shown.isEmpty() -> {
+                        val canLoadMore = nexusOn && nexusState.canLoadMore && nexusState.remainingProviders > 0
+                        StateMessage(
+                            Icons.Default.SearchOff,
+                            "No results for “$submitted”",
+                            if (canLoadMore) "Searched top ${nexusState.totalProviders} sources · ${nexusState.remainingProviders} more available." else "Try another spelling or a shorter title.",
+                            primary = if (canLoadMore) ("Search next ${minOf(com.shintopc.cinova.online.nexus.NexusSearchEngine.DEFAULT_WAVE_LIMIT, nexusState.remainingProviders)}" to { com.shintopc.cinova.online.nexus.NexusSearchEngine.searchMoreProviders() }) else null,
+                            testTag = "online_search_empty",
+                        )
+                    }
                     else -> {
                         if (searching > 0) {
                             Text("Still searching $searching source${if (searching == 1) "" else "s"}…", color = TextTertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
-                        } else if (nexusOn && nexusState.remainingProviders > 0) {
+                        } else if (nexusOn && nexusState.canLoadMore && nexusState.remainingProviders > 0) {
                             val nextWave = minOf(com.shintopc.cinova.online.nexus.NexusSearchEngine.DEFAULT_WAVE_LIMIT, nexusState.remainingProviders)
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),

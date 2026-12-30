@@ -189,7 +189,13 @@ object Profiles {
     /** Makes [id] current. Saved with commit(): the caller restarts the app right after. */
     @Synchronized
     fun select(context: Context, id: String): Boolean =
-        core.select(provider(context), id)
+        core.select(provider(context), id).also { switched ->
+            if (switched) {
+                runCatching { com.shintopc.cinova.online.nexus.SmartSearchCache.clear() }
+                runCatching { com.shintopc.cinova.online.UnifiedSearchMemory.clear() }
+                runCatching { com.shintopc.cinova.online.nexus.NexusSearchEngine.cancel() }
+            }
+        }
 
     @Synchronized
     fun remove(context: Context, id: String): Boolean {

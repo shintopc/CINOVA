@@ -34,6 +34,7 @@ class IncrementalSearchAggregator(
     },
 ) {
     private val lock = Any()
+    private var activeQid: Long = 0L
     private var query: String = ""
     private var sourceRank: Map<String, Int> = emptyMap()
     private var pinRank: Map<String, Int> = emptyMap()
@@ -66,6 +67,36 @@ class IncrementalSearchAggregator(
         val rankingMs: Long,
     )
 
+    /**
+     * Advances the aggregator's minimum accepted query generation under [lock].
+     * Called atomically when a newer query starts or cancels so stale coroutines can never
+     * reset or ingest into the aggregator after the query has been superseded.
+     */
+    fun advanceQid(minQid: Long) {
+        synchronized(lock) {
+            if (minQid > activeQid) activeQid = minQid
+        }
+    }
+
+    /**
+     * Resets state only if [qid] is still current (>= [activeQid]).
+     * Returns false without mutating state when a newer query has already claimed ownership.
+     */
+    fun resetForQid(
+        qid: Long,
+        query: String,
+        sourceOrder: List<String> = emptyList(),
+        pinnedNames: List<String> = emptyList(),
+        externalIdsByKey: Map<String, ExternalIds> = emptyMap(),
+    ): Boolean {
+        synchronized(lock) {
+            if (qid < activeQid) return false
+            activeQid = qid
+            resetLocked(query, sourceOrder, pinnedNames, externalIdsByKey)
+            return true
+        }
+    }
+
     fun reset(
         query: String,
         sourceOrder: List<String> = emptyList(),
@@ -73,17 +104,26 @@ class IncrementalSearchAggregator(
         externalIdsByKey: Map<String, ExternalIds> = emptyMap(),
     ) {
         synchronized(lock) {
-            this.query = query
-            this.sourceRank = sourceOrder.withIndex().associate { it.value to it.index }
-            this.pinRank = pinnedNames.withIndex().associate { it.value to it.index }
-            this.externalIdsByKey = externalIdsByKey
-            entriesByProvider.clear()
-            lastProviderSig.clear()
-            entriesByTitleBucket.clear()
-            groupsByTitleBucket.clear()
-            cachedDisplayGroups = emptyList()
-            dirtyDisplayOrder = false
+            resetLocked(query, sourceOrder, pinnedNames, externalIdsByKey)
         }
+    }
+
+    private fun resetLocked(
+        query: String,
+        sourceOrder: List<String>,
+        pinnedNames: List<String>,
+        externalIdsByKey: Map<String, ExternalIds>,
+    ) {
+        this.query = query
+        this.sourceRank = sourceOrder.withIndex().associate { it.value to it.index }
+        this.pinRank = pinnedNames.withIndex().associate { it.value to it.index }
+        this.externalIdsByKey = externalIdsByKey
+        entriesByProvider.clear()
+        lastProviderSig.clear()
+        entriesByTitleBucket.clear()
+        groupsByTitleBucket.clear()
+        cachedDisplayGroups = emptyList()
+        dirtyDisplayOrder = false
     }
 
     /** Updates ranking preferences without clearing already-ingested entries. */
@@ -102,6 +142,15 @@ class IncrementalSearchAggregator(
         }
     }
 
+    /** Query-guarded [ingestProviderDeferred]; returns null if [qid] is no longer active. */
+    fun ingestProviderDeferredForQid(api: String, items: List<OnlineItem>, qid: Long): UpdateStats? {
+        val t0 = System.nanoTime()
+        synchronized(lock) {
+            if (qid != activeQid) return null
+            return ingestLocked(api, items, t0)
+        }
+    }
+
     /**
      * Ingests results from one provider without forcing an immediate full display re-sort.
      * Call [snapshot] on a coalesced UI cadence for massive savings at 100-600+ provider scale.
@@ -110,6 +159,16 @@ class IncrementalSearchAggregator(
         val t0 = System.nanoTime()
         synchronized(lock) {
             return ingestLocked(api, items, t0)
+        }
+    }
+
+    /** Query-guarded [ingestProvider]; returns null if [qid] is no longer active. */
+    fun ingestProviderForQid(api: String, items: List<OnlineItem>, qid: Long): Pair<List<UnifiedTitleGroup>, UpdateStats>? {
+        val t0 = System.nanoTime()
+        synchronized(lock) {
+            if (qid != activeQid) return null
+            val stats = ingestLocked(api, items, t0)
+            return snapshotLocked() to stats
         }
     }
 
@@ -196,34 +255,47 @@ class IncrementalSearchAggregator(
         return UpdateStats(parsedNew, reused, skippedUnchanged = false, groupingMs = groupingMs, rankingMs = rankingMs)
     }
 
-    /** Removes a dropped or disabled provider and updates only affected groups. */
-    fun removeProvider(api: String): List<UnifiedTitleGroup> {
+    /** Query-guarded [removeProvider]; returns null if [qid] is no longer active. */
+    fun removeProviderForQid(api: String, qid: Long): List<UnifiedTitleGroup>? {
         synchronized(lock) {
-            val removed = entriesByProvider.remove(api) ?: return snapshotLocked()
-            lastProviderSig.remove(api)
-            val affected = HashSet<String>()
-            for (old in removed) {
-                val bk = bucketKeyOf(old)
-                affected.add(bk)
-                entriesByTitleBucket[bk]?.removeAll { it.item.api == api }
-                if (entriesByTitleBucket[bk]?.isEmpty() == true) {
-                    entriesByTitleBucket.remove(bk)
-                    groupsByTitleBucket.remove(bk)
-                }
-            }
-            if (externalIdsByKey.isNotEmpty()) {
-                rebuildAllWithExternalIdsLocked()
-            } else {
-                for (bk in affected) {
-                    if (entriesByTitleBucket.containsKey(bk)) {
-                        rebuildBucketLocked(bk)
-                    }
-                }
-            }
-            dirtyDisplayOrder = true
-            return snapshotLocked()
+            if (qid != activeQid) return null
+            return removeProviderLocked(api)
         }
     }
+
+    /** Removes a dropped or disabled provider and updates only affected groups. */
+    fun removeProvider(api: String): List<UnifiedTitleGroup> =
+        synchronized(lock) { removeProviderLocked(api) }
+
+    private fun removeProviderLocked(api: String): List<UnifiedTitleGroup> {
+        val removed = entriesByProvider.remove(api) ?: return snapshotLocked()
+        lastProviderSig.remove(api)
+        val affected = HashSet<String>()
+        for (old in removed) {
+            val bk = bucketKeyOf(old)
+            affected.add(bk)
+            entriesByTitleBucket[bk]?.removeAll { it.item.api == api }
+            if (entriesByTitleBucket[bk]?.isEmpty() == true) {
+                entriesByTitleBucket.remove(bk)
+                groupsByTitleBucket.remove(bk)
+            }
+        }
+        if (externalIdsByKey.isNotEmpty()) {
+            rebuildAllWithExternalIdsLocked()
+        } else {
+            for (bk in affected) {
+                if (entriesByTitleBucket.containsKey(bk)) {
+                    rebuildBucketLocked(bk)
+                }
+            }
+        }
+        dirtyDisplayOrder = true
+        return snapshotLocked()
+    }
+
+    /** Query-guarded [snapshot]; returns null if [qid] is no longer active. */
+    fun snapshotForQid(qid: Long): List<UnifiedTitleGroup>? =
+        synchronized(lock) { if (qid != activeQid) null else snapshotLocked() }
 
     fun snapshot(): List<UnifiedTitleGroup> = synchronized(lock) { snapshotLocked() }
 
